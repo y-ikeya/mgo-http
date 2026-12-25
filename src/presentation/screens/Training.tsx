@@ -1,4 +1,4 @@
-import { createResource, Show } from 'solid-js'
+import { createMemo, Loading } from 'solid-js'
 import { t } from '../../i18n'
 import { fetchTrainingRoom } from '../../infra/api/rooms'
 import type { Identity } from '../../infra/auth/session'
@@ -20,17 +20,16 @@ async function trainingRoom(): Promise<string> {
 }
 
 export default function Training(props: { identity: Identity }) {
-  const [room] = createResource(trainingRoom)
+  const room = createMemo(() => trainingRoom())
   return (
-    <Show
-      when={room()}
+    <Loading
       fallback={
         <div class="lobby">
           <div class="lobby-empty">{t('lobby.loading')}</div>
         </div>
       }
     >
-      {(name) => <Play identity={props.identity} room={name()} />}
-    </Show>
+      <Play identity={props.identity} room={room()} />
+    </Loading>
   )
 }

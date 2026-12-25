@@ -8,8 +8,8 @@
  * 引けなかった人は 1 として扱う。まだ 1 試合も終えていない人と、DB へ届かなかった
  * ときの区別は付けない — **Lv が出ないより、1 と出るほうが画面が壊れない**。
  */
-import { createResource, type Accessor } from 'solid-js'
-import { fetchRecords } from './profile'
+import { createEffect, createSignal, type Accessor } from 'solid-js'
+import { fetchRecords, type Record_ } from './profile'
 import { levelOf, pointsOf } from '../../domain/match/scoring'
 import type { Identity } from '../auth/session'
 
@@ -23,9 +23,33 @@ export function useLevels(
   subjects: Accessor<string[]>,
   identity: Identity,
 ): (subject: string) => number {
-  const [records] = createResource(
+  /*
+   * Solid 2 の async memo にはしていない。あれは入力が変わると**同じ更新に
+   * 乗った他の画面まで答えが返るまで止める**ので、部屋一覧の更新が Lv の
+   * 取得待ちになる。ここは「引けなければ 1」でよい物なので、取得は
+   * 画面の更新と切り離して後から差し込む (Solid 1 の resource と同じ間合い)。
+   */
+  const [records, setRecords] = createSignal<Map<string, Record_>>()
+  createEffect(
     () => [...subjects()].sort().join(','),
-    async (key) => (key ? await fetchRecords(key.split(','), identity) : new Map()),
+    (key) => {
+      if (!key) {
+        setRecords(new Map())
+        return
+      }
+      let stale = false
+      fetchRecords(key.split(','), identity).then(
+        (found) => {
+          if (!stale) setRecords(found)
+        },
+        () => {
+          // 引けなかった人は 1 として扱う (冒頭の通り)。前の値があればそのまま
+        },
+      )
+      return () => {
+        stale = true
+      }
+    },
   )
   return (subject: string) => {
     const found = records()?.get(subject)

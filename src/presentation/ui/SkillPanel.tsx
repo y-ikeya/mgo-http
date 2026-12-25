@@ -40,8 +40,8 @@ export function SkillList(props: {
         const level = () => props.skills[spec.id] ?? 0
         return (
           <div
-            class="skill"
-            classList={{ 'skill-on': level() > 0, 'skill-focus': props.focus === spec.id }}
+            class={{ 'skill': true,
+             'skill-on': level() > 0, 'skill-focus': props.focus === spec.id }}
             onMouseEnter={() => props.onHover?.(spec.id)}
           >
             <span class="skill-name">{spec.label}</span>
@@ -50,12 +50,12 @@ export function SkillList(props: {
               値段が段で変わらないなら上の段しか選ばれないので、選ぶ物が
               「取るか取らないか」しか無い (domain の levels)。
             */}
-            <div class="skill-levels" classList={{ 'skill-single': spec.levels === 1 }}>
+            <div class={{ 'skill-levels': true,  'skill-single': spec.levels === 1 }}>
               <For each={Array.from({ length: spec.levels }, (_, i) => i + 1)}>
                 {(n) => (
                   <button
-                    class="skill-level"
-                    classList={{ 'skill-level-on': level() >= n }}
+                    class={{ 'skill-level': true,
+                     'skill-level-on': level() >= n }}
                     /*
                       その段にできないなら押せない。**いま入っている分を
                       返してから**考えるので、Lv2 から Lv3 は差額 1 で足りる。

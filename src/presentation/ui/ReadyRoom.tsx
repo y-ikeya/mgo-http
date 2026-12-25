@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
 import type { LoadoutFocus } from '../scene/stats'
 import { READY_HOLD } from '../../application/loadout/input'
 import { Portrait } from '../scene/portrait'
@@ -44,9 +44,9 @@ export default function ReadyRoom(props: {
   onRules: () => void
 }) {
   let stage!: HTMLDivElement
-  onMount(() => {
+  onSettled(() => {
     const portrait = new Portrait(stage, props.skin, props.gun)
-    onCleanup(() => portrait.dispose())
+    return () => portrait.dispose()
   })
 
   const mine = () => props.players.find((p) => p.id === props.selfId)
@@ -75,8 +75,10 @@ export default function ReadyRoom(props: {
   const [now, setNow] = createSignal(0)
   let raf = 0
   const tick = () => {
-    setNow(performance.now())
-    if (pressedAt() !== 0 && !ready() && now() - pressedAt() >= READY_HOLD * 1000) {
+    // Solid 2 は setter の反映がマイクロタスクまで遅れるので、書いた値をそのまま使う
+    const t = performance.now()
+    setNow(t)
+    if (pressedAt() !== 0 && !ready() && t - pressedAt() >= READY_HOLD * 1000) {
       setPressedAt(0)
       props.onReady(true)
     }
@@ -102,7 +104,7 @@ export default function ReadyRoom(props: {
 
         <div class="readyroom-skills">
           <div class="readyroom-list">
-            <div class="readyroom-budget" classList={{ 'loadout-budget-full': costOf(props.skills) >= SKILL_BUDGET }}>
+            <div class={{ 'readyroom-budget': true,  'loadout-budget-full': costOf(props.skills) >= SKILL_BUDGET }}>
               SKILL {costOf(props.skills)} / {SKILL_BUDGET}
               <Show when={!props.skillsOpen}>
                 <span class="readyroom-locked">{t('readyroom.locked')}</span>
@@ -127,7 +129,7 @@ export default function ReadyRoom(props: {
                   <th />
                   <For each={detail().effects[0]?.values ?? []}>
                     {(_, i) => (
-                      <th classList={{ 'readyroom-on': level() === i() + 1 }}>
+                      <th class={{ 'readyroom-on': level() === i() + 1 }}>
                         {(detail().effects[0]?.values.length ?? 0) === 1 ? '' : `Lv${i() + 1}`}
                       </th>
                     )}
@@ -140,7 +142,7 @@ export default function ReadyRoom(props: {
                     <tr>
                       <td class="readyroom-label">{effect.label}</td>
                       <For each={effect.values}>
-                        {(value, i) => <td classList={{ 'readyroom-on': level() === i() + 1 }}>{value}</td>}
+                        {(value, i) => <td class={{ 'readyroom-on': level() === i() + 1 }}>{value}</td>}
                       </For>
                     </tr>
                   )}
@@ -157,8 +159,7 @@ export default function ReadyRoom(props: {
             <For each={props.players}>
               {(player) => (
                 <div
-                  class="loadout-member"
-                  classList={{
+                  class={{ 'loadout-member': true,
                     'loadout-member-ready': player.ready,
                     'loadout-member-mine': player.id === props.selfId,
                     'loadout-member-away': player.away === true,
@@ -172,8 +173,8 @@ export default function ReadyRoom(props: {
             </For>
           </div>
           <button
-            class="loadout-ok readyroom-ready"
-            classList={{ 'loadout-ok-ready': ready() }}
+            class={{ 'loadout-ok': true, 'readyroom-ready': true,
+             'loadout-ok-ready': ready() }}
             style={{ '--fill': fill() }}
             onPointerDown={() => {
               readyAtDown = ready()

@@ -27,14 +27,14 @@ export default function Stats(props: { stats: GameStats | null }) {
     <div class="stats">
       <div class="stats-row">
         <span class="stats-key">FPS</span>
-        <span class="stats-val" classList={{ 'stats-warn': round(props.stats?.fps) < 30 }}>
+        <span class={{ 'stats-val': true,  'stats-warn': round(props.stats?.fps) < 30 }}>
           {round(props.stats?.fps)}
         </span>
       </div>
       <div class="stats-row">
         <span class="stats-key">GPU</span>
         {/* WebGL2 に落ちていると描画が重くなり、そのぶん送信も細る */}
-        <span class="stats-val" classList={{ 'stats-warn': props.stats?.backend === 'WebGL2' }}>
+        <span class={{ 'stats-val': true,  'stats-warn': props.stats?.backend === 'WebGL2' }}>
           {props.stats?.backend ?? '—'}
         </span>
       </div>
@@ -61,15 +61,15 @@ export default function Stats(props: { stats: GameStats | null }) {
       <div class="stats-row">
         <span class="stats-key">PING</span>
         <span
-          class="stats-val"
-          classList={{ 'stats-warn': round(props.stats?.latency) >= HIT_LIMIT_MS }}
+          class={{ 'stats-val': true,
+           'stats-warn': round(props.stats?.latency) >= HIT_LIMIT_MS }}
         >
           {round(props.stats?.latency) > 0 ? `${round(props.stats?.latency)}ms` : '—'}
         </span>
       </div>
       <div class="stats-row">
         <span class="stats-key">TX</span>
-        <span class="stats-val" classList={{ 'stats-warn': round(props.stats?.sendRate) < 40 }}>
+        <span class={{ 'stats-val': true,  'stats-warn': round(props.stats?.sendRate) < 40 }}>
           {round(props.stats?.sendRate)}/s
         </span>
       </div>
@@ -79,7 +79,7 @@ export default function Stats(props: { stats: GameStats | null }) {
         {(peer) => (
           <div class="stats-row">
             <span class="stats-key stats-peer">RX {peer.name}</span>
-            <span class="stats-val" classList={{ 'stats-warn': peer.rate < 40 }}>
+            <span class={{ 'stats-val': true,  'stats-warn': peer.rate < 40 }}>
               {round(peer.rate)}/s
             </span>
           </div>

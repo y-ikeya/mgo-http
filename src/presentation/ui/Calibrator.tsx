@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { createEffect, createSignal, flush, For, onCleanup, Show } from 'solid-js'
 import * as THREE from 'three'
 import type { BoxTuning } from '../scene/actor/box'
 import type { GameStats } from '../scene/stats'
@@ -295,6 +295,9 @@ export default function Calibrator(props: {
   }
 
   const apply = () => {
+    // Solid 2 は setter の反映がマイクロタスクまで遅れる。直前に書いた
+    // target / weapons をここで読むので、先に確定させる
+    flush()
     const g = grip()
     const r = rotation()
     props.onChange(
@@ -339,25 +342,35 @@ export default function Calibrator(props: {
    * 画面は動かない。かといってパネル側で姿勢を作ると、開いた瞬間に銃が動く。
    * 見せかけを作らず、いじる対象のほうを体に合わせる。
    */
-  createEffect(() => {
-    if (target() === 'knife') return
-    // 持ち替えと姿勢の両方に追従する。いじっている値と、いま見えている銃を
-    // 常に一致させる (見えていない銃の値を触っても画面は動かない)
-    const gun = props.stats?.equipped ?? 'rifle'
-    const next = (props.stats?.crouching ? `${gun}Crouch` : gun) as WeaponTarget
-    /*
-     * **知らない銃なら触らない。**
-     *
-     * 銃を 1 挺増やしたときに、この表に足し忘れると `weapons()[target()]` が
-     * undefined になってパネルごと描けなくなる。持ち替えただけで調整の画面が
-     * 消えるので、原因が銃の追加だと気づきにくい。
-     */
-    if (!(next in INITIAL_WEAPONS)) return
-    if (target() !== next) {
-      setTarget(next)
-      apply()
-    }
-  })
+  createEffect(
+    () => {
+      const current = target()
+      if (current === 'knife') return null
+      // 持ち替えと姿勢の両方に追従する。いじっている値と、いま見えている銃を
+      // 常に一致させる (見えていない銃の値を触っても画面は動かない)
+      return {
+        current,
+        gun: props.stats?.equipped ?? 'rifle',
+        crouching: props.stats?.crouching,
+      }
+    },
+    (input) => {
+      if (!input) return
+      const next = (input.crouching ? `${input.gun}Crouch` : input.gun) as WeaponTarget
+      /*
+       * **知らない銃なら触らない。**
+       *
+       * 銃を 1 挺増やしたときに、この表に足し忘れると `weapons()[target()]` が
+       * undefined になってパネルごと描けなくなる。持ち替えただけで調整の画面が
+       * 消えるので、原因が銃の追加だと気づきにくい。
+       */
+      if (!(next in INITIAL_WEAPONS)) return
+      if (input.current !== next) {
+        setTarget(next)
+        apply()
+      }
+    },
+  )
 
   const updateAimGain = (value: number) => {
     setAimGain(value)
@@ -388,11 +401,14 @@ export default function Calibrator(props: {
 
   const updateMoveSpeed = (value: number) => {
     setMoveSpeed(value)
+    // reset が直前に書いた aimSpeedScale を読むので、先に確定させる (apply と同じ理由)
+    flush()
     props.onMoveSpeed(value, aimSpeedScale())
   }
 
   const updateAimSpeedScale = (value: number) => {
     setAimSpeedScale(value)
+    flush()
     props.onMoveSpeed(moveSpeed(), value)
   }
 
@@ -440,7 +456,7 @@ export default function Calibrator(props: {
   }
 
   return (
-    <div class="calib" classList={{ 'calib-closed': !open() }}>
+    <div class={{ 'calib': true,  'calib-closed': !open() }}>
       <button
         class="calib-toggle"
         onClick={() => {
@@ -471,7 +487,7 @@ export default function Calibrator(props: {
           <For each={DEVICE_OPTIONS}>
             {(option) => (
               <button
-                classList={{ 'calib-tab': true, 'calib-tab-on': device() === option.key }}
+                class={{ 'calib-tab': true, 'calib-tab-on': device() === option.key }}
                 onClick={() => {
                   setDevice(option.key)
                   props.onInputDevice(option.key)
@@ -499,7 +515,7 @@ export default function Calibrator(props: {
         </div>
         <div class="calib-tabs">
           <button
-            classList={{
+            class={{
               'calib-tab': true,
               'calib-tab-on': target() === 'smg' || target() === 'smgCrouch',
             }}
@@ -508,7 +524,7 @@ export default function Calibrator(props: {
             P90
           </button>
           <button
-            classList={{
+            class={{
               'calib-tab': true,
               'calib-tab-on': target() === 'rifle' || target() === 'rifleCrouch',
             }}
@@ -517,7 +533,7 @@ export default function Calibrator(props: {
             ライフル
           </button>
           <button
-            classList={{
+            class={{
               'calib-tab': true,
               'calib-tab-on': target() === 'shotgun' || target() === 'shotgunCrouch',
             }}
@@ -526,7 +542,7 @@ export default function Calibrator(props: {
             ショットガン
           </button>
           <button
-            classList={{
+            class={{
               'calib-tab': true,
               'calib-tab-on': target() === 'sniper' || target() === 'sniperCrouch',
             }}
@@ -535,7 +551,7 @@ export default function Calibrator(props: {
             スナイパー
           </button>
           <button
-            classList={{
+            class={{
               'calib-tab': true,
               'calib-tab-on': target() === 'm9' || target() === 'm9Crouch',
             }}
@@ -544,7 +560,7 @@ export default function Calibrator(props: {
             M9
           </button>
           <button
-            classList={{
+            class={{
               'calib-tab': true,
               'calib-tab-on': target() === 'm1911' || target() === 'm1911Crouch',
             }}
@@ -553,7 +569,7 @@ export default function Calibrator(props: {
             M1911
           </button>
           <button
-            classList={{ 'calib-tab': true, 'calib-tab-on': target() === 'knife' }}
+            class={{ 'calib-tab': true, 'calib-tab-on': target() === 'knife' }}
             onClick={() => selectTarget('knife')}
           >
             ナイフ
