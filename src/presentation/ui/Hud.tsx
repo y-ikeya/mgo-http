@@ -25,8 +25,8 @@ import './Hud.css'
 function BrowseItem(props: { item: { id: HeldId; n: number | null } }) {
   return (
     <div
-      class="hud-browse-item"
-      classList={{ 'hud-browse-item-tranq': isTranquilizer(props.item.id) }}
+      class={{ 'hud-browse-item': true,
+       'hud-browse-item-tranq': isTranquilizer(props.item.id) }}
       data-id={props.item.id}
     >
       <div class="hud-browse-n">{props.item.n ?? ''}</div>
@@ -79,32 +79,40 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
    */
   const [revealed, setRevealed] = createSignal(true)
   let lastResultPhase: string | undefined
-  createEffect(() => {
-    const now = phase()
-    if (now === 'over' && lastResultPhase !== 'over') {
-      setRevealed(false)
-      const timer = setTimeout(() => setRevealed(true), GAME_SET_SECONDS * 1000)
-      onCleanup(() => clearTimeout(timer))
-    }
-    lastResultPhase = now
-  })
+  createEffect(
+    () => phase(),
+    (now) => {
+      let cleanup: (() => void) | undefined
+      if (now === 'over' && lastResultPhase !== 'over') {
+        setRevealed(false)
+        const timer = setTimeout(() => setRevealed(true), GAME_SET_SECONDS * 1000)
+        cleanup = () => clearTimeout(timer)
+      }
+      lastResultPhase = now
+      return cleanup
+    },
+  )
   let lastPhase: string | undefined
-  createEffect(() => {
-    const now = phase()
-    // 待合室 (ready) から試合 (countdown) へも同じく黒から明ける (2026-10-09 本人)。
-    // **TSNE の先攻から後攻へ** (合間 → countdown) も。攻守が入れ替わって湧き地点へ飛ぶのを黒で隠す
-    if (
-      (lastPhase === 'assembled' && now === 'ready') ||
-      (lastPhase === 'ready' && now === 'countdown') ||
-      (lastPhase === 'break' && now === 'countdown')
-    ) {
-      const engine = lastPhase === 'ready' && now === 'countdown'
-      setDawn(engine ? 'engine' : 'plain')
-      const timer = setTimeout(() => setDawn(false), 900 + (engine ? ENGINE_BLACK_MS : 0))
-      onCleanup(() => clearTimeout(timer))
-    }
-    lastPhase = now
-  })
+  createEffect(
+    () => phase(),
+    (now) => {
+      let cleanup: (() => void) | undefined
+      // 待合室 (ready) から試合 (countdown) へも同じく黒から明ける (2026-10-09 本人)。
+      // **TSNE の先攻から後攻へ** (合間 → countdown) も。攻守が入れ替わって湧き地点へ飛ぶのを黒で隠す
+      if (
+        (lastPhase === 'assembled' && now === 'ready') ||
+        (lastPhase === 'ready' && now === 'countdown') ||
+        (lastPhase === 'break' && now === 'countdown')
+      ) {
+        const engine = lastPhase === 'ready' && now === 'countdown'
+        setDawn(engine ? 'engine' : 'plain')
+        const timer = setTimeout(() => setDawn(false), 900 + (engine ? ENGINE_BLACK_MS : 0))
+        cleanup = () => clearTimeout(timer)
+      }
+      lastPhase = now
+      return cleanup
+    },
+  )
   /**
    * 待合室の締め切りの最後の 1 秒で黒へ落とす。**締め切りから毎回測る** — 全員が
    * READY で縮んだ締め切りにも効き、誰かが取り消して締め切りが戻れば黒も引く
@@ -271,65 +279,70 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
   /** 前に描いた時の、札ごとの位置とマス */
   let placed = new Map<string, { rect: DOMRect; slot: Slot }>()
   let browsedAt = -1
-  createEffect(() => {
-    const browsing = props.stats?.browsing
-    const at = browsing?.at
-    if (!browsing || at === undefined) {
-      browsedAt = -1
-      placed = new Map()
-      return
-    }
-    const tool = props.stats?.browsingFamily === 'tool'
-    const corner = tool ? toolCardEl : weaponCardEl
-    // いまの札とマス。列の一番上 (先頭の子) は「端で回る」の起点なので分けて持つ
-    const now = new Map<string, { el: HTMLElement; rect: DOMRect; slot: Slot }>()
-    const columnItems = [...(columnEl?.querySelectorAll<HTMLElement>('.hud-browse-item') ?? [])]
-    columnItems.forEach((el, i) => {
-      const id = el.dataset.id
-      if (id) now.set(id, { el, rect: el.getBoundingClientRect(), slot: i === 0 ? 'top' : 'column' })
-    })
-    for (const el of rowEl?.querySelectorAll<HTMLElement>('.hud-browse-item') ?? []) {
-      const id = el.dataset.id
-      if (id) now.set(id, { el, rect: el.getBoundingClientRect(), slot: 'row' })
-    }
-    const cornerId = browsing.items[at]?.id
-    if (corner && cornerId) now.set(cornerId, { el: corner, rect: corner.getBoundingClientRect(), slot: 'corner' })
-
-    const from = browsedAt
-    browsedAt = at
-    if (from >= 0 && from !== at) {
-      // 一覧は輪になっているので、端で回った分は近いほうの向きとして扱う
-      const count = browsing.items.length
-      const raw = at - from
-      const step = Math.abs(raw) > count / 2 ? -Math.sign(raw) : Math.sign(raw)
-      for (const [id, here] of now) {
-        const before = placed.get(id)
-        if (!before) continue
-        const looped =
-          (before.slot === 'top' && here.slot === 'row') || (before.slot === 'row' && here.slot === 'top')
-        if (looped) {
-          // 武器は上下 (列)、道具は左右 (行) に伸びるので、滑る向きも合わせる
-          const shift = step * BROWSE_SLIDE
-          here.el.animate(
-            [
-              { transform: tool ? `translateX(${-shift}px)` : `translateY(${shift}px)`, opacity: 0.35 },
-              { transform: 'translate(0, 0)', opacity: 1 },
-            ],
-            { duration: 130, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
-          )
-          continue
-        }
-        const dx = before.rect.left - here.rect.left
-        const dy = before.rect.top - here.rect.top
-        if (dx === 0 && dy === 0) continue
-        here.el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], {
-          duration: BROWSE_SHIFT_MS,
-          easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
-        })
+  createEffect(
+    () => {
+      const browsing = props.stats?.browsing
+      if (!browsing || browsing.at === undefined) return null
+      return { browsing, at: browsing.at, tool: props.stats?.browsingFamily === 'tool' }
+    },
+    (input) => {
+      if (!input) {
+        browsedAt = -1
+        placed = new Map()
+        return
       }
-    }
-    placed = new Map([...now].map(([id, here]) => [id, { rect: here.rect, slot: here.slot }]))
-  })
+      const { browsing, at, tool } = input
+      const corner = tool ? toolCardEl : weaponCardEl
+      // いまの札とマス。列の一番上 (先頭の子) は「端で回る」の起点なので分けて持つ
+      const now = new Map<string, { el: HTMLElement; rect: DOMRect; slot: Slot }>()
+      const columnItems = [...(columnEl?.querySelectorAll<HTMLElement>('.hud-browse-item') ?? [])]
+      columnItems.forEach((el, i) => {
+        const id = el.dataset.id
+        if (id) now.set(id, { el, rect: el.getBoundingClientRect(), slot: i === 0 ? 'top' : 'column' })
+      })
+      for (const el of rowEl?.querySelectorAll<HTMLElement>('.hud-browse-item') ?? []) {
+        const id = el.dataset.id
+        if (id) now.set(id, { el, rect: el.getBoundingClientRect(), slot: 'row' })
+      }
+      const cornerId = browsing.items[at]?.id
+      if (corner && cornerId) now.set(cornerId, { el: corner, rect: corner.getBoundingClientRect(), slot: 'corner' })
+
+      const from = browsedAt
+      browsedAt = at
+      if (from >= 0 && from !== at) {
+        // 一覧は輪になっているので、端で回った分は近いほうの向きとして扱う
+        const count = browsing.items.length
+        const raw = at - from
+        const step = Math.abs(raw) > count / 2 ? -Math.sign(raw) : Math.sign(raw)
+        for (const [id, here] of now) {
+          const before = placed.get(id)
+          if (!before) continue
+          const looped =
+            (before.slot === 'top' && here.slot === 'row') || (before.slot === 'row' && here.slot === 'top')
+          if (looped) {
+            // 武器は上下 (列)、道具は左右 (行) に伸びるので、滑る向きも合わせる
+            const shift = step * BROWSE_SLIDE
+            here.el.animate(
+              [
+                { transform: tool ? `translateX(${-shift}px)` : `translateY(${shift}px)`, opacity: 0.35 },
+                { transform: 'translate(0, 0)', opacity: 1 },
+              ],
+              { duration: 130, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
+            )
+            continue
+          }
+          const dx = before.rect.left - here.rect.left
+          const dy = before.rect.top - here.rect.top
+          if (dx === 0 && dy === 0) continue
+          here.el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], {
+            duration: BROWSE_SHIFT_MS,
+            easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
+          })
+        }
+      }
+      placed = new Map([...now].map(([id, here]) => [id, { rect: here.rect, slot: here.slot }]))
+    },
+  )
 
   /** 角の上に積む物。選んでいる物と、左に出した物を除いた残り */
   const above = () => {
@@ -386,8 +399,7 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
 
   return (
     <div
-      class="hud"
-      classList={{
+      class={{ 'hud': true,
         // 一覧を開いている側。その角のカードだけ暗くする幕の上に出す (Hud.css の .hud-browse-mask)
         'hud-browsing-weapon': !!props.stats?.browsing && props.stats?.browsingFamily === 'weapon',
         'hud-browsing-tool': !!props.stats?.browsing && props.stats?.browsingFamily === 'tool',
@@ -403,7 +415,7 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
         入った部屋が何なのかが画面から読めるようにしておく。
       */}
       <Show when={phase() === 'playing' || phase() === 'over'}>
-        <div class="hud-match" classList={{ 'hud-match-solo': !teams() }}>
+        <div class={{ 'hud-match': true,  'hud-match-solo': !teams() }}>
           <span class="hud-mode">{mode()}</span>
           {/*
             陣営で分かれない部屋 (個人戦) は残機が 1 つ。左右に分けて出すと
@@ -419,8 +431,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
           >
             <Show when={showScore()}>
               <span
-                class="hud-score hud-score-blue"
-                classList={{ 'hud-score-own': props.stats?.team === 'blue', 'hud-score-holding': holding('blue') }}
+                class={{ 'hud-score': true, 'hud-score-blue': true,
+                 'hud-score-own': props.stats?.team === 'blue', 'hud-score-holding': holding('blue') }}
               >
                 {scoreOf('blue')}
               </span>
@@ -429,8 +441,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
           <span class="hud-clock">{clock()}</span>
           <Show when={teams() && showScore()}>
             <span
-              class="hud-score hud-score-red"
-              classList={{ 'hud-score-own': props.stats?.team === 'red', 'hud-score-holding': holding('red') }}
+              class={{ 'hud-score': true, 'hud-score-red': true,
+               'hud-score-own': props.stats?.team === 'red', 'hud-score-holding': holding('red') }}
             >
               {scoreOf('red')}
             </span>
@@ -554,10 +566,10 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
         <div class="hud-assembled-black" />
       </Show>
       <Show when={dawn()}>
-        <div class="hud-dawn" classList={{ 'hud-dawn-engine': dawn() === 'engine' }} style={{ '--hud-dawn-hold': `${ENGINE_BLACK_MS}ms` }} />
+        <div class={{ 'hud-dawn': true,  'hud-dawn-engine': dawn() === 'engine' }} style={{ '--hud-dawn-hold': `${ENGINE_BLACK_MS}ms` }} />
       </Show>
       {/* 待合室から試合へ。締め切りの最後で黒へ落ち、秒読みに入ると上の hud-dawn で明ける */}
-      <div class="hud-standby-black" classList={{ 'hud-standby-black-on': standbyClosing() }} />
+      <div class={{ 'hud-standby-black': true,  'hud-standby-black-on': standbyClosing() }} />
 
       {/*
         支度。湧き地点へ戻してから数える。
@@ -605,8 +617,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
       <Show when={props.stats?.targetNotice}>
         {(notice) => (
           <div
-            class="orders"
-            classList={{ [`orders-${notice().team}`]: true, 'orders-leaving': notice().leaving }}
+            class={{ 'orders': true,
+             [`orders-${notice().team}`]: true, 'orders-leaving': notice().leaving }}
           >
             <div class="orders-band">
               <div class="orders-heading">TARGET</div>
@@ -632,8 +644,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
       <Show when={phase() === 'over' && revealed()}>
         <div class="hud-result hud-result-reveal">
           <div
-            class="hud-result-title"
-            classList={{ 'hud-result-win': won(), 'hud-result-lose': lost() }}
+            class={{ 'hud-result-title': true,
+             'hud-result-win': won(), 'hud-result-lose': lost() }}
           >
             {won() ? 'VICTORY' : lost() ? 'DEFEAT' : 'DRAW'}
           </div>
@@ -663,8 +675,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
         曖昧にすると押すか引くかを決められなくなる。
       */}
       <div
-        class="hud-damage"
-        classList={{ 'hud-damage-critical': health() <= CRITICAL_HEALTH }}
+        class={{ 'hud-damage': true,
+         'hud-damage-critical': health() <= CRITICAL_HEALTH }}
         style={{ opacity: `${1 - health() / 100}` }}
       />
 
@@ -746,14 +758,13 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
               </div>
             ) : item.type === 'voice' ? (
               /* 誰かのボイス。倒した行と同じ欄に「名前：セリフ」。言った直後に倒せば 2 段に積まれる */
-              <div class="hud-kill hud-voice" classList={{ 'hud-kill-mine': item.id === props.selfId }}>
+              <div class={{ 'hud-kill': true, 'hud-voice': true,  'hud-kill-mine': item.id === props.selfId }}>
                 <span class={`hud-kill-name hud-kill-${item.team}`}>{item.name}</span>
                 <span class="hud-voice-text">：{item.text}</span>
               </div>
             ) : (() => { const kill = item; return (
               <div
-                class="hud-kill"
-                classList={{
+                class={{ 'hud-kill': true,
                   'hud-kill-mine': kill.killer === props.selfId,
                   'hud-kill-death': kill.victim === props.selfId,
                 }}
@@ -764,8 +775,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
                   眠らせた側は残機を削っていないので、同じ色だと戦況を読み違える。
                 */}
                 <span
-                  class="hud-kill-arrow"
-                  classList={{ 'hud-kill-arrow-stun': kill.stun === true }}
+                  class={{ 'hud-kill-arrow': true,
+                   'hud-kill-arrow-stun': kill.stun === true }}
                 >
                   {kill.headshot ? '▶💀' : '▶'}
                 </span>
@@ -795,7 +806,7 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
           測距も無く、柱と横線だけ。XM2010 の目盛りを出すと、置き撃ちで
           勘に頼る銃に「測れる」と嘘をつくことになる。
         */}
-        <div class="scope" classList={{ 'scope-plain': props.stats?.weaponHeld === 'mosin' }}>
+        <div class={{ 'scope': true,  'scope-plain': props.stats?.weaponHeld === 'mosin' }}>
           <div class="scope-glass">
             {/*
               柱 (post)。**上・左・右の 3 本。**
@@ -923,18 +934,17 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
             決める**ことになるので、詰めるか待つかの読み合いが残る。
           */}
           <span
-            class="crosshair-ring"
             // **散弾だけ点線。** 1 発が 8 粒に割れて散らばる、という
             // 銃そのものの性質。輪の大きさは据え置きなので、粒の話は
             // 線の切れ方で言う
-            classList={{ 'crosshair-ring-scatter': (props.stats?.pelletSpread ?? 0) > 0 }}
+            class={{ 'crosshair-ring': true, 'crosshair-ring-scatter': (props.stats?.pelletSpread ?? 0) > 0 }}
           />
         </div>
       </Show>
 
       {/* 命中した部位。倍率が違うので、どこに当たったかが分かると狙いを直せる */}
       <Show when={props.stats?.hitZone}>
-        <div class="hud-hit" classList={{ 'hud-hit-tranq': props.stats?.hitTranq === true }}>
+        <div class={{ 'hud-hit': true,  'hud-hit-tranq': props.stats?.hitTranq === true }}>
           {props.stats?.hitZone}
         </div>
       </Show>
@@ -958,9 +968,9 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
         動かす回数が減る。
       */}
       <div
-        class="hud-weapon"
         ref={weaponCardEl}
-        classList={{
+        class={{
+          'hud-weapon': true,
           'hud-weapon-picking': !!props.stats?.browsing,
           'hud-weapon-switching': props.stats?.switching,
           // 道具を手にしている間。**弾数は正しいまま薄くする** — 0 と出すと
@@ -998,8 +1008,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
         <Show when={artOf(held())}>
           {(url) => (
             <img
-              class="hud-weapon-art"
-              classList={{ 'hud-weapon-art-tranq': heldIsTranq() }}
+              class={{ 'hud-weapon-art': true,
+               'hud-weapon-art-tranq': heldIsTranq() }}
               src={url()}
               alt=""
             />
@@ -1015,7 +1025,7 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
           <div class="hud-weapon-mag">
             <For each={ticks()}>
               {(filled) => (
-                <span class="hud-weapon-tick" classList={{ 'hud-weapon-tick-on': filled }} />
+                <span class={{ 'hud-weapon-tick': true,  'hud-weapon-tick-on': filled }} />
               )}
             </For>
           </div>
@@ -1028,8 +1038,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
           <div class="hud-weapon-charge-row">
             <span class="hud-weapon-charge-label">CHARGE</span>
             <div
-              class="hud-weapon-charge"
-              classList={{ 'hud-weapon-charge-full': (props.stats?.stunCharge ?? 0) >= 1 }}
+              class={{ 'hud-weapon-charge': true,
+               'hud-weapon-charge-full': (props.stats?.stunCharge ?? 0) >= 1 }}
             >
               <div class="hud-weapon-charge-fill" style={{ width: `${Math.round((props.stats?.stunCharge ?? 0) * 100)}%` }} />
             </div>
@@ -1052,7 +1062,7 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
       <div class="hud-points">
         <For each={props.stats?.points ?? []}>
           {(entry) => (
-            <div class="hud-point" classList={{ 'hud-point-minus': entry.delta < 0 }}>
+            <div class={{ 'hud-point': true,  'hud-point-minus': entry.delta < 0 }}>
               <span class="hud-point-label">{entry.label}</span>
               <span class="hud-point-delta">
                 {entry.delta > 0 ? '+' : ''}
@@ -1108,8 +1118,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
       */}
       <Show when={props.stats?.browsing}>
         <div
-          class="hud-browse"
-          classList={{ 'hud-browse-tool': props.stats?.browsingFamily === 'tool' }}
+          class={{ 'hud-browse': true,
+           'hud-browse-tool': props.stats?.browsingFamily === 'tool' }}
         >
           {/* 一覧と角のカード以外を少し暗くする幕 (本人 2026-11-15)。重なりは Hud.css の .hud-browse-mask */}
           <div class="hud-browse-mask" />
@@ -1140,7 +1150,7 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
         なる (MGO2 も道具は左下で、武器のカードは別に出ていた)。
       */}
       <Show when={props.stats?.tool}>
-        <div class="hud-tool" ref={toolCardEl} classList={{ 'hud-tool-on': props.stats?.toolInHand || props.stats?.wearingStealth }}>
+        <div ref={toolCardEl} class={{ 'hud-tool': true, 'hud-tool-on': props.stats?.toolInHand || props.stats?.wearingStealth }}>
           <div class="hud-tool-key">C</div>
           <div class="hud-tool-name">{HELD[shownTool()].label}</div>
         </div>

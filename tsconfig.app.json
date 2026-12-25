@@ -7,7 +7,7 @@
     /* 画面の試験 (src/presentation/scene/*.test.ts) が bun の型を使う */
     "types": ["vite/client", "bun-types"],
     "jsx": "preserve",
-    "jsxImportSource": "solid-js"
+    "jsxImportSource": "@solidjs/web"
   },
   "include": ["src"],
   /*

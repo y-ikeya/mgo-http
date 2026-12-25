@@ -1,4 +1,4 @@
-import { createSignal, onMount, Show } from 'solid-js'
+import { createSignal, onSettled, Show } from 'solid-js'
 import { useLocation, useNavigate } from '@solidjs/router'
 import { t } from '../../i18n'
 import type { Identity } from '../../infra/auth/session'
@@ -24,7 +24,7 @@ export default function Home(props: { identity: Identity }) {
    */
   const route = useLocation<{ notice?: string }>()
   const [notice, setNotice] = createSignal(route.state?.notice === 'expired' ? t('lobby.expired') : '')
-  onMount(() => {
+  onSettled(() => {
     if (route.state?.notice) window.history.replaceState(null, '')
   })
   // クエリは持って行く (?server= などは先で読まれる。Lobby の enter と同じ)

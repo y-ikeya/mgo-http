@@ -54,46 +54,48 @@ export default function Orders(props: {
    * 秒数を別に持つと数え方を変えたときに片方だけずれる。
    */
   let was: string | undefined
-  createEffect(() => {
-    const now = props.phase
-    const before = was
-    was = now
+  createEffect(
+    () => props.phase,
+    (now) => {
+      const before = was
+      was = now
 
-    if (now === 'assembled') {
-      clear()
-      setAssembled(true)
-      setLeaving(false)
-      setShowing(true)
-      return
-    }
-    // 告知が終わった。**画面は暗転しているので、待たずに消す**
-    if (before === 'assembled') {
-      clear()
-      setAssembled(false)
-      setShowing(false)
-      setLeaving(false)
-    }
-    if (now === 'countdown') {
-      clear()
-      setAssembled(false)
-      setLeaving(false)
-      setShowing(true)
-      return
-    }
-    // 数え終わって始まった。**割れて退く**
-    if (before === 'countdown' && now === 'playing') {
-      clear()
-      setLeaving(true)
-      timers.push(setTimeout(() => setShowing(false), LEAVE_MS))
-      return
-    }
-    // 数えるのが途中で止まった (人が抜けたなど)。**待たずに消す**
-    if (before === 'countdown') {
-      clear()
-      setShowing(false)
-      setLeaving(false)
-    }
-  })
+      if (now === 'assembled') {
+        clear()
+        setAssembled(true)
+        setLeaving(false)
+        setShowing(true)
+        return
+      }
+      // 告知が終わった。**画面は暗転しているので、待たずに消す**
+      if (before === 'assembled') {
+        clear()
+        setAssembled(false)
+        setShowing(false)
+        setLeaving(false)
+      }
+      if (now === 'countdown') {
+        clear()
+        setAssembled(false)
+        setLeaving(false)
+        setShowing(true)
+        return
+      }
+      // 数え終わって始まった。**割れて退く**
+      if (before === 'countdown' && now === 'playing') {
+        clear()
+        setLeaving(true)
+        timers.push(setTimeout(() => setShowing(false), LEAVE_MS))
+        return
+      }
+      // 数えるのが途中で止まった (人が抜けたなど)。**待たずに消す**
+      if (before === 'countdown') {
+        clear()
+        setShowing(false)
+        setLeaving(false)
+      }
+    },
+  )
 
   onCleanup(clear)
 
@@ -120,7 +122,7 @@ export default function Orders(props: {
 
   return (
     <Show when={showing()}>
-      <div class="orders" classList={{ [`orders-${side()}`]: true, 'orders-leaving': leaving() }}>
+      <div class={['orders', `orders-${side()}`, { 'orders-leaving': leaving() }]}>
         <div class="orders-band">
           <div class="orders-heading">{heading()}</div>
           <div class="orders-rule" />

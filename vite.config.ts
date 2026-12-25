@@ -1,5 +1,5 @@
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite'
-import solid from 'vite-plugin-solid'
+import solid from '@solidjs/vite-plugin'
 
 /**
  * public/models 以下の .glb が変わったらページ全体を読み直す。
