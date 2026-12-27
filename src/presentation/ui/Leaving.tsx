@@ -1,4 +1,4 @@
-import { onCleanup, onMount } from 'solid-js'
+import { onCleanup, onSettled } from 'solid-js'
 import { t } from '../../i18n'
 import './Leaving.css'
 
@@ -29,7 +29,7 @@ export default function Leaving(props: { onStay: () => void; onLeave: () => void
     e.preventDefault()
     props.onStay()
   }
-  onMount(() => window.addEventListener('keydown', onKey))
+  onSettled(() => window.addEventListener('keydown', onKey))
   onCleanup(() => window.removeEventListener('keydown', onKey))
 
   return (

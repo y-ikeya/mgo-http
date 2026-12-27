@@ -1,4 +1,4 @@
-import { For, onCleanup, onMount, Show } from 'solid-js'
+import { For, onCleanup, onSettled, Show } from 'solid-js'
 import { asset } from '../scene/assets'
 import './Blocked.css'
 
@@ -39,7 +39,7 @@ export default function Blocked(props: {
   let audio: HTMLAudioElement | null = null
   const armed: (() => void)[] = []
 
-  onMount(() => {
+  onSettled(() => {
     audio = new Audio(asset.audio('error1.mp3'))
     audio.volume = 0.7
 

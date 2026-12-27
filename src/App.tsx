@@ -1,5 +1,5 @@
-import { createSignal, onMount, Show } from 'solid-js'
-import { Route, Router, Navigate } from '@solidjs/router'
+import { createSignal, onSettled, Show } from 'solid-js'
+import { createRouter, useNavigate } from '@solidjs/router'
 import { AUTH_READY, restore, type Identity } from './infra/auth/session'
 import { checkGpu } from './presentation/scene/util/gpu'
 import GpuBlocked from './presentation/ui/GpuBlocked'
@@ -22,15 +22,54 @@ import './App.css'
  * ログインしていなければ、どの経路でも入り口を出す。行き先を覚えたまま
  * 入り口を被せるだけなので、ログインしたらそのまま元の場所へ進む。
  */
+
+/*
+ * 誰として入っているか。**経路の定義がモジュール側に移った** (Solid Router 2 は
+ * createRouter を 1 回だけ作る形) ので、各画面へ渡す identity もここに置く。
+ * Router を出すのは identity がある間だけなので、画面が作られる時点で必ずある。
+ */
+const [identity, setIdentity] = createSignal<Identity | null>(null)
+
+/**
+ * 知らない経路は最初の画面へ。
+ *
+ * クエリを持ったまま飛ばす。`?server=` や `?panel=open` は
+ * この先で読まれるので、ここで落とすと効かない
+ * (手元の画面から本番のサーバーへ繋ぐ、ができなくなる)。
+ */
+function ToHome() {
+  const navigate = useNavigate()
+  navigate(`/${location.search}`, { replace: true })
+  return null
+}
+
+const Router = createRouter({
+  routes: [
+    { path: '/', component: () => <Home identity={identity()!} /> },
+    { path: '/training', component: () => <Training identity={identity()!} /> },
+    { path: '/rooms', component: () => <Lobby identity={identity()!} /> },
+    { path: '/rooms/:room', component: () => <Play identity={identity()!} /> },
+    /*
+     * 試合の札を付けた形。**画面は同じ** — 部屋に入って、いま走って
+     * いる試合の札が届いたらそちらへ書き換わる。古い札で入っても
+     * 部屋へは入れる (その試合はもう無いので、今の札に置き換わる)。
+     */
+    { path: '/rooms/:room/standby', component: () => <Play identity={identity()!} /> },
+    { path: '/rooms/:room/match/:match', component: () => <Play identity={identity()!} /> },
+    { path: '*404', component: ToHome },
+  ],
+})
+
 export default function App() {
-  const [identity, setIdentity] = createSignal<Identity | null>(null)
   const [checking, setChecking] = createSignal(AUTH_READY)
 
   // 前回の token が生きていれば入り直さない
-  onMount(async () => {
+  onSettled(() => {
     if (!AUTH_READY) return
-    setIdentity(await restore())
-    setChecking(false)
+    void restore().then((restored) => {
+      setIdentity(restored)
+      setChecking(false)
+    })
   })
 
   /**
@@ -59,33 +98,7 @@ export default function App() {
       </Show>
 
       <Show when={gpu.ok && identity()}>
-        {(who) => (
-          <Router>
-            <Route path="/" component={() => <Home identity={who()} />} />
-            <Route path="/training" component={() => <Training identity={who()} />} />
-            <Route path="/rooms" component={() => <Lobby identity={who()} />} />
-            <Route path="/rooms/:room" component={() => <Play identity={who()} />} />
-            {/*
-              試合の札を付けた形。**画面は同じ** — 部屋に入って、いま走って
-              いる試合の札が届いたらそちらへ書き換わる。古い札で入っても
-              部屋へは入れる (その試合はもう無いので、今の札に置き換わる)。
-            */}
-            <Route path="/rooms/:room/standby" component={() => <Play identity={who()} />} />
-            <Route
-              path="/rooms/:room/match/:match"
-              component={() => <Play identity={who()} />}
-            />
-            {/*
-              クエリを持ったまま飛ばす。`?server=` や `?panel=open` は
-              この先で読まれるので、ここで落とすと効かない
-              (手元の画面から本番のサーバーへ繋ぐ、ができなくなる)。
-            */}
-            <Route
-              path="*"
-              component={() => <Navigate href={`/${location.search}`} />}
-            />
-          </Router>
-        )}
+        <Router>{(props) => props.children}</Router>
       </Show>
     </>
   )

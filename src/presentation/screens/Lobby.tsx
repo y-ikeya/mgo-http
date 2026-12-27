@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import Profile from "../ui/Profile";
 import { profilesAvailable } from "../../infra/api/profile";
 import { useLevels } from "../../infra/api/levels";
@@ -63,7 +63,7 @@ export default function Lobby(props: { identity: Identity }) {
   const [notice, setNotice] = createSignal(
     route.state?.notice === "expired" ? t("lobby.expired") : "",
   );
-  onMount(() => {
+  onSettled(() => {
     if (route.state?.notice) window.history.replaceState(null, "");
   });
   const [rooms, setRooms] = createSignal<RoomSummary[]>([]);
@@ -87,10 +87,10 @@ export default function Lobby(props: { identity: Identity }) {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     void poll();
     const timer = setInterval(() => void poll(), POLL_MS);
-    onCleanup(() => clearInterval(timer));
+    return () => clearInterval(timer);
   });
 
   /**
@@ -153,12 +153,14 @@ export default function Lobby(props: { identity: Identity }) {
         <For each={rooms()}>
           {(room) => (
             <div
-              class="room"
-              classList={{
-                "room-full": full(room),
-                "room-live": room.phase === "playing" || room.phase === "break",
-                "room-shut": shut(room),
-              }}
+              class={[
+                "room",
+                {
+                  "room-full": full(room),
+                  "room-live": room.phase === "playing" || room.phase === "break",
+                  "room-shut": shut(room),
+                },
+              ]}
             >
               {/*
                 左: 部屋の中身 (ルール・ステージ・状態・人数)。押すと入る。
@@ -190,7 +192,7 @@ export default function Lobby(props: { identity: Identity }) {
                           <Show when={i() > 0}>
                             <span class="room-stage-arrow">{room.order === "random" ? "/" : "→"}</span>
                           </Show>
-                          <span class="room-stage-name" classList={{ "room-stage-now": stage === room.stage }}>
+                          <span class={["room-stage-name", { "room-stage-now": stage === room.stage }]}>
                             {STAGES[stage].label}
                           </span>
                         </>
@@ -234,7 +236,7 @@ export default function Lobby(props: { identity: Identity }) {
                   </span>
                   <span class="room-ticks">
                     <For each={Array.from({ length: room.capacity }, (_, i) => i)}>
-                      {(i) => <span class="room-tick" classList={{ "room-tick-on": i < room.players }} />}
+                      {(i) => <span class={["room-tick", { "room-tick-on": i < room.players }]} />}
                     </For>
                   </span>
                 </span>

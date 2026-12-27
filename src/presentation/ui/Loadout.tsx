@@ -224,8 +224,7 @@ export default function Loadout(props: {
               <For each={props.players}>
                 {(player) => (
                   <div
-                    class="loadout-member"
-                    classList={{
+                    class={{ 'loadout-member': true,
                       'loadout-member-ready': player.ready,
                       'loadout-member-mine': player.id === props.selfId,
                       'loadout-member-away': player.away === true,
@@ -260,7 +259,7 @@ export default function Loadout(props: {
           */}
           <For each={rows}>
             {(row) => (
-              <div class="loadout-row" classList={{ 'loadout-row-focus': props.focus === row.focus }}>
+              <div class={{ 'loadout-row': true,  'loadout-row-focus': props.focus === row.focus }}>
                 <div class="loadout-slot">{row.key}</div>
                 <div class="loadout-rail">
                   <Readout
@@ -276,13 +275,13 @@ export default function Loadout(props: {
                     <For each={row.ids()}>
                       {(id) => (
                         <button
-                          class="loadout-tile"
                           /*
                             殺傷か麻酔かで色を変える。**持ち替えの札 (HUD) と
                             同じ色**にしてあるので、選んだ物と手にある物が
                             同じ物だと色で繋がる。
                           */
-                          classList={{
+                          class={{
+                            'loadout-tile': true,
                             'loadout-tile-on': id === row.current(),
                             'loadout-tile-only': row.ids().length === 1,
                             'loadout-tile-lethal': WEAPONS[id].tranquilizer !== true,
@@ -306,7 +305,7 @@ export default function Loadout(props: {
           </For>
 
           {/* 投擲。**どちらか一方**しか持てない */}
-          <div class="loadout-row" classList={{ 'loadout-row-focus': props.focus === 'support' }}>
+          <div class={{ 'loadout-row': true,  'loadout-row-focus': props.focus === 'support' }}>
             <div class="loadout-slot">SUPPORT</div>
             <div class="loadout-rail">
               <Readout
@@ -318,8 +317,8 @@ export default function Loadout(props: {
                 <For each={props.supports}>
                   {(id, i) => (
                     <button
-                      class="loadout-tile"
-                      classList={{ 'loadout-tile-on': id === props.support }}
+                      class={{ 'loadout-tile': true,
+                       'loadout-tile-on': id === props.support }}
                       title={SUPPORT_SPECS[id].label}
                       onClick={() => props.onSupport(id)}
                     >
@@ -359,7 +358,7 @@ export default function Loadout(props: {
           <div class="loadout-row loadout-skills">
             <div class="loadout-slot">
               SKILL
-              <div class="loadout-budget" classList={{ 'loadout-budget-full': spent() >= SKILL_BUDGET }}>
+              <div class={{ 'loadout-budget': true,  'loadout-budget-full': spent() >= SKILL_BUDGET }}>
                 {spent()} / {SKILL_BUDGET}
               </div>
               {/*
@@ -410,8 +409,8 @@ export default function Loadout(props: {
             ので、これは早く始めるための物。
           */}
           <button
-            class="loadout-ok"
-            classList={{ 'loadout-ok-ready': mine()?.ready === true }}
+            class={{ 'loadout-ok': true,
+             'loadout-ok-ready': mine()?.ready === true }}
             onClick={() => props.onReady(!mine()?.ready)}
           >
             {mine()?.ready ? 'READY を取り消す' : 'READY'}
