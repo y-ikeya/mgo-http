@@ -4268,6 +4268,8 @@ export class Game {
       this.skills,
     );
     this.follow.addRecoil(kickPitch, kickYaw);
+    // 体の揺れる骨 (胸・お尻) にも反動を (animation.ts の RECOIL_SWAY)
+    this.player.recoilSway();
   }
 
   /** 散弾の粒の痕の控え。1 発ごとに使い回す */

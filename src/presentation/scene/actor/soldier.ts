@@ -1970,6 +1970,11 @@ export class Soldier {
   }
 
   /** 発砲モーションの再生・停止。上半身レイヤーにだけ効く */
+  /** 撃った反動で胸・お尻を揺らす (animation.ts の RECOIL_SWAY)。1 発ごとに Game が呼ぶ */
+  recoilSway(): void {
+    this.animator?.recoilSway()
+  }
+
   setFiring(firing: boolean): void {
     this.animator?.setFiring(this.down ? false : firing)
   }

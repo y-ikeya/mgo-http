@@ -1125,6 +1125,33 @@ describe('胸の揺れ', () => {
   })
 
   /**
+   * **撃った反動で揺れて、収まる** (2026-11-21 本人「銃を打った時に bust や butt は揺れないの？」)。
+   * 体を動かさずに 1 発撃つだけで振れ、狙撃銃は P90 より大きく振れる
+   */
+  test('撃った反動で揺れて、収まる', () => {
+    const kickOf = (weapon: string) => {
+      const anim = new CharacterAnimator(nanashi.scene.clone(true), nanashi.animations, 4.5)
+      const root = (anim as unknown as { root: THREE.Object3D }).root
+      anim.setHeldWeapon(weapon)
+      shake(anim, root, 1.5, 0, 'idle')
+      const rest = bustBone(root)!.quaternion.clone()
+      anim.recoilSway()
+      let peak = 0
+      for (let i = 0; i < 20; i++) {
+        shake(anim, root, 1 / 60, 0, 'idle')
+        peak = Math.max(peak, sway(root, rest))
+      }
+      shake(anim, root, 2, 0, 'idle')
+      return { peak, after: sway(root, rest) }
+    }
+    const sniper = kickOf('sniper')
+    const smg = kickOf('smg')
+    expect(sniper.peak).toBeGreaterThan(0.01)
+    expect(sniper.peak).toBeGreaterThan(smg.peak)
+    expect(sniper.after).toBeLessThan(sniper.peak * 0.25)
+  })
+
+  /**
    * **腰の紐 (名無しの Bow) は、回ると後からついてきて、止まれば落ち着く。**
    * 走っても回っても、瞬間移動しても真横まで跳ねない (2026-11-16 本人「キャラが回ると bow が後からついてくる」)
    */

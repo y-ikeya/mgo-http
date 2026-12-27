@@ -52,30 +52,69 @@ const GLOW_PULSE_HZ = 1.6
 const GLOW_PULSE = 0.3
 
 /**
- * 地面の光の絵。中心が明るく、縁へ向けて消える丸。**一度だけ作って使い回す**
+ * 落下点の絵。**薄いオレンジの下地に、少し濃いオレンジの網目の線を重ねる** (2026-11-21 本人「薄い
+ * オレンジ色の下地に少し濃いオレンジの mesh の線を上に重ねたサイバーチックな感じにしたい」)。
+ * 網目は正方の格子と中に細い輪 2 本。縁はぼかして溶かす。**一度だけ作って使い回す**
  */
+export function drawGrenadeMark(g: CanvasRenderingContext2D, size: number): void {
+  const r = size / 2
+  g.clearRect(0, 0, size, size)
+  // 下地: 薄いオレンジ。地面が透けて見える程度に薄く、真ん中だけ少し濃く
+  // (本人「下地のオレンジの opacity は下げたほうがいいかも」)
+  const base = g.createRadialGradient(r, r, 0, r, r, r)
+  base.addColorStop(0, 'rgba(255, 205, 150, 0.32)')
+  base.addColorStop(1, 'rgba(255, 185, 120, 0.16)')
+  g.fillStyle = base
+  g.fillRect(0, 0, size, size)
+  // 網目: 少し濃いオレンジの格子
+  const cell = size / 12
+  g.lineWidth = Math.max(1, size / 200)
+  g.strokeStyle = 'rgba(255, 120, 30, 0.85)'
+  for (let k = cell / 2; k < size; k += cell) {
+    g.beginPath()
+    g.moveTo(k, 0)
+    g.lineTo(k, size)
+    g.moveTo(0, k)
+    g.lineTo(size, k)
+    g.stroke()
+  }
+  // 中の細い輪 2 本
+  g.strokeStyle = 'rgba(255, 120, 30, 0.75)'
+  g.lineWidth = Math.max(1, size / 160)
+  for (const f of [0.33, 0.66]) {
+    g.beginPath()
+    g.arc(r, r, r * f, 0, Math.PI * 2)
+    g.stroke()
+  }
+  // 縁で溶かす。**輪郭はくっきりさせない** (本人「輪郭はくっきりさせないでぼやかすほうがいい」) —
+  // 下地も網目も、半径の 7 割から外へ向けて消す
+  g.globalCompositeOperation = 'destination-in'
+  const fade = g.createRadialGradient(r, r, 0, r, r, r)
+  fade.addColorStop(0, 'rgba(0, 0, 0, 1)')
+  fade.addColorStop(0.7, 'rgba(0, 0, 0, 1)')
+  fade.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  g.fillStyle = fade
+  g.fillRect(0, 0, size, size)
+  // 縁のぼやけた帯。**下地と同じ薄いオレンジで、ごく淡く** — 境がうっすら読める程度
+  // (本人「輪郭のオレンジは濃くないほうがいい」「もう少し薄くていい」。濃いオレンジ 0.35 → 0.14 → 0.06)
+  g.globalCompositeOperation = 'source-over'
+  const rim = g.createRadialGradient(r, r, 0, r, r, r)
+  rim.addColorStop(0.72, 'rgba(255, 185, 120, 0)')
+  rim.addColorStop(0.86, 'rgba(255, 185, 120, 0.06)')
+  rim.addColorStop(1, 'rgba(255, 185, 120, 0)')
+  g.fillStyle = rim
+  g.fillRect(0, 0, size, size)
+}
+
 function glowTexture(): THREE.Texture {
-  const size = 128
+  const size = 256
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
-  const g = canvas.getContext('2d')!
-  const r = size / 2
-  const fill = g.createRadialGradient(r, r, 0, r, r, r)
-  fill.addColorStop(0, 'rgba(255,255,255,1)')
-  fill.addColorStop(0.18, 'rgba(255,255,255,0.85)')
-  fill.addColorStop(0.55, 'rgba(255,255,255,0.3)')
-  fill.addColorStop(1, 'rgba(255,255,255,0)')
-  g.fillStyle = fill
-  g.fillRect(0, 0, size, size)
-  // 縁に細い輪。広がりの境が読める
-  g.strokeStyle = 'rgba(255,255,255,0.55)'
-  g.lineWidth = 3
-  g.beginPath()
-  g.arc(r, r, r * 0.86, 0, Math.PI * 2)
-  g.stroke()
+  drawGrenadeMark(canvas.getContext('2d')!, size)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
   return texture
 }
 
@@ -146,18 +185,17 @@ export class Grenades {
     scene.add(this.marker)
 
     /*
-     * 落下点の地面の光。**足し合わせ (加算) で描く** — 暗い屋内でも明るい屋外でも、地面の上に
-     * 光が乗って見える。深さには書かず、地面へ少し手前寄せして沈まないようにする (util/depth.ts)。
-     * 露出 (トーンマップ) に左右させない。狙いの印なので明るさで読めなくなっては困る
+     * 落下点の印 (drawGrenadeMark の絵)。深さには書かず、地面へ少し手前寄せして沈まないようにする
+     * (util/depth.ts)。露出 (トーンマップ) に左右させない。狙いの印なので明るさで読めなくなっては困る
      */
     this.glow = new THREE.Mesh(
       new THREE.CircleGeometry(GLOW_RADIUS, 32).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({
         map: glowTexture(),
-        color: 0xffa040,
+        // 色は絵が持つ (下地と線の 2 色)。重ね方は普通の半透明 — 足し合わせ (加算) だと下地より
+        // 暗い線を上に重ねられない
         transparent: true,
         opacity: 0.9,
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
         polygonOffset: true,
