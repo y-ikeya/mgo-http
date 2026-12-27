@@ -1,4 +1,4 @@
-import { createEffect, createSignal, flush, For, onCleanup, Show } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
 import * as THREE from 'three'
 import type { BoxTuning } from '../scene/actor/box'
 import type { GameStats } from '../scene/stats'
@@ -294,14 +294,19 @@ export default function Calibrator(props: {
     ]
   }
 
-  const apply = () => {
-    // Solid 2 は setter の反映がマイクロタスクまで遅れる。直前に書いた
-    // target / weapons をここで読むので、先に確定させる
-    flush()
-    const g = grip()
-    const r = rotation()
+  /*
+   * Solid 2 は setter の反映がマイクロタスクまで遅れ、effect の中では
+   * flush() も no-op になる。直前に書いた target / weapons を読み直さず、
+   * 書いた値をそのまま引数で渡して送る。
+   */
+  const apply = (
+    nextTarget: WeaponTarget,
+    nextWeapons: Record<WeaponTarget, { grip: Vec3; rotation: Vec3 }>,
+  ) => {
+    const g = nextWeapons[nextTarget].grip
+    const r = nextWeapons[nextTarget].rotation
     props.onChange(
-      target(),
+      nextTarget,
       new THREE.Vector3(g.x, g.y, g.z),
       new THREE.Euler(
         THREE.MathUtils.degToRad(r.x),
@@ -313,14 +318,24 @@ export default function Calibrator(props: {
 
   const updateGrip = (key: 'x' | 'y' | 'z', value: number) => {
     const t = target()
-    setWeapons({ ...weapons(), [t]: { ...weapons()[t], grip: { ...grip(), [key]: value } } })
-    apply()
+    const current = weapons()
+    const nextWeapons = {
+      ...current,
+      [t]: { ...current[t], grip: { ...current[t].grip, [key]: value } },
+    }
+    setWeapons(nextWeapons)
+    apply(t, nextWeapons)
   }
 
   const updateRotation = (key: 'x' | 'y' | 'z', value: number) => {
     const t = target()
-    setWeapons({ ...weapons(), [t]: { ...weapons()[t], rotation: { ...rotation(), [key]: value } } })
-    apply()
+    const current = weapons()
+    const nextWeapons = {
+      ...current,
+      [t]: { ...current[t], rotation: { ...current[t].rotation, [key]: value } },
+    }
+    setWeapons(nextWeapons)
+    apply(t, nextWeapons)
   }
 
   /** ナイフは普段隠れているので、選んでいる間だけ出しっぱなしにする */
@@ -332,7 +347,7 @@ export default function Calibrator(props: {
   const selectTarget = (next: WeaponTarget) => {
     setTarget(next)
     preview(next, open())
-    apply()
+    apply(next, weapons())
   }
 
   /**
@@ -367,7 +382,7 @@ export default function Calibrator(props: {
       if (!(next in INITIAL_WEAPONS)) return
       if (input.current !== next) {
         setTarget(next)
-        apply()
+        apply(next, weapons())
       }
     },
   )
@@ -399,21 +414,20 @@ export default function Calibrator(props: {
     props.onJump(next.gravity, next.height, next.fall)
   }
 
-  const updateMoveSpeed = (value: number) => {
+  // 速度と倍率は組で送る。直前に書いた側を読み直さず、書いた値を引数で渡す
+  const updateMoveSpeed = (value: number, nextAimSpeedScale = aimSpeedScale()) => {
     setMoveSpeed(value)
-    // reset が直前に書いた aimSpeedScale を読むので、先に確定させる (apply と同じ理由)
-    flush()
-    props.onMoveSpeed(value, aimSpeedScale())
+    props.onMoveSpeed(value, nextAimSpeedScale)
   }
 
-  const updateAimSpeedScale = (value: number) => {
+  const updateAimSpeedScale = (value: number, nextMoveSpeed = moveSpeed()) => {
     setAimSpeedScale(value)
-    flush()
-    props.onMoveSpeed(moveSpeed(), value)
+    props.onMoveSpeed(nextMoveSpeed, value)
   }
 
   const reset = () => {
-    setWeapons(freshWeapons())
+    const nextWeapons = freshWeapons()
+    setWeapons(nextWeapons)
     updateAimGain(INITIAL_AIM_GAIN)
     updateRelaxedLean(INITIAL_RELAXED_LEAN)
     updateExposure(INITIAL_EXPOSURE)
@@ -422,8 +436,8 @@ export default function Calibrator(props: {
     setJump({ ...INITIAL_JUMP })
     props.onJump(INITIAL_JUMP.gravity, INITIAL_JUMP.height, INITIAL_JUMP.fall)
     setAimSpeedScale(INITIAL_AIM_SPEED_SCALE)
-    updateMoveSpeed(INITIAL_MOVE_SPEED)
-    apply()
+    updateMoveSpeed(INITIAL_MOVE_SPEED, INITIAL_AIM_SPEED_SCALE)
+    apply(target(), nextWeapons)
   }
 
   const snippet = () => {
