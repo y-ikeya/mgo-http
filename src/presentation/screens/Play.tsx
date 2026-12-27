@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, onCleanup, onSettled, Show } from 'solid-js'
 import { t } from '../../i18n'
 import { useNavigate, useParams } from '@solidjs/router'
 import type * as THREE from 'three'
@@ -91,7 +91,7 @@ export default function Play(props: {
    * だけにして、通信路も描画器もそのままにする (Game が見るのは部屋の名前)。
    *
    * 履歴は積まずに**今の 1 つを書き換える** (replaceState)。積むと、戻るが
-   * 「前の試合」を指してしまう。戻るの控え (onMount の hold) も壊さないよう、
+   * 「前の試合」を指してしまう。戻るの控え (onSettled の hold) も壊さないよう、
    * state はそのまま渡す。
    *
    * まだ始まっていない部屋では札が無いので、部屋までの URL に戻す。
@@ -109,41 +109,45 @@ export default function Play(props: {
   let checked = false
   let goneTimer: ReturnType<typeof setTimeout> | null = null
 
-  createEffect(() => {
-    const current = stats()?.match
-    // まだ何も届いていない。**ここで弾かない** — 届く前に判断すると全部弾く
-    if (!current) return
-    const id = current.matchId
-    const label = id?.slice(0, 6)
+  createEffect(
+    () => {
+      const current = stats()?.match
+      // 練習 (/training) は URL を部屋の形に書き換えないので、部屋名は読まない
+      return { current, room: current && !training ? roomName() : undefined }
+    },
+    ({ current, room }) => {
+      // まだ何も届いていない。**ここで弾かない** — 届く前に判断すると全部弾く
+      if (!current) return
+      const id = current.matchId
+      const label = id?.slice(0, 6)
 
-    if (!checked) {
-      checked = true
-      // 指した試合はもう無い。**入れはするので、言うだけ**
-      if (asked && asked !== label) {
-        setGone(true)
-        // 放っておいても消える。読み終わる頃に薄れて落ちる (App.css の keyframes と揃える)
-        goneTimer = setTimeout(() => setGone(false), NOTICE_MS)
+      if (!checked) {
+        checked = true
+        // 指した試合はもう無い。**入れはするので、言うだけ**
+        if (asked && asked !== label) {
+          setGone(true)
+          // 放っておいても消える。読み終わる頃に薄れて落ちる (App.css の keyframes と揃える)
+          goneTimer = setTimeout(() => setGone(false), NOTICE_MS)
+        }
       }
-    }
 
-    // 練習 (/training) は URL を部屋の形に書き換えない
-    if (training) return
-    const room = roomName()
-    /*
-     * 支度の間 (ready) は待合室の URL (/standby)。**短命だが分けておく** —
-     * 試合の札はまだ無く (始まる時に発番)、部屋の URL のままだと「いま
-     * 支度中か」が URL から読めない (2026-10-09 本人)
-     */
-    // 長い札をそのまま貼ると読めない。頭だけで十分に見分けられる
-    const path =
-      current.phase === 'ready'
-        ? `/rooms/${room}/standby`
-        : label
-          ? `/rooms/${room}/match/${label}`
-          : `/rooms/${room}`
-    if (location.pathname === path) return
-    history.replaceState(history.state, '', `${path}${location.search}`)
-  })
+      if (training || room === undefined) return
+      /*
+       * 支度の間 (ready) は待合室の URL (/standby)。**短命だが分けておく** —
+       * 試合の札はまだ無く (始まる時に発番)、部屋の URL のままだと「いま
+       * 支度中か」が URL から読めない (2026-10-09 本人)
+       */
+      // 長い札をそのまま貼ると読めない。頭だけで十分に見分けられる
+      const path =
+        current.phase === 'ready'
+          ? `/rooms/${room}/standby`
+          : label
+            ? `/rooms/${room}/match/${label}`
+            : `/rooms/${room}`
+      if (location.pathname === path) return
+      history.replaceState(history.state, '', `${path}${location.search}`)
+    },
+  )
   /**
    * 選んでいる主武器。
    *
@@ -190,16 +194,19 @@ export default function Play(props: {
    * 長く放置したか、取り直しに失敗したかで、どちらも「遊んでいる」ではない。
    * 部屋に居る顔のまま止まるより、戻して理由を出すほうが分かる。
    */
-  createEffect(() => {
-    if (!stats()?.expired) return
-    /*
-     * **来た所へ返す。** 対戦なら部屋の一覧 (/rooms)、練習なら最初の画面 (/)。
-     * 練習を /training へ直に返さないのは、あの画面は開いた瞬間に繋ぎに行くので、
-     * 認証が戻っていなければまた切れて、ここへ戻ってくる (行き来が止まらない)
-     */
-    // 戻る前に token を取り直す。取り直さないと、入り直した時にまた弾かれる
-    void ensureFresh(true).finally(() => navigate(training ? '/' : '/rooms', { state: { notice: 'expired' } }))
-  })
+  createEffect(
+    () => stats()?.expired,
+    (expired) => {
+      if (!expired) return
+      /*
+       * **来た所へ返す。** 対戦なら部屋の一覧 (/rooms)、練習なら最初の画面 (/)。
+       * 練習を /training へ直に返さないのは、あの画面は開いた瞬間に繋ぎに行くので、
+       * 認証が戻っていなければまた切れて、ここへ戻ってくる (行き来が止まらない)
+       */
+      // 戻る前に token を取り直す。取り直さないと、入り直した時にまた弾かれる
+      void ensureFresh(true).finally(() => navigate(training ? '/' : '/rooms', { state: { notice: 'expired' } }))
+    },
+  )
 
   let alive = true
   onCleanup(() => {
@@ -227,7 +234,7 @@ export default function Play(props: {
     void instance.start(setStats)
     setGame(instance)
   }
-  onMount(() => void mount())
+  onSettled(() => void mount())
 
   /*
    * **試合の切れ目でステージが替わった** (bravo / charlie は city と UU を交互に回す)。
@@ -241,18 +248,19 @@ export default function Play(props: {
    * 繋ぎ直せば同じ席に戻る。替わるのは結果を見せ終えて支度へ入る所なので、試合は壊れない
    */
   let restaging = false
-  createEffect(() => {
-    const want = stats()?.match?.stage
-    const current = game()
-    if (!want || !current || restaging || want === current.currentStage) return
-    restaging = true
-    setStats(null)
-    current.dispose()
-    setGame(null)
-    void mount(want).finally(() => {
-      restaging = false
-    })
-  })
+  createEffect(
+    () => ({ want: stats()?.match?.stage, current: game() }),
+    ({ want, current }) => {
+      if (!want || !current || restaging || want === current.currentStage) return
+      restaging = true
+      setStats(null)
+      current.dispose()
+      setGame(null)
+      void mount(want).finally(() => {
+        restaging = false
+      })
+    },
+  )
 
   /**
    * 試合中に画面を離れさせない。
@@ -275,7 +283,7 @@ export default function Play(props: {
    * でなければ尋ねずにそのまま出る (出ることをサーバーへ伝える口を通る点が、
    * 素通しの戻ると違う)。
    */
-  onMount(() => {
+  onSettled(() => {
     /*
      * 戻る 1 回ぶんの控え。これが在るので、戻っても URL は変わらない。
      *
@@ -302,10 +310,10 @@ export default function Play(props: {
 
     window.addEventListener('popstate', onPop)
     window.addEventListener('beforeunload', onBeforeUnload)
-    onCleanup(() => {
+    return () => {
       window.removeEventListener('popstate', onPop)
       window.removeEventListener('beforeunload', onBeforeUnload)
-    })
+    }
   })
 
   onCleanup(() => {

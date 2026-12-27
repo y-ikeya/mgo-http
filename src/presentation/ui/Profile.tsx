@@ -1,5 +1,5 @@
-import { createResource, Show } from 'solid-js'
-import { fetchTotals } from '../../infra/api/profile'
+import { createEffect, createSignal, Show } from 'solid-js'
+import { fetchTotals, type Totals } from '../../infra/api/profile'
 import { levelOf, levelProgress, pointsForLevel, pointsOf } from '../../domain/match/scoring'
 import type { Identity } from '../../infra/auth/session'
 import './Profile.css'
@@ -25,9 +25,37 @@ export default function Profile(props: {
   identity: Identity
   onClose: () => void
 }) {
-  const [totals] = createResource(
+  /*
+   * 読み込み中・失敗・記録なし・記録ありを、この板の中で出し分ける。
+   * Solid 2 の async memo ＋ Loading/Errored 境界に寄せると、見出しの名前
+   * (読み込み中は一覧の名前) まで境界の内側に入って出し分けが崩れるので、
+   * 取得は effect で回して状態を signal に受ける (Solid 1 と同じ間合い)。
+   */
+  const [totals, setTotals] = createSignal<Totals | null>()
+  const [loading, setLoading] = createSignal(true)
+  const [failed, setFailed] = createSignal(false)
+  createEffect(
     () => props.subject,
-    (subject) => fetchTotals(subject, props.identity),
+    (subject) => {
+      let stale = false
+      setLoading(true)
+      setFailed(false)
+      fetchTotals(subject, props.identity).then(
+        (found) => {
+          if (stale) return
+          setTotals(found)
+          setLoading(false)
+        },
+        () => {
+          if (stale) return
+          setFailed(true)
+          setLoading(false)
+        },
+      )
+      return () => {
+        stale = true
+      }
+    },
   )
 
   const ratio = (t: { kills: number; deaths: number }) =>
@@ -44,15 +72,15 @@ export default function Profile(props: {
           </button>
         </header>
 
-        <Show when={totals.loading}>
+        <Show when={loading()}>
           <div class="profile-note">読み込み中…</div>
         </Show>
 
-        <Show when={totals.error}>
+        <Show when={failed()}>
           <div class="profile-note">戦績を読めなかった</div>
         </Show>
 
-        <Show when={!totals.loading && !totals.error && !totals()}>
+        <Show when={!loading() && !failed() && !totals()}>
           {/* 行はサーバーが試合の終わりに初めて作る */}
           <div class="profile-note">まだ記録がない</div>
         </Show>

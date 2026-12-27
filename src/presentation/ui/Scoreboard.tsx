@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
 import { t } from '../../i18n'
 import { MODES } from '../../domain/match/room'
 import { SKILL_BUDGET, costOf, type SkillId, type Skills } from '../../domain/player/skill'
@@ -93,8 +93,7 @@ export default function Scoreboard(props: {
     const level = () => (cell.away === true ? 0 : bars(cell.rate ?? 0))
     return (
       <span
-        class="score-signal"
-        classList={{
+        class={{ 'score-signal': true,
           'score-rate-mid': level() === 2,
           'score-rate-low': level() === 1,
           'score-rate-out': level() === 0,
@@ -148,7 +147,7 @@ export default function Scoreboard(props: {
    */
   const [full, setFull] = createSignal(document.fullscreenElement !== null)
   const onChange = () => setFull(document.fullscreenElement !== null)
-  onMount(() => document.addEventListener('fullscreenchange', onChange))
+  onSettled(() => document.addEventListener('fullscreenchange', onChange))
   onCleanup(() => document.removeEventListener('fullscreenchange', onChange))
 
   const toggleFullscreen = () => {
@@ -186,12 +185,11 @@ export default function Scoreboard(props: {
 
   return (
     // 決着したら画面いっぱいに開く。**同じ板が結果画面を兼ねる**
-    <div class="score" classList={{ 'score-over': over() }}>
+    <div class={{ 'score': true,  'score-over': over() }}>
       <div class="score-panel">
         <Show when={over()}>
           <div
-            class="score-verdict"
-            classList={{
+            class={{ 'score-verdict': true,
               'score-verdict-win': verdict() === 'VICTORY',
               'score-verdict-lose': verdict() === 'DEFEAT',
             }}
@@ -224,10 +222,10 @@ export default function Scoreboard(props: {
           板を選ぶ。**アイコンだけ。** 名前を書くほどの数ではないし、
           Tab で開いた直後に読ませたいのは中身のほう。
         */}
-        <nav class="score-tabs" classList={{ 'score-tabs-hidden': over() }}>
+        <nav class={{ 'score-tabs': true,  'score-tabs-hidden': over() }}>
           <button
-            class="score-tab"
-            classList={{ 'score-tab-on': tab() === 'board' }}
+            class={{ 'score-tab': true,
+             'score-tab-on': tab() === 'board' }}
             title="対戦表"
             onClick={() => setTab('board')}
           >
@@ -237,8 +235,8 @@ export default function Scoreboard(props: {
             </svg>
           </button>
           <button
-            class="score-tab"
-            classList={{ 'score-tab-on': tab() === 'skills' }}
+            class={{ 'score-tab': true,
+             'score-tab-on': tab() === 'skills' }}
             title="スキル"
             onClick={() => setTab('skills')}
           >
@@ -248,8 +246,8 @@ export default function Scoreboard(props: {
             </svg>
           </button>
           <button
-            class="score-tab"
-            classList={{ 'score-tab-on': tab() === 'settings' }}
+            class={{ 'score-tab': true,
+             'score-tab-on': tab() === 'settings' }}
             title="設定"
             onClick={() => setTab('settings')}
           >
@@ -286,8 +284,7 @@ export default function Scoreboard(props: {
             <For each={ranking()}>
               {(player, index) => (
                 <div
-                  class="score-row"
-                  classList={{
+                  class={{ 'score-row': true,
                     'score-mine': player.id === props.selfId,
                     'score-away': player.away === true,
                   }}
@@ -341,8 +338,7 @@ export default function Scoreboard(props: {
                 <For each={side(team)}>
                   {(player) => (
                     <div
-                      class="score-row"
-                      classList={{
+                      class={{ 'score-row': true,
                         'score-mine': player.id === props.selfId,
                         // 離脱中。行は残す (消すと試合が壊れたように見える) が、
                         // 今そこに居ないことは分かるようにする
@@ -385,7 +381,7 @@ export default function Scoreboard(props: {
         <Show when={tab() === 'skills'}>
           <div class="score-skills">
             <div class="score-skills-head">
-              <span class="score-skills-budget" classList={{ 'score-skills-full': costOf(props.skills) >= SKILL_BUDGET }}>
+              <span class={{ 'score-skills-budget': true,  'score-skills-full': costOf(props.skills) >= SKILL_BUDGET }}>
                 {costOf(props.skills)} / {SKILL_BUDGET}
               </span>
               <Show when={!props.skillsOpen}>

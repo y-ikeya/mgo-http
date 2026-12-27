@@ -1,4 +1,4 @@
-import { createResource, Show } from 'solid-js'
+import { createMemo, Loading, Show } from 'solid-js'
 import { t } from '../../i18n'
 import { fetchTrainingRoom } from '../../infra/api/rooms'
 import type { Identity } from '../../infra/auth/session'
@@ -20,17 +20,21 @@ async function trainingRoom(): Promise<string> {
 }
 
 export default function Training(props: { identity: Identity }) {
-  const [room] = createResource(trainingRoom)
+  const room = createMemo(() => trainingRoom())
   return (
-    <Show
-      when={room()}
+    <Loading
       fallback={
         <div class="lobby">
           <div class="lobby-empty">{t('lobby.loading')}</div>
         </div>
       }
     >
-      {(name) => <Play identity={props.identity} room={name()} />}
-    </Show>
+      {/*
+        **部屋名が届いてから Play を作る。** Play は生成時に props.room の有無を
+        1 回だけ読んで練習かどうかを決めるので、未着の値を生成途中で読ませない。
+        Loading だけに寄せず、Solid 1 時代と同じ Show の形を内側に残す。
+      */}
+      <Show when={room()}>{(name) => <Play identity={props.identity} room={name()} />}</Show>
+    </Loading>
   )
 }

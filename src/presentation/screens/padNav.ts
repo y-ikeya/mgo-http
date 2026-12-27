@@ -1,4 +1,4 @@
-import { onCleanup, onMount } from 'solid-js'
+import { onCleanup, onSettled } from 'solid-js'
 
 /**
  * **遊びの外の画面 (最初の画面・部屋の一覧) をパッドで動かす** (2026-11-08 本人「rooms とかでも pad つかえるようにしてよ」)。
@@ -151,7 +151,7 @@ export function usePadNav(options: PadNavOptions = {}): void {
     previous = down
   }
 
-  onMount(() => {
+  onSettled(() => {
     frame = requestAnimationFrame(poll)
     window.addEventListener('mousemove', markPointer)
     window.addEventListener('mousedown', markPointer)
