@@ -988,6 +988,8 @@ export class RemoteSoldier {
   /** 撃った。ボルト操作のある銃なら動作を流す */
   playShot(): void {
     if (weaponOf(this.weaponKind).bolt) this.animator?.playBolt();
+    // 撃った反動で胸・お尻を揺らす (animation.ts の RECOIL_SWAY)
+    this.animator?.recoilSway();
   }
 
   /** 排莢口のワールド座標。銃がまだ付いていなければ null */

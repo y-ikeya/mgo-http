@@ -571,6 +571,25 @@ const BUTT_GAIN = (BUST_GAIN * 2) / 3
 const BUTT_MAX = (BUST_MAX * 2) / 3
 
 /**
+ * **撃った反動で胸・お尻を揺らす** (2026-11-21 本人「銃を打った時に bust や butt は揺れないの？」
+ * 「反動みたいなのを入れて」)。1 発ごとに揺れのばねへ上下の速さ (rad/s) を足すだけで、骨は押さない —
+ * 狙い・当たり判定・型には触らない。重い銃ほど強く、連射は 1 発ずつ小さく積み重なる。
+ * 値は胸の速さ。お尻は振れ幅の上限の比 (BUTT_MAX / BUST_MAX) で小さくなる
+ */
+// 1 発の胸の振れの山: 狙撃銃 約 15°・AK 約 9°・P90 約 5° (名無し・Freya で測った)。
+// 最初は 0.7 / 0.4 / 0.25 で、山が 2.5° / 1.4° / 0.9° しかなく見えなかった (本人「全然揺れてない」)
+const RECOIL_SWAY: Readonly<Record<string, number>> = {
+  sniper: 4.2,
+  mosin: 4.2,
+  shotgun: 4.2,
+  rifle: 2.6,
+  m4: 2.3,
+  smg: 1.4,
+  m9: 1.7,
+  m1911: 2.0,
+}
+
+/**
  * 腰の紐 (名無しの Bow1〜8、背骨 Spine から垂れた 2 本の鎖)。**垂れた布なので胸とは振り方が違う。**
  * (2026-11-16 本人「bow については揺れるようにして」「キャラが回ると bow が後からついてくる」)
  *
@@ -3842,6 +3861,16 @@ export class CharacterAnimator {
    * **構えずに、銃ごとの持ち方がある銃を提げて立つ・歩く・走る・しゃがんでいる。** 左手を銃の決まった所へ
    * 運ぶ間 (weapon.ts の relaxedLeftHand)。リロード・投げ・敬礼など、型が左手を使う間は false
    */
+  /** 撃った反動を胸・お尻の揺れへ足す (RECOIL_SWAY)。1 発ごとに呼ぶ。揺れる骨の無い体では何もしない */
+  recoilSway(): void {
+    const kick = this.heldWeapon ? RECOIL_SWAY[this.heldWeapon] ?? 0 : 0
+    if (kick <= 0) return
+    for (const entry of this.sways) {
+      if (entry.drag > 0) continue
+      entry.speed.x += kick * (entry.max / BUST_MAX)
+    }
+  }
+
   get carrying(): boolean {
     return (
       !this.aiming &&

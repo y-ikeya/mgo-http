@@ -2341,6 +2341,54 @@ def bake_hsv_nodes():
         print(f'  色相・彩度・明度を絵に焼き込んだ: {row[0]} ({row[1]}) H {row[2]} S {row[3]} V {row[4]}{extra}')
 
 
+
+# --- 汚れの掛け算の絵を、発光の絵の欄で運ぶ ---------------------------------------
+#
+# 焼いた絵 1 枚を建物に引き伸ばすと、書き出しの上限 (MAX_TEXTURE) で縮めた時に荒くなった
+# (building15、2026-11-21 本人「結構画質荒いな」)。細かい模様は今まで通り繰り返しの絵 (1 本目の UV) で出し、
+# 汚れ・雨だれ・弾痕・煤は「素の色の何倍か」の絵 (焼いた展開図の UV) にして上から掛ける。
+#
+# glTF には 2 枚目の色の絵の欄が無い。材質の名前が **`_dirtmul` で終わる物は、掛け算の節 (dirtmul_mix) を
+# 外して元の並び (絵 → 色相 → 色を掛ける → 基本色) に戻し、掛け算の絵を発光の絵 (emissiveTexture) に
+# 繋いで運ぶ。** ゲームは名前を見て読み替える (world/stage.ts の dirtMultiplied)。絵の値は 0〜2 倍を 0〜1 に
+# 入れてある (.blend の dirtmul_scale が 2 倍に戻している)
+def route_dirt_multiply():
+    routed = []
+    for mat in bpy.data.materials:
+        if not mat.name.endswith('_dirtmul') or not mat.use_nodes:
+            continue
+        tree = mat.node_tree
+        mix = tree.nodes.get('dirtmul_mix')
+        image = tree.nodes.get('dirtmul_image')
+        bsdf = next((n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        if not mix or not image or not bsdf or not mix.inputs[6].is_linked:
+            print(f'  {mat.name}: 掛け算の節が揃っていない (dirtmul_mix / dirtmul_image)。そのまま出す')
+            continue
+        tree.links.new(mix.inputs[6].links[0].from_socket, bsdf.inputs['Base Color'])
+        tree.links.new(image.outputs['Color'], bsdf.inputs['Emission Color'])
+        bsdf.inputs['Emission Strength'].default_value = 1.0
+        for name in ('dirtmul_mix', 'dirtmul_scale'):
+            node = tree.nodes.get(name)
+            if node:
+                tree.nodes.remove(node)
+        # **UV は焼いた展開図 (bake) の 1 本だけで出す。** gltfpack は UV を詰める時の戻し方 (KHR_texture_transform)
+        # を材質に 1 組しか書かず、2 本目 (繰り返しの UV) の範囲で書いた。焼いた展開図の絵がそれで引き伸ばされ、
+        # 壁に何十回も並んだ (2026-11-21)。繰り返しの漆喰はゲームが壁の位置から貼り直す (world/stage.ts の dirtMultiplied)
+        for node in list(tree.nodes):
+            if node.type == 'UVMAP' and node.uv_map != 'bake':
+                tree.nodes.remove(node)
+        for obj in bpy.context.scene.objects:
+            if obj.type == 'MESH' and any(slot.material == mat for slot in obj.material_slots):
+                layers = obj.data.uv_layers
+                gone = [l.name for l in layers if l.name != 'bake']
+                for name in gone:
+                    layers.remove(layers[name])
+                print(f'  {obj.name}: UV を bake だけに (外した {gone}、残り {[l.name for l in layers]})')
+        routed.append(mat.name)
+    if routed:
+        print(f'  汚れの掛け算の絵を発光の欄で運ぶ: {", ".join(routed)}')
+
+route_dirt_multiply()
 bake_hsv_nodes()
 
 

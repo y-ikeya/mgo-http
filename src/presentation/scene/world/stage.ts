@@ -11,7 +11,7 @@ import { decodeStageMesh, meshSubset, MESH_CAMERA, MESH_EYE, MESH_PLAYER, type S
 import { MeshMoveWorld } from '../../../sim/space/meshworld'
 import { PLAYER_HEIGHT, STEP_UP } from '../../../domain/player/moving'
 import { flagsOf } from '../../../domain/stage'
-import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu'
 import {
   clamp,
   color,
@@ -20,6 +20,7 @@ import {
   floor,
   fog,
   fract,
+  materialColor,
   max,
   mix,
   normalize,
@@ -32,6 +33,7 @@ import {
   screenCoordinate,
   sin,
   smoothstep,
+  texture,
   time,
   uniform,
   vec2,
@@ -1522,6 +1524,94 @@ const SURFACE_TILE: Record<Surface, number> = {
  * ドームは手前の面と奥の面が重なる。書き込むと手前が奥を消して、
  * 継ぎ目が黒い線として出る。
  */
+/**
+ * **汚れの掛け算の絵を、色へ掛ける材質** (名前が `_dirtmul` の材質)。
+ *
+ * 焼いた絵 1 枚を建物に引き伸ばすと、絵の大きさの上限で縮めた時に荒くなった (building15、2026-11-21 本人
+ * 「結構画質荒いな」)。細かい模様は繰り返しの絵 (map、1 本目の UV) のまま出し、汚れ・雨だれ・弾痕・煤は
+ * 「素の色の何倍か」の絵 (焼いた展開図の UV) にして上から掛ける。glTF に 2 枚目の色の絵の欄が無いので、
+ * 書き出し (tools/export_stage.py の route_dirt_multiply) が発光の絵の欄で運んでいる。値は 0〜2 倍を 0〜1 に
+ * 入れてあるので 2 倍に戻す。発光としては使わない (黒にする)
+ */
+const dirtMaterials = new Map<string, MeshStandardNodeMaterial>()
+/**
+ * 繰り返しの漆喰の 1 枚の大きさ (m)。ほかの建物の漆喰 (plaster_alley) と同じ (書き出しの立方投影の texel 4.0)。
+ *
+ * **繰り返しの UV は glb に入れない。** UV を 2 本入れると、gltfpack が UV を詰めた時の戻し方を材質に 1 組しか書かず、
+ * 焼いた展開図の絵が繰り返しの大きさで壁に何十回も並んだ (2026-11-21)。glb には焼いた展開図の UV だけを入れ、
+ * 漆喰はここで壁の位置から貼る (projectWorldUv と同じ貼り方、2 本目の UV へ)。
+ *
+ * 材質には**貼り直しの印 (texel) を付けない。** 漆喰の材質を写して作ると印まで写り、書き出しが焼いた展開図の UV を
+ * 立方投影で貼り直して、汚れの絵が壁に何十回も並んだ (2026-11-21)
+ */
+const DIRT_TILE = 4.0
+/**
+ * 材質の名前に `_tile<m>` があればその大きさ (例 `concrete_b24_tile8_dirtmul` = 8m)。無ければ DIRT_TILE。
+ * 建物ごとに元の絵の模様の大きさが違うので、名前で持たせる (building24 の漆喰は 1 枚 4〜28m に引き伸ばされていた)
+ */
+function dirtTileOf(name: string): number {
+  const m = /_tile(\d+(?:\.\d+)?)/.exec(name)
+  return m ? Number(m[1]) : DIRT_TILE
+}
+function tiled(texture: THREE.Texture | null): THREE.Texture | null {
+  if (!texture) return null
+  const copy = texture.clone()
+  copy.channel = 1
+  copy.offset.set(0, 0)
+  copy.repeat.set(1, 1)
+  copy.rotation = 0
+  copy.wrapS = copy.wrapT = THREE.RepeatWrapping
+  copy.needsUpdate = true
+  return copy
+}
+function projectDirtTileUv(mesh: THREE.Mesh, tile: number): void {
+  let geometry = mesh.geometry
+  if (PROJECTED_GEOMETRIES.has(geometry)) {
+    geometry = geometry.clone()
+    mesh.geometry = geometry
+  }
+  PROJECTED_GEOMETRIES.add(geometry)
+  const position = geometry.getAttribute('position')
+  const normal = geometry.getAttribute('normal')
+  if (!position || !normal) return
+  mesh.updateWorldMatrix(true, false)
+  const uv = new Float32Array(position.count * 2)
+  const point = new THREE.Vector3()
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+    const nx = Math.abs(normal.getX(i))
+    const ny = Math.abs(normal.getY(i))
+    const nz = Math.abs(normal.getZ(i))
+    const [u, v] = ny >= nx && ny >= nz ? [point.x, point.z] : nx >= nz ? [point.z, point.y] : [point.x, point.y]
+    uv[i * 2] = u / tile
+    uv[i * 2 + 1] = v / tile
+  }
+  geometry.setAttribute('uv1', new THREE.BufferAttribute(uv, 2))
+}
+function dirtMultiplied(original: THREE.MeshStandardMaterial): MeshStandardNodeMaterial {
+  const cached = dirtMaterials.get(original.uuid)
+  if (cached) return cached
+  const material = new MeshStandardNodeMaterial()
+  material.name = original.name
+  // 漆喰の絵と凹凸は、壁の位置から貼った 2 本目の UV (projectDirtTileUv) で引く
+  material.map = tiled(original.map)
+  material.color.copy(original.color)
+  material.vertexColors = original.vertexColors
+  material.roughness = original.roughness
+  material.metalness = original.metalness
+  material.normalMap = tiled(original.normalMap)
+  material.normalScale.copy(original.normalScale)
+  // 粗さ・金属の絵も漆喰と同じ繰り返しで引く (building24 の漆喰は粗さの絵を持つ)
+  material.roughnessMap = tiled(original.roughnessMap)
+  material.metalnessMap = original.metalnessMap === original.roughnessMap ? material.roughnessMap : tiled(original.metalnessMap)
+  material.side = original.side
+  // 掛け算の絵は自分の UV (channel) で引く
+  material.colorNode = materialColor.mul(texture(original.emissiveMap!).rgb.mul(2))
+  material.emissive.setRGB(0, 0, 0)
+  dirtMaterials.set(original.uuid, material)
+  return material
+}
+
 function createGlassMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     color: 0xc8dce6,
@@ -1866,6 +1956,12 @@ async function replaceWithModel(
       for (const material of new Set(replaced)) material.dispose()
       // ガラスは絵を貼らないので UV を作り直す意味が無い
       if (surface !== 'glass') projectWorldUv(obj, SURFACE_TILE[surface])
+    }
+
+    // 汚れの掛け算の絵を持つ材質 (名前が _dirtmul) は、発光の絵を色への掛け算に読み替える (dirtMultiplied)
+    if ((current as THREE.Material | undefined)?.name?.endsWith('_dirtmul') && (current as THREE.MeshStandardMaterial).emissiveMap) {
+      obj.material = dirtMultiplied(current as THREE.MeshStandardMaterial)
+      projectDirtTileUv(obj, dirtTileOf((current as THREE.Material).name))
     }
 
     // 草むら (名前に grass_) は近くを人が通ると揺れる材質に替える (world/grass.ts)
