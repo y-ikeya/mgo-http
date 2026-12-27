@@ -1,3 +1,4 @@
+import { elapsedOf, newTimeAttack, scoreTakedown, stepTimeAttack, type TimeAttack } from "../../application/timeAttack";
 import { openSkyAt, skyAt, SKY_PROBE_HEIGHT } from "./world/skylight";
 import { skyTableAt } from "./world/skyTable";
 import { Weapon, WEAPON_CONFIGS as SIGHT_CONFIGS, cutSightGlass } from "./arms/weapon";
@@ -1055,6 +1056,8 @@ export class Game {
   private readonly impactFacing = new THREE.Vector3();
   private fps = 0;
   private onStats: ((stats: GameStats) => void) | null = null;
+  /** タイムアタック (ミニゲーム) の時計と点。**その部屋に居る間だけ動かす** (application/timeAttack.ts) */
+  private timeAttack: TimeAttack = newTimeAttack();
 
   /** 乗っているステージ。**部屋が決める** (ROOMS) */
   private readonly stageName: StageName;
@@ -2313,6 +2316,14 @@ export class Game {
      */
     for (const effect of applyMatch(this.replica, message, this.net.id, Date.now())) {
       this.perform(effect);
+    }
+    // タイムアタック: 自分が的を倒した・眠らせた。的の id は target- で始まる (server/world.ts の placeTargets)
+    if (this.replica.match?.mode === "TA") {
+      if (message.type === "kill" && message.killer === this.net.id && message.victim.startsWith("target-")) {
+        this.timeAttack = scoreTakedown(this.timeAttack, message.headshot);
+      } else if (message.type === "stun" && message.by === this.net.id && message.target.startsWith("target-")) {
+        this.timeAttack = scoreTakedown(this.timeAttack, message.head);
+      }
     }
     for (const effect of applyRoster(this.roster, message, this.net.id)) {
       this.performRoster(effect);
@@ -5243,6 +5254,11 @@ export class Game {
     // 眠っている間は音が遠のく (起きる前の 1/4 でぼんやり戻る。sense/audio.ts の setDrowse)
     this.audio.setDrowse(this.player.sleeping ? this.player.sleepDepth : 0);
     if (dt > 0) this.fps += (1 / dt - this.fps) * 0.1;
+    // タイムアタック: 毎コマ、居る所で段階を進める (赤のトーチカから青のトーチカへ)
+    if (this.replica.match?.mode === "TA") {
+      const bases = STAGES[this.stageName].bases;
+      this.timeAttack = stepTimeAttack(this.timeAttack, this.player.position, { start: bases.red, goal: bases.blue }, Date.now());
+    }
     this.statsTimer += dt;
     if (this.statsTimer < STATS_INTERVAL || !this.onStats) return;
     this.statsTimer = 0;
@@ -5364,6 +5380,15 @@ export class Game {
       canPickUp: this.drops.nearest(this.player.position) <= PICKUP_RANGE,
       /** いま自分が光っているか。個人戦の 1 位は位置が漏れる */
       leaking: this.replica.leaking,
+      timeAttack:
+        this.replica.match?.mode === "TA"
+          ? {
+              phase: this.timeAttack.phase,
+              elapsed: elapsedOf(this.timeAttack, now),
+              points: this.timeAttack.phase === "ready" ? 0 : this.timeAttack.points,
+              takedowns: this.timeAttack.phase === "ready" ? 0 : this.timeAttack.takedowns,
+            }
+          : null,
       points: this.replica.pointFeed.filter(
         (entry) => now - entry.at < POINT_FEED_DURATION * 1000,
       ),

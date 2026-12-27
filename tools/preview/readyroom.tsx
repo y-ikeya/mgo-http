@@ -7,7 +7,7 @@
  *     ?hold=0.5             長押しの途中
  *     ?brief=TDM&room=delta  ルールの説明を上に重ねる (&lang=en で英語) (ui/Briefing.tsx)
  */
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import ReadyRoom from '../../src/presentation/ui/ReadyRoom'
 import Briefing from '../../src/presentation/ui/Briefing'
 import { briefingOf } from '../../src/domain/match/briefing'

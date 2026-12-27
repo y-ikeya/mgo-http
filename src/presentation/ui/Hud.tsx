@@ -9,6 +9,7 @@ import { isTranquilizer } from '../../domain/item/weapons'
 import { CAUTION_SECONDS, type GameStats } from '../scene/stats'
 import { TARGET_RETURN_MS } from '../../domain/match/target'
 import Orders from './Orders'
+import TimeAttack from './TimeAttack'
 import './Hud.css'
 
 /**
@@ -414,7 +415,9 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
         種目名を上に置くのは、これから他の種目 (SNE / RES …) を足すため —
         入った部屋が何なのかが画面から読めるようにしておく。
       */}
-      <Show when={phase() === 'playing' || phase() === 'over'}>
+      {/* タイムアタック (ミニゲーム) は残機が無いので、対戦の時計の代わりに走った時間と点を出す */}
+      <Show when={props.stats?.timeAttack}>{(run) => <TimeAttack run={run()} />}</Show>
+      <Show when={!props.stats?.timeAttack && (phase() === 'playing' || phase() === 'over')}>
         <div class={{ 'hud-match': true,  'hud-match-solo': !teams() }}>
           <span class="hud-mode">{mode()}</span>
           {/*

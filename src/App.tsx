@@ -8,6 +8,8 @@ import Lobby from './presentation/screens/Lobby'
 import Play from './presentation/screens/Play'
 import Home from './presentation/screens/Home'
 import Training from './presentation/screens/Training'
+import MiniGames from './presentation/screens/MiniGames'
+import TimeAttack from './presentation/screens/TimeAttack'
 import './App.css'
 
 /**
@@ -47,6 +49,9 @@ const Router = createRouter({
   routes: [
     { path: '/', component: () => <Home identity={identity()!} /> },
     { path: '/training', component: () => <Training identity={identity()!} /> },
+    // ミニゲーム (2026-12-27 本人)。一覧と、自分だけの部屋へそのまま入る種目
+    { path: '/minigames', component: () => <MiniGames identity={identity()!} /> },
+    { path: '/minigames/time-attack', component: () => <TimeAttack identity={identity()!} /> },
     { path: '/rooms', component: () => <Lobby identity={identity()!} /> },
     { path: '/rooms/:room', component: () => <Play identity={identity()!} /> },
     /*

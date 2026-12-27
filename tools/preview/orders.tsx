@@ -10,7 +10,7 @@
  * 再現するのが難しい。**下地に縞を敷いてある** — 帯が割れて景色が戻る
  * のを見るため。
  */
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { createSignal } from 'solid-js'
 import Orders from '../../src/presentation/ui/Orders'
 import type { Mode } from '../../src/domain/match/room'

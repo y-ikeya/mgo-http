@@ -18,7 +18,7 @@ import { type Placed, placeSpot } from '../../src/sim/judge/claymore'
 import { SHOT_HALF, SHOT_TOP, TRAPPED_CLIP_SECONDS, TRAP_SECONDS, inLure } from '../../src/domain/item/doll'
 import { overflowing } from '../../src/domain/item/held'
 import { type StageBox, segmentHitsBox } from '../../src/sim/space/vision'
-import { STAGES } from '../../src/domain/stage'
+import { courseOf, rivalOf } from '../../src/domain/match/course'
 import { sessionOf } from '../session'
 import { type RoomWorld, broadcast, freeFromTrap, hostileToOwner } from '../world'
 
@@ -217,7 +217,7 @@ const practiceRestockAt = new WeakMap<RoomWorld, Map<number, number>>()
  * (近くに人が居る間は待つ)
  */
 export function stockPracticeDolls(room: RoomWorld, now: number): void {
-  const spots = STAGES[room.stage.name].practiceDolls ?? []
+  const spots = courseOf(room.mode, room.stage.name).dolls
   const restockAt = practiceRestockAt.get(room)
   spots.forEach((spot, i) => {
     if (room.dolls.some((doll) => doll.practice === i)) return
@@ -230,7 +230,7 @@ export function stockPracticeDolls(room: RoomWorld, now: number): void {
     room.dolls.push({
       id: nextDollId++,
       owner: PRACTICE_OWNER,
-      team: 'red',
+      team: rivalOf(room.mode),
       x: spot.x,
       y: spot.y ?? 0,
       z: spot.z,

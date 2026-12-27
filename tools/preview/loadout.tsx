@@ -11,7 +11,7 @@
  *     case=locked   試合が始まっている (窓が閉じている)
  */
 import { createSignal } from 'solid-js'
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { CHOICES, type WeaponId } from '../../src/domain/item/weapons'
 import Loadout from '../../src/presentation/ui/Loadout'
 import type { SkillId, Skills } from '../../src/domain/player/skill'

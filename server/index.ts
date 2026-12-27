@@ -57,6 +57,7 @@ import {
   spawn,
   updateMatch,
   updateTargets,
+  resetCourse,
 } from './match'
 import { receiveSnapshot, relayShot, relayState, seesPlayer, sendHealth, sendStamina} from './relay'
 import { newSession, sessionFor, sessionOf, sessions } from './session'
@@ -236,10 +237,12 @@ setInterval(() => {
       updateMatch(room, now)
       // 手を挙げている味方どうしを結ぶ (server/link.ts)
       updateLinks(room, now)
-      if (room.mode.id === 'PRACTICE') {
+      if (room.mode.selfTeam) {
         updateTargets(room, now)
-        // 練習の猫。自分で掛かって確かめる。消えたら置き直す
+        // 練習とタイムアタックの猫。自分で掛かって確かめる / 罠として置く。消えたら置き直す
         stockPracticeDolls(room, now)
+        // タイムアタックは赤のトーチカへ戻るとやり直し (倒した的が起きる)
+        resetCourse(room, now)
       }
       // その部屋の水面。溺れの判定と手榴弾の沈みで同じ物を見る
       const water = waterOf(room.stage.name)
@@ -1219,11 +1222,11 @@ const server = Bun.serve<Client>({
     }
 
     /*
-     * 自分だけの練習部屋 (?private=1)。**練習の部屋に限る** — 対戦の部屋を人ごとに
+     * 自分だけの練習部屋 (?private=1)。**1 人で的と遊ぶ部屋 (練習・タイムアタック) に限る** — 対戦の部屋を人ごとに
      * 割ったら対戦にならない。鍵を人ごとに分けるだけで、ルールと地形は同じ部屋の物
      */
     const roomKey =
-      url.searchParams.get('private') === '1' && modeOf(name).id === 'PRACTICE'
+      url.searchParams.get('private') === '1' && modeOf(name).selfTeam !== undefined
         ? privateRoomKey(name, identity.subject)
         : name
 

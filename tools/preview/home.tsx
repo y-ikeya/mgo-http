@@ -3,7 +3,7 @@
  *
  *     bunx vite  →  http://localhost:5173/tools/preview/home.html
  */
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { Router, Route } from '@solidjs/router'
 import Home from '../../src/presentation/screens/Home'
 

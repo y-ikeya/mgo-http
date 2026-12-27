@@ -7,6 +7,7 @@
 import { breakLinks } from './link'
 import { type Match, connected, newMatch, nextSlot } from '../src/domain/match/match'
 import { ROOMS, type RoomName } from '../src/domain/match/room'
+import { courseOf, rivalOf } from '../src/domain/match/course'
 import { STAGES, nextStage } from '../src/domain/stage'
 import { downSeconds, type Life } from '../src/domain/player/lifecycle'
 import { type MatchPlayer, type Team, enterLife, newBot } from '../src/domain/player/player'
@@ -145,7 +146,7 @@ export function roomOf(name: RoomName, key: string = name): RoomWorld {
       dropped: [],
       stage: terrainOf(stage),
     }
-    if (room.mode.id === 'PRACTICE') placeTargets(room)
+    if (room.mode.selfTeam) placeTargets(room)
     rooms.set(key, room)
   }
   return room
@@ -297,20 +298,20 @@ export const TARGET_DOWN = 2.0 + TARGET_STAND
  * ここにレプリカを置いていて、モールの的を東棟へ移したときに取り残された
  * (試験だけが 45m 先を撃っていた)。地形の点は地形の側に 1 つ。
  */
-/** 青の基地のほうを向く向き (rad)。撃ち返す的が湧いた時に向く */
-function towardBlue(room: RoomWorld, at: { x: number; z: number }): number {
-  const base = STAGES[room.stage.name].bases.blue
+/** 入る人の基地のほうを向く向き (rad)。撃ち返す的が湧いた時に向く (練習は青、タイムアタックは赤) */
+function towardSelf(room: RoomWorld, at: { x: number; z: number }): number {
+  const base = STAGES[room.stage.name].bases[room.mode.selfTeam ?? 'blue']
   return Math.atan2(-(base.x - at.x), -(base.z - at.z))
 }
 
 export function placeTargets(room: RoomWorld): void {
   const now = Date.now()
-  STAGES[room.stage.name].targets.forEach((at, i) => {
-    // 青の的は味方 (練習の人はいつも青)。名前で見分けられるように ALLY と呼ぶ
-    const team = at.team ?? 'red'
+  courseOf(room.mode, room.stage.name).targets.forEach((at, i) => {
+    // 入る人と同じ色の的は味方。名前で見分けられるように ALLY と呼ぶ
+    const team = at.team ?? rivalOf(room.mode)
     const bot = newBot({
       id: `target-${i}`,
-      name: team === 'blue' ? `ALLY ${i + 1}` : `TARGET ${i + 1}`,
+      name: team === room.mode.selfTeam ? `ALLY ${i + 1}` : `TARGET ${i + 1}`,
       slot: nextSlot(room),
       team,
       x: at.x,
@@ -320,7 +321,7 @@ export function placeTargets(room: RoomWorld): void {
       stance: at.stance,
       patrol: at.patrol,
       // 撃ち返す的は青の基地のほうを向いて湧く (向き 0 で -Z を向く)
-      fires: at.fires ? { yaw: towardBlue(room, at), weapon: at.weapon } : undefined,
+      fires: at.fires ? { yaw: towardSelf(room, at), weapon: at.weapon } : undefined,
       now,
     })
     room.players.set(bot.id, bot)

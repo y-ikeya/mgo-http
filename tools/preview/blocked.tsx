@@ -7,7 +7,7 @@
  * 本物は「描けない機械で開く」「1 秒以上遅れ続ける」でしか出ないので、
  * 直すたびに再現するのが難しい。**出方が同じかを見るための頁。**
  */
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { t } from '../../src/i18n'
 import Blocked from '../../src/presentation/ui/Blocked'
 

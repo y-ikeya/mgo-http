@@ -64,6 +64,8 @@ export default function Play(props: {
    * 出たら最初の画面 (/) へ戻る** — 練習は部屋の一覧を通らない
    */
   room?: string
+  /** 出た時に戻る先。省けば、部屋を呼ぶ側が決めた時は最初の画面 (/)、それ以外は部屋の一覧 */
+  back?: string
 }) {
   const params = useParams<{ room: string; match?: string }>()
   const roomName = () => props.room ?? params.room
@@ -184,7 +186,7 @@ export default function Play(props: {
   /** 出ることを伝えてから離れる。伝えないと、残った人は席が畳まれるまで待つ */
   const leaveRoom = () => {
     game()?.leaveRoom()
-    navigate(training ? '/' : '/rooms')
+    navigate(props.back ?? (training ? '/' : '/rooms'))
   }
 
   /*

@@ -27,6 +27,8 @@ import { canRespawn, cautionUntil, sideOf, stealthActive, standing, swapSides, t
 import { targetReturnsAt } from '../src/domain/match/target'
 import { fitLoadout } from '../src/domain/player/equip'
 import { canChoose, isAwaitingReturn, isDowned, isSeated } from '../src/domain/player/lifecycle'
+import { atBase } from '../src/domain/rule/resupply'
+import { STAGES } from '../src/domain/stage'
 import { type MatchPlayer, type Team, lifeElapsed, refill, reviveBot } from '../src/domain/player/player'
 import { MAX_HEALTH, knockSpeed } from '../src/domain/rule/damage'
 import { MAX_STAMINA, isAsleep } from '../src/domain/player/stamina'
@@ -128,6 +130,29 @@ export const SELF_BROADCAST_MS = 3000
 export const PING_INTERVAL_MS = 1000
 
 /**
+ * **タイムアタックのやり直し。** 入る人が自分のトーチカ (赤) に立っている間、倒した的を起こし、
+ * 眠らせた的を醒ます。
+ *
+ * やり直しの釦を作らずに、**スタートの場所へ戻ること**をやり直しにする — 時計もトーチカを出た所から
+ * 数え直す (application/timeAttack.ts)。倒されて湧き直した時も同じトーチカなので、そのまま最初から
+ */
+export function resetCourse(room: RoomWorld, now: number): void {
+  const team = room.mode.selfTeam
+  if (room.mode.id !== 'TA' || !team) return
+  const base = STAGES[room.stage.name].bases[team]
+  const home = connected(room).some((p) => !p.bot && atBase(p.x, p.y, p.z, base))
+  if (!home) return
+  for (const bot of room.players.values()) {
+    if (!bot.bot) continue
+    if (bot.sleepUntil > now) bot.sleepUntil = now
+    if (!isDowned(bot.life)) continue
+    reviveBot(bot, now)
+    broadcast(room, { type: 'life', id: bot.id, state: 'alive' })
+    broadcast(room, { type: 'respawn', id: bot.id })
+  }
+}
+
+/**
  * 遮蔽になる箱。ステージの書き出しが glb と一緒に作る。
  *
  * サーバーが glb を解析する必要は無い。要るのは箱の位置と寸法だけで、
@@ -186,7 +211,9 @@ export function updateTargets(room: RoomWorld, now: number): void {
     patrol(bot, now)
     approachDoll(room, bot, now)
 
-    if (isDowned(bot.life) && lifeElapsed(bot, now) >= TARGET_RESPAWN) {
+    // **タイムアタックの的は時間では起きない。** 倒した分が点なので、走っている間に起き直ると
+    // 同じ的で何度も点が取れる。起こすのは赤のトーチカへ戻った時 (resetCourse)
+    if (room.mode.id !== 'TA' && isDowned(bot.life) && lifeElapsed(bot, now) >= TARGET_RESPAWN) {
       reviveBot(bot, now)
       broadcast(room, { type: 'life', id: bot.id, state: 'alive' })
       broadcast(room, { type: 'respawn', id: bot.id })

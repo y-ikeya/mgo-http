@@ -67,6 +67,15 @@ const JA = {
   'home.versusHint': '部屋を選んで、他のプレイヤーと戦う',
   'home.training': '練習',
   'home.trainingHint': 'ひとりで動きと撃ち方を試す。的が立っている',
+  'home.minigames': 'ミニゲーム',
+  'home.minigamesHint': 'ひとりで遊ぶ小さな種目',
+  'minigames.title': 'ミニゲーム',
+  'minigames.back': '戻る',
+  'minigames.timeAttack': 'タイムアタック',
+  'minigames.timeAttackHint': 'BB。赤のトーチカを出たらスタート、青のトーチカに入ったらゴール。道中の的を倒すと点。猫に近づくと捕まる',
+  'ta.ready': 'トーチカを出るとスタート',
+  'ta.goal': 'GOAL',
+  'ta.again': '赤のトーチカへ戻ると、もう一度',
 
 
   // --- 試合中 ---
@@ -201,6 +210,15 @@ const EN: Record<Key, string> = {
   'home.versusHint': 'Pick a room and fight other players',
   'home.training': 'TRAINING',
   'home.trainingHint': 'Try movement and shooting on your own. Targets are set up',
+  'home.minigames': 'MINI GAMES',
+  'home.minigamesHint': 'Small games to play on your own',
+  'minigames.title': 'MINI GAMES',
+  'minigames.back': 'Back',
+  'minigames.timeAttack': 'TIME ATTACK',
+  'minigames.timeAttackHint': 'BB. Leave the red pillbox to start, reach the blue pillbox to finish. Down targets on the way for points. Cats will catch you',
+  'ta.ready': 'Leave the pillbox to start',
+  'ta.goal': 'GOAL',
+  'ta.again': 'Go back to the red pillbox to run again',
 
 
   'hud.loading': 'Loading the battlefield',

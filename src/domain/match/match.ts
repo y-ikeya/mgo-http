@@ -258,8 +258,8 @@ export function holdingSeats(room: Match, now: number): MatchPlayer[] {
  * 本人に選ばせない。人数が偏ったまま始まると、腕前より頭数で決まってしまう。
  */
 export function assignTeam(room: Match, id?: string): Team {
-  // **練習部屋は全員青。** 赤は棒立ちの的の側で、そこへ人を入れる意味が無い
-  if (room.mode.id === 'PRACTICE') return 'blue'
+  // **1 人で的と遊ぶ部屋は色が決まっている** (練習は青、タイムアタックは赤)。反対の色は的の側で、そこへ人を入れる意味が無い
+  if (room.mode.selfTeam) return room.mode.selfTeam
   // 陣営で分かれない部屋 (個人戦・休憩) は全員同じ色。色が分かれていると
   // 「味方が居る」と読めてしまう
   if (!room.mode.teams) return 'blue'
@@ -299,7 +299,7 @@ export function assignTeam(room: Match, id?: string): Team {
  */
 export function shuffleTeams(room: Match, roll: () => number): void {
   // 陣営で分かれない部屋 (個人戦・休憩・練習) は切り直す物が無い
-  if (!room.mode.teams || room.mode.id === 'PRACTICE') return
+  if (!room.mode.teams || room.mode.selfTeam) return
 
   const seats = connected(room)
   // Fisher-Yates。後ろから順に、まだ決まっていない範囲と入れ替える

@@ -3,7 +3,7 @@
  *
  *     bunx vite  →  http://localhost:5173/tools/preview/lobby.html
  */
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { Router, Route } from '@solidjs/router'
 import Lobby from '../../src/presentation/screens/Lobby'
 import type { RoomSummary } from '../../src/application/protocol/types'

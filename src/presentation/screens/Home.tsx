@@ -12,6 +12,7 @@ import './Home.css'
  *
  *   対戦 → /rooms (部屋の一覧)
  *   練習 → /training (練習の部屋へそのまま入る。一覧を通らない)
+ *   ミニゲーム → /minigames (ひとりで遊ぶ種目の一覧。2026-12-27 本人)
  *
  * ログインの直後に部屋の一覧を出すと、動きを試したいだけの人も対戦の部屋を
  * 選ぶことになる。先に目的で分ける。
@@ -65,6 +66,10 @@ export default function Home(props: { identity: Identity }) {
         <button class="home-mode" onClick={() => go('/training')}>
           <span class="home-mode-label">{t('home.training')}</span>
           <span class="home-mode-hint">{t('home.trainingHint')}</span>
+        </button>
+        <button class="home-mode" onClick={() => go('/minigames')}>
+          <span class="home-mode-label">{t('home.minigames')}</span>
+          <span class="home-mode-hint">{t('home.minigamesHint')}</span>
         </button>
       </div>
     </div>

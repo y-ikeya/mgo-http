@@ -1,4 +1,4 @@
-import type { MatchPlayer } from '../player/player'
+import type { MatchPlayer, Team } from '../player/player'
 import { cycle, only, type Rotation } from '../stage'
 import { CHOICES, SUPPORTS, isTranquilizer, type SupportId, type WeaponId } from '../item/weapons'
 import { SLEEP_SECONDS } from '../player/stamina'
@@ -12,7 +12,7 @@ import { SLEEP_SECONDS } from '../player/stamina'
  *
  * 名前と割り当ては docs/design.md の 2。
  */
-export const ROOM_NAMES = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf'] as const
+export const ROOM_NAMES = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel'] as const
 
 export type RoomName = (typeof ROOM_NAMES)[number]
 
@@ -25,8 +25,9 @@ export type RoomName = (typeof ROOM_NAMES)[number]
  *     CAP       target を 1 つ取り合い、自陣の設置ポイントへ運んで持ち続ける (domain/match/capture.ts)
  *     INT       休憩。戦績に残らない
  *     PRACTICE  練習。棒立ちの的を撃つ
+ *     TA        タイムアタック (ミニゲーム)。赤のトーチカを出て青のトーチカへ。道中の的を倒すと点
  */
-export type Mode = 'DM' | 'TDM' | 'TSNE' | 'CAP' | 'INT' | 'PRACTICE'
+export type Mode = 'DM' | 'TDM' | 'TSNE' | 'CAP' | 'INT' | 'PRACTICE' | 'TA'
 
 export interface ModeSpec {
   id: Mode
@@ -94,6 +95,13 @@ export interface ModeSpec {
    * (server/match.ts の endRound)。TSNE も 2 ラウンドだが、あちらは攻守の入れ替え (sides)
    */
   halves: boolean
+  /**
+   * **1 人で的と遊ぶ部屋の、入る人の色。** 的と猫は反対の色に置く (domain/match/course.ts)。
+   *
+   * 練習は青 (赤に的が並ぶ)、タイムアタックは赤 (赤のトーチカから青のトーチカへ抜ける)。
+   * 省けば人どうしの部屋で、色は人数で割り振る (match.ts の assignTeam)
+   */
+  selfTeam?: Team
 }
 
 /** 攻める側か守る側か。**色 (Team) とは別の問い** — 試合ごとに入れ替わる */
@@ -142,7 +150,14 @@ export const MODES: Record<Mode, ModeSpec> = {
    * 戦績に残さないのは、動かない相手を撃った数が記録に混ざると記録の意味が
    * 消えるため。ここで武器の距離感と当て方を確かめる。
    */
-  PRACTICE: { id: 'PRACTICE', label: '練習', hostility: 'team', tickets: false, records: false, active: true, solo: true, teams: true, leaderGlows: false, sides: false, sleepSeconds: SLEEP_SECONDS, capture: false, downGrows: false, halves: false },
+  PRACTICE: { id: 'PRACTICE', label: '練習', hostility: 'team', tickets: false, records: false, active: true, solo: true, teams: true, leaderGlows: false, sides: false, sleepSeconds: SLEEP_SECONDS, capture: false, downGrows: false, halves: false, selfTeam: 'blue' },
+  /**
+   * タイムアタック (ミニゲーム、2026-12-27 本人)。**赤のトーチカを出たら時計が動き、青のトーチカに
+   * 入ったら止まる。** 道中の的 (人形) を倒すと点が上がり、猫は罠として置いてある。
+   *
+   * 時計と点は画面が数える (application/timeAttack.ts)。記録は残さないので、サーバーが確かめる物が無い
+   */
+  TA: { id: 'TA', label: 'タイムアタック', hostility: 'team', tickets: false, records: false, active: true, solo: true, teams: true, leaderGlows: false, sides: false, sleepSeconds: SLEEP_SECONDS, capture: false, downGrows: false, halves: false, selfTeam: 'red' },
 }
 
 /**
@@ -281,6 +296,8 @@ export const ROOMS: Record<RoomName, RoomSpec> = {
    * echo を CAP に譲った)
    */
   golf: { mode: 'PRACTICE', stages: only('training'), unlisted: true },
+  // タイムアタック (ミニゲーム)。**自分だけの部屋として開く** (練習と同じ ?private=1)。一覧には出さない
+  hotel: { mode: 'TA', stages: only('bb'), unlisted: true },
 }
 
 /**
