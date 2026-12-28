@@ -75,7 +75,7 @@ const JA = {
   'minigames.timeAttackHint': 'BB。赤のトーチカを出たらスタート、青のトーチカに入ったらゴール。道中の的を倒すと点。猫に近づくと捕まる',
   'ta.ready': 'トーチカを出るとスタート',
   'ta.goal': 'GOAL',
-  'ta.again': '赤のトーチカへ戻ると、もう一度',
+  'ta.retry': '再挑戦',
 
 
   // --- 試合中 ---
@@ -218,7 +218,7 @@ const EN: Record<Key, string> = {
   'minigames.timeAttackHint': 'BB. Leave the red pillbox to start, reach the blue pillbox to finish. Down targets on the way for points. Cats will catch you',
   'ta.ready': 'Leave the pillbox to start',
   'ta.goal': 'GOAL',
-  'ta.again': 'Go back to the red pillbox to run again',
+  'ta.retry': 'RETRY',
 
 
   'hud.loading': 'Loading the battlefield',

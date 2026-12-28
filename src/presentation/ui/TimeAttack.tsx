@@ -7,10 +7,10 @@ import './TimeAttack.css'
 /**
  * タイムアタック (ミニゲーム) の時計と点。画面上部の真ん中 (対戦の時計の場所)。
  *
- * ゴールしたら真ん中に時間と点を 1 回出す。**記録は残さない** (2026-12-27 本人)。
- * やり直しの釦は無い — 赤のトーチカへ戻ればやり直し (application/timeAttack.ts)
+ * ゴールしたら真ん中に時間と点と再挑戦の釦を出す。**記録は残さない** (2026-12-27 本人)。
+ * やり直すのは再挑戦の釦だけ (2026-12-28 本人)。倒されても時計は止まらない
  */
-export default function TimeAttack(props: { run: NonNullable<GameStats['timeAttack']> }) {
+export default function TimeAttack(props: { run: NonNullable<GameStats['timeAttack']>; onRetry: () => void }) {
   return (
     <>
       <div class="ta-bar">
@@ -33,7 +33,9 @@ export default function TimeAttack(props: { run: NonNullable<GameStats['timeAtta
           <div class="ta-result-points">
             {props.run.points} PTS · {props.run.takedowns} / {props.run.total} TARGETS
           </div>
-          <div class="ta-hint">{t('ta.again')}</div>
+          <button class="ta-retry" onClick={() => props.onRetry()}>
+            {t('ta.retry')}
+          </button>
         </div>
       </Show>
     </>

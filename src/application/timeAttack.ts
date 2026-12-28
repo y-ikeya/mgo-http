@@ -8,8 +8,9 @@ import type { Spot } from '../domain/stage'
  *     running  トーチカを出た。時計が動く。的を倒すと点
  *     done     相手のトーチカ (青) に入った。時間と点を出す
  *
- * **やり直しは、赤のトーチカへ戻ること。** 戻れば ready に戻り、サーバーも倒した的を起こす
- * (server/match.ts の resetCourse)。倒されて湧き直した時も同じトーチカなので、そのまま最初から。
+ * **やり直しは再挑戦の釦だけ** (2026-12-28 本人)。押すとサーバーが倒した的を全部起こし、赤のトーチカで
+ * 湧き直させる (server/match.ts の retryCourse)。**倒されても時計は止めない** — 湧き直した赤のトーチカを
+ * 出直して、そのまま続きを走る。倒した的も起きない
  *
  * サーバーに数えさせないのは、記録を残さないから (2026-12-27 本人「まずは記録はしなくていい」)。
  * 残すようになったら、出た・入った・倒したをサーバーが確かめる形に移す
@@ -35,9 +36,10 @@ export function stepTimeAttack(
   bases: { start: Spot; goal: Spot },
   now: number,
 ): TimeAttack {
-  const home = atBase(at.x, at.y, at.z, bases.start)
-  if (home) return state.phase === 'ready' ? state : { phase: 'ready' }
-  if (state.phase === 'ready') return { phase: 'running', startedAt: now, points: 0, downed: [] }
+  if (state.phase === 'ready') {
+    if (atBase(at.x, at.y, at.z, bases.start)) return state
+    return { phase: 'running', startedAt: now, points: 0, downed: [] }
+  }
   if (state.phase === 'running' && atBase(at.x, at.y, at.z, bases.goal)) {
     return { phase: 'done', time: now - state.startedAt, points: state.points, downed: state.downed }
   }

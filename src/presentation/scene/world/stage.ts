@@ -373,6 +373,60 @@ const BASE_Y = 0.03
  */
 export const TEAM_COLOR = { blue: 0x7ea6ff, red: 0xff8a72 } as const
 
+/** タイムアタックのゴールの色 (2026-12-28 本人「黄色い光で zone 囲う」) */
+const GOAL_COLOR = 0xffd23a
+/** ゴールの光の壁の高さ (m)。頭 (1.8m) より少し上まで */
+const GOAL_WALL_HEIGHT = 2.4
+
+/**
+ * **タイムアタックのゴール。** 黄色い光の筒で、入れば止まる範囲 (半径 radius) を囲う。
+ *
+ * 半径は止まる判定 (application/timeAttack.ts の atBase、補給と同じ円) と同じ値を受ける。
+ * 見た目と判定がずれると、光の中に立っているのに止まらない。
+ * 壁は下ほど濃く上へ消える (縦の濃淡を絵にして透明度に使う)。足元には細い輪
+ */
+export function buildGoalZone(base: Spot, radius: number): THREE.Object3D {
+  const group = new THREE.Group()
+  const y = base.y ?? 0
+  // 縦の濃淡。下 (v=0) が濃く、上 (v=1) で消える
+  const canvas = document.createElement('canvas')
+  canvas.width = 4
+  canvas.height = 64
+  const g = canvas.getContext('2d')!
+  const fade = g.createLinearGradient(0, 64, 0, 0)
+  fade.addColorStop(0, 'rgba(255,255,255,1)')
+  fade.addColorStop(0.35, 'rgba(255,255,255,0.45)')
+  fade.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = fade
+  g.fillRect(0, 0, 4, 64)
+  const alpha = new THREE.CanvasTexture(canvas)
+  const wall = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, GOAL_WALL_HEIGHT, 64, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: GOAL_COLOR,
+      alphaMap: alpha,
+      transparent: true,
+      opacity: 0.7,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    }),
+  )
+  wall.position.set(base.x, y + GOAL_WALL_HEIGHT / 2, base.z)
+  wall.frustumCulled = false
+  group.add(wall)
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.12, radius, 64),
+    new THREE.MeshBasicMaterial({ color: GOAL_COLOR, transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false, side: THREE.DoubleSide }),
+  )
+  ring.rotation.x = -Math.PI / 2
+  ring.position.set(base.x, y + BASE_Y + 0.01, base.z)
+  ring.frustumCulled = false
+  group.add(ring)
+  return group
+}
+
 /**
  * 陣営の基地を示す枠。
  *

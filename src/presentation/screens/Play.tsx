@@ -331,7 +331,7 @@ export default function Play(props: {
   return (
     <div class="app">
       <div class="viewport" ref={container} />
-      <Hud stats={stats()} selfId={game()?.selfId ?? ''} />
+      <Hud stats={stats()} selfId={game()?.selfId ?? ''} onRetry={() => game()?.retryTimeAttack()} />
 
       {/*
         読み込み中の覆い。**地形と自分の模型が揃うまで戦場を見せない。**

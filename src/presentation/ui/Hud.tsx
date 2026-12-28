@@ -55,7 +55,7 @@ const HUD_ART: ReadonlySet<HeldId> = new Set<HeldId>([
   'grenade', 'claymore', 'decoy', 'locator', 'doll', 'knife',
 ])
 
-export default function Hud(props: { stats: GameStats | null; selfId: string }) {
+export default function Hud(props: { stats: GameStats | null; selfId: string; onRetry?: () => void }) {
   const locked = () => props.stats?.locked ?? false
   // 残り時間の表示だけは秒ごとに動かす。stats は 0.1 秒ごとに来るが、
   // 終了時刻からの引き算なので、こちらでも時計を進める必要がある。
@@ -416,7 +416,7 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
         入った部屋が何なのかが画面から読めるようにしておく。
       */}
       {/* タイムアタック (ミニゲーム) は残機が無いので、対戦の時計の代わりに走った時間と点を出す */}
-      <Show when={props.stats?.timeAttack}>{(run) => <TimeAttack run={run()} />}</Show>
+      <Show when={props.stats?.timeAttack}>{(run) => <TimeAttack run={run()} onRetry={() => props.onRetry?.()} />}</Show>
       <Show when={!props.stats?.timeAttack && (phase() === 'playing' || phase() === 'over')}>
         <div class={{ 'hud-match': true,  'hud-match-solo': !teams() }}>
           <span class="hud-mode">{mode()}</span>

@@ -57,7 +57,7 @@ import {
   spawn,
   updateMatch,
   updateTargets,
-  resetCourse,
+  retryCourse,
 } from './match'
 import { receiveSnapshot, relayShot, relayState, seesPlayer, sendHealth, sendStamina} from './relay'
 import { newSession, sessionFor, sessionOf, sessions } from './session'
@@ -241,8 +241,6 @@ setInterval(() => {
         updateTargets(room, now)
         // 練習とタイムアタックの猫。自分で掛かって確かめる / 罠として置く。消えたら置き直す
         stockPracticeDolls(room, now)
-        // タイムアタックは赤のトーチカへ戻るとやり直し (倒した的が起きる)
-        resetCourse(room, now)
       }
       // その部屋の水面。溺れの判定と手榴弾の沈みで同じ物を見る
       const water = waterOf(room.stage.name)
@@ -672,6 +670,11 @@ function handleMessage(
       if (canChoose(player.life) && lifeElapsed(player, Date.now()) >= CHOOSE_FLOOR_MS) {
         spawn(room, player)
       }
+      break
+
+    // タイムアタックの再挑戦。的を全部起こして赤のトーチカで湧き直す (タイムアタックの部屋だけ)
+    case 'retry':
+      retryCourse(room, player)
       break
 
     // 自分から部屋を出た。**戻りを待たない。**

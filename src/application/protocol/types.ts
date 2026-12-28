@@ -870,6 +870,14 @@ export interface SpawnRequest {
 }
 
 /**
+ * タイムアタックの再挑戦 (ゴールの後の釦)。**倒した的を全部起こして、赤のトーチカで湧き直させてほしい。**
+ * タイムアタックの部屋でだけ効く (server/match.ts の retryCourse)
+ */
+export interface RetryRequest {
+  type: 'retry'
+}
+
+/**
  * 名簿をもう一度くれ。**取りこぼしに気づいたクライアントが頼む。**
  *
  * --- なぜ頼む形が要るか ---
@@ -1598,6 +1606,7 @@ export type ClientMessage =
   | PickUpEvent
   | FallEvent
   | SpawnRequest
+  | RetryRequest
   | ReadyEvent
   | RefetchRoster
   | ReloadEvent

@@ -41,6 +41,7 @@ import { offsetInCone } from "../../sim/space/aim";
 import {
   buildLights,
   buildBases,
+  buildGoalZone,
   grayHomes,
   recolorHomes,
   buildStage,
@@ -137,7 +138,7 @@ const DEBUG_HUD = new URLSearchParams(globalThis.location?.search ?? "").has("de
 import { toLocal } from "../../application/replica/clock";
 import { TsneTarget, type TargetView } from "./world/tsneTarget";
 import { pushGrass } from "./world/grass";
-import { atBase, soloSupplyBase } from "../../domain/rule/resupply";
+import { RESUPPLY_RADIUS, atBase, soloSupplyBase } from "../../domain/rule/resupply";
 import { createTransport } from "../../infra/link";
 import {
   applyMatch,
@@ -1059,6 +1060,10 @@ export class Game {
   private onStats: ((stats: GameStats) => void) | null = null;
   /** タイムアタック (ミニゲーム) の時計と点。**その部屋に居る間だけ動かす** (application/timeAttack.ts) */
   private timeAttack: TimeAttack = newTimeAttack();
+  /** タイムアタックのゴールの光 (青のトーチカを囲う)。その部屋だと分かった時に 1 度だけ置く */
+  private goalZone: THREE.Object3D | null = null;
+  /** ゴールの結果 (再挑戦の釦) を出している間。釦を押せるように視点を放す (holdPointer) */
+  private taResultOpen = false;
 
   /** 乗っているステージ。**部屋が決める** (ROOMS) */
   private readonly stageName: StageName;
@@ -1471,6 +1476,18 @@ export class Game {
   /** 自分の ID。HUD がキル表示で自他を分けるのに使う */
   get selfId(): string {
     return this.net.id;
+  }
+
+  /**
+   * タイムアタックの再挑戦 (ゴールの後の釦)。サーバーが倒した的を全部起こして、赤のトーチカで
+   * 湧き直させる (server/match.ts の retryCourse)。時計はトーチカを出た所から数え直す
+   */
+  retryTimeAttack(): void {
+    if (this.replica.match?.mode !== "TA") return;
+    this.net.send({ type: "retry" });
+    this.timeAttack = newTimeAttack();
+    this.taResultOpen = false;
+    this.holdPointer();
   }
 
 
@@ -5017,7 +5034,7 @@ export class Game {
    * 押そうとした瞬間に画面が飛ぶ。
    */
   private holdPointer(): void {
-    const held = this.menuOpen || this.leavingOpen;
+    const held = this.menuOpen || this.leavingOpen || this.taResultOpen;
     // 掴んでいる間は掴まない。裏で押したキーで掴み直すと、
     // ボタンを押そうとした瞬間に画面が飛ぶ
     this.input.wantsLock = !held;
@@ -5258,7 +5275,17 @@ export class Game {
     // タイムアタック: 毎コマ、居る所で段階を進める (赤のトーチカから青のトーチカへ)
     if (this.replica.match?.mode === "TA") {
       const bases = STAGES[this.stageName].bases;
+      if (!this.goalZone) {
+        this.goalZone = buildGoalZone(bases.blue, RESUPPLY_RADIUS);
+        this.scene.add(this.goalZone);
+      }
       this.timeAttack = stepTimeAttack(this.timeAttack, this.player.position, { start: bases.red, goal: bases.blue }, Date.now());
+      // ゴールした。結果と再挑戦の釦を出すので、押せるように視点を放す
+      const done = this.timeAttack.phase === "done";
+      if (done !== this.taResultOpen) {
+        this.taResultOpen = done;
+        this.holdPointer();
+      }
     }
     this.statsTimer += dt;
     if (this.statsTimer < STATS_INTERVAL || !this.onStats) return;

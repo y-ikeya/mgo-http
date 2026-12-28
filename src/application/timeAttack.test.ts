@@ -46,14 +46,24 @@ describe('タイムアタック', () => {
     expect(s.phase === 'running' && s.points).toBe(TAKEDOWN_POINTS)
   })
 
-  test('赤のトーチカへ戻るとやり直し (ゴールの後も)', () => {
+  test('倒されて赤のトーチカで湧き直しても、時計は止まらない', () => {
+    let s = stepTimeAttack(newTimeAttack(), out, bases, 0)
+    s = scoreTakedown(s, 'target-0', false)
+    s = stepTimeAttack(s, inStart, bases, 4000)
+    expect(s.phase).toBe('running')
+    expect(elapsedOf(s, 6000)).toBe(6000)
+    expect(takedownsOf(s)).toBe(1)
+  })
+
+  test('ゴールの後は動かない。やり直すのは再挑戦 (newTimeAttack) だけ', () => {
     let s = stepTimeAttack(newTimeAttack(), out, bases, 0)
     s = stepTimeAttack(s, inGoal, bases, 100)
-    expect(s.phase).toBe('done')
     s = stepTimeAttack(s, inStart, bases, 200)
+    expect(s.phase).toBe('done')
+    s = stepTimeAttack(newTimeAttack(), inStart, bases, 300)
     expect(s.phase).toBe('ready')
-    s = stepTimeAttack(s, out, bases, 300)
-    expect(s.phase === 'running' && s.startedAt).toBe(300)
+    s = stepTimeAttack(s, out, bases, 400)
+    expect(s.phase === 'running' && s.startedAt).toBe(400)
   })
 
   test('時間の書き方', () => {
