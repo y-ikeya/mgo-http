@@ -76,16 +76,21 @@ export function poseOf(body: Body): Pose {
 }
 
 /**
- * 撃った時の揺れ。**型は替えない** — 撃つ型 (fire) は AK の持ち方で、流すと M4 の持ち方が崩れる (mgo も同じ判断)。
- * 胸を後ろへ跳ね上げる角度 (rad) と、戻る速さ (1 秒で何分の 1 に減るか)。素手なら撃てない (null)
+ * 撃った時の銃の跳ね。**体は動かさず、銃だけを肩の方へ引いて銃口を上げ、すぐ戻す。**
+ * 型は替えない — 撃つ型 (fire) は AK の持ち方で、流すと M4 の持ち方が崩れる (mgo も同じ判断)。
+ * 胸を反らす揺れは一度入れて「きもい」と言われた (2026-12-28 本人)。mgo も体は跳ねさせていない
  */
 export interface Shot {
-  readonly kick: number
-  readonly settle: number
+  /** 銃を引く長さ (m、銃の向きで) */
+  readonly back: number
+  /** 銃口を上げる角度 (rad) */
+  readonly lift: number
+  /** 戻るまでの目安 (秒、e 分の 1 になるまで) */
+  readonly recover: number
 }
 
 export function shotOf(body: Body): Shot | null {
   if (body.held === 'none') return null
-  // 構えている時は肩で受けるので揺れが小さい
-  return { kick: body.aiming ? 0.05 : 0.09, settle: 0.0001 }
+  // 構えている時は肩で受けるので跳ねが小さい
+  return body.aiming ? { back: 0.025, lift: 0.03, recover: 0.06 } : { back: 0.035, lift: 0.06, recover: 0.07 }
 }

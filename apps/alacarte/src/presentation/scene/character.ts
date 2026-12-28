@@ -29,6 +29,8 @@ function load(name: string): Promise<GLTF> {
 /** 型の切り替えにかける秒 (mgo の型の繋ぎと同じくらい) */
 const FADE = 0.25
 
+const X_AXIS = new THREE.Vector3(1, 0, 0)
+
 /** モデルの正面は +Z。画面のこちら (カメラ) を向かせる */
 const MODEL_YAW = 0
 
@@ -37,9 +39,11 @@ export class Character {
   private mixer: THREE.AnimationMixer | null = null
   private clips = new Map<string, THREE.AnimationClip>()
   private action: THREE.AnimationAction | null = null
-  private chest: THREE.Object3D | null = null
-  /** 撃った揺れ (今の角度 rad と、1 秒で何分の 1 に減るか) */
-  private recoil = { angle: 0, settle: 1 }
+  /** 撃った跳ね (1 → 0 へ減る強さと、跳ねの大きさ) */
+  private recoil: { amount: number; shot: Shot | null } = { amount: 0, shot: null }
+  /** 手の中の銃の決まった置き方 (跳ねはこの上に足す) */
+  private readonly gunPosition = new THREE.Vector3()
+  private readonly gunQuaternion = new THREE.Quaternion()
   private hand: THREE.Object3D | null = null
   private gun: THREE.Object3D | null = null
   private pose: Pose | null = null
@@ -72,7 +76,6 @@ export class Character {
     this.mixer = new THREE.AnimationMixer(model)
     this.clips = inPlaceClips(gltf.animations, upOfHips(model))
     this.hand = model.getObjectByName('mixamorigRightHand') ?? null
-    this.chest = model.getObjectByName('mixamorigSpine2') ?? null
     this.gun = gun.scene.clone(true)
     this.action = null
     const pose = this.pose
@@ -110,18 +113,27 @@ export class Character {
     this.placeGun(pose)
   }
 
-  /** 1 発撃つ。胸を後ろへ跳ね上げて、すぐ戻す (型は替えない。viewmodel の shotOf) */
+  /** 1 発撃つ。銃を引いて銃口を上げ、すぐ戻す (型は替えない。viewmodel の shotOf) */
   shoot(shot: Shot): void {
-    this.recoil = { angle: shot.kick, settle: shot.settle }
+    this.recoil = { amount: 1, shot }
   }
 
   update(dt: number): void {
     this.mixer?.update(dt)
-    // 型が骨を置いた後に、揺れの分だけ胸を反らす (毎コマ型が置き直すので溜まらない)
-    if (this.chest && this.recoil.angle > 1e-4) {
-      this.chest.rotateX(-this.recoil.angle)
-      this.recoil.angle *= this.recoil.settle ** dt
-    }
+    this.kickGun(dt)
+  }
+
+  /**
+   * 銃の跳ね。銃の向きは素材 (m4.glb) で**銃身が Z、銃口が -Z**。引くのは +Z、銃口を上げるのは X まわりの +
+   */
+  private kickGun(dt: number): void {
+    const { shot } = this.recoil
+    if (!this.gun || !shot || this.recoil.amount <= 0) return
+    this.recoil.amount = this.recoil.amount < 1e-3 ? 0 : this.recoil.amount * Math.exp(-dt / shot.recover)
+    const a = this.recoil.amount
+    const back = new THREE.Vector3(0, 0, shot.back * a * this.gun.scale.x).applyQuaternion(this.gunQuaternion)
+    this.gun.position.copy(this.gunPosition).add(back)
+    this.gun.quaternion.copy(this.gunQuaternion).multiply(new THREE.Quaternion().setFromAxisAngle(X_AXIS, shot.lift * a))
   }
 
   private crossTo(from: THREE.AnimationAction | null, key: string, instant: boolean): THREE.AnimationAction | null {
@@ -147,6 +159,8 @@ export class Character {
     this.gun.position.fromArray(hold.position)
     this.gun.quaternion.fromArray(hold.quaternion)
     this.gun.scale.setScalar(hold.scale)
+    this.gunPosition.copy(this.gun.position)
+    this.gunQuaternion.copy(this.gun.quaternion)
   }
 }
 
