@@ -297,7 +297,9 @@ export const ROOMS: Record<RoomName, RoomSpec> = {
    */
   golf: { mode: 'PRACTICE', stages: only('training'), unlisted: true },
   // タイムアタック (ミニゲーム)。**自分だけの部屋として開く** (練習と同じ ?private=1)。一覧には出さない
-  hotel: { mode: 'TA', stages: only('bb'), unlisted: true },
+  // **持ち込みは M4 だけ** (2026-12-28 本人「m4 だけでいい、あとは選べないように」)。副武器も持たせない。
+  // 装備の画面は出さずにそのまま湧く (Game の requestSpawn)。スマホで装備の表を触らせないためでもある
+  hotel: { mode: 'TA', stages: only('bb'), unlisted: true, primaries: ['m4'], secondary: null },
 }
 
 /**

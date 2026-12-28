@@ -76,6 +76,7 @@ const JA = {
   'ta.ready': 'スタートラインを出ると計測開始',
   'ta.goal': 'GOAL',
   'ta.retry': '再挑戦',
+  'touch.rotate': '横向きにしてください',
 
 
   // --- 試合中 ---
@@ -219,6 +220,7 @@ const EN: Record<Key, string> = {
   'ta.ready': 'Cross the start line to begin',
   'ta.goal': 'GOAL',
   'ta.retry': 'RETRY',
+  'touch.rotate': 'Turn your phone sideways',
 
 
   'hud.loading': 'Loading the battlefield',

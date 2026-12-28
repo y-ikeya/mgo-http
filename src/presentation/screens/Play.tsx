@@ -10,6 +10,7 @@ import type { SupportId, WeaponId } from '../../domain/item/weapons'
 import type { StageName } from '../../domain/stage'
 import Calibrator from '../ui/Calibrator'
 import Hud from '../ui/Hud'
+import TouchControls from '../ui/TouchControls'
 import Scoreboard from '../ui/Scoreboard'
 import { CHOICES, SUPPORTS } from '../../domain/item/weapons'
 import ReadyRoom from '../ui/ReadyRoom'
@@ -70,6 +71,8 @@ export default function Play(props: {
   const params = useParams<{ room: string; match?: string }>()
   const roomName = () => props.room ?? params.room
   const training = props.room !== undefined
+  /** 指で操作する端末か (スマホ・タブレット)。操作板を重ねるかを決める */
+  const coarse = window.matchMedia('(pointer: coarse)').matches
   /*
    * 入ってきたときに指していた試合。**一度だけ見る。**
    *
@@ -331,7 +334,14 @@ export default function Play(props: {
   return (
     <div class="app">
       <div class="viewport" ref={container} />
-      <Hud stats={stats()} selfId={game()?.selfId ?? ''} onRetry={() => game()?.retryTimeAttack()} />
+      <Hud stats={stats()} selfId={game()?.selfId ?? ''} onRetry={() => game()?.retryTimeAttack()} touch={coarse && !!stats()?.timeAttack} />
+      {/*
+        スマホの操作板。**指で操作する端末 (pointer: coarse) で、タイムアタックの部屋だけ**
+        (2026-12-28 本人)。ゴールの結果を出している間は外す (再挑戦の釦を塞がない)
+      */}
+      <Show when={coarse && game() && stats()?.timeAttack && stats()?.timeAttack?.phase !== 'done'}>
+        <TouchControls touch={game()!.touch} />
+      </Show>
 
       {/*
         読み込み中の覆い。**地形と自分の模型が揃うまで戦場を見せない。**

@@ -32,6 +32,11 @@ export default function Home(props: { identity: Identity }) {
   const go = (path: string) => navigate(`${path}${location.search}`)
   // パッドで選ぶ。最初の画面なので ○ で戻る先は無い
   usePadNav()
+  /*
+   * **指で操作する端末 (スマホ) にはミニゲームだけ出す** (2026-12-28 本人)。対戦と練習は操作が多く、
+   * 指では遊べる形になっていない
+   */
+  const coarse = window.matchMedia('(pointer: coarse)').matches
 
   return (
     <div class="lobby">
@@ -59,14 +64,16 @@ export default function Home(props: { identity: Identity }) {
       </Show>
 
       <div class="home-modes">
-        <button class="home-mode" onClick={() => go('/rooms')}>
-          <span class="home-mode-label">{t('home.versus')}</span>
-          <span class="home-mode-hint">{t('home.versusHint')}</span>
-        </button>
-        <button class="home-mode" onClick={() => go('/training')}>
-          <span class="home-mode-label">{t('home.training')}</span>
-          <span class="home-mode-hint">{t('home.trainingHint')}</span>
-        </button>
+        <Show when={!coarse}>
+          <button class="home-mode" onClick={() => go('/rooms')}>
+            <span class="home-mode-label">{t('home.versus')}</span>
+            <span class="home-mode-hint">{t('home.versusHint')}</span>
+          </button>
+          <button class="home-mode" onClick={() => go('/training')}>
+            <span class="home-mode-label">{t('home.training')}</span>
+            <span class="home-mode-hint">{t('home.trainingHint')}</span>
+          </button>
+        </Show>
         <button class="home-mode" onClick={() => go('/minigames')}>
           <span class="home-mode-label">{t('home.minigames')}</span>
           <span class="home-mode-hint">{t('home.minigamesHint')}</span>

@@ -55,7 +55,7 @@ const HUD_ART: ReadonlySet<HeldId> = new Set<HeldId>([
   'grenade', 'claymore', 'decoy', 'locator', 'doll', 'knife',
 ])
 
-export default function Hud(props: { stats: GameStats | null; selfId: string; onRetry?: () => void }) {
+export default function Hud(props: { stats: GameStats | null; selfId: string; onRetry?: () => void; touch?: boolean }) {
   const locked = () => props.stats?.locked ?? false
   // 残り時間の表示だけは秒ごとに動かす。stats は 0.1 秒ごとに来るが、
   // 終了時刻からの引き算なので、こちらでも時計を進める必要がある。
@@ -401,6 +401,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string; on
   return (
     <div
       class={{ 'hud': true,
+        // スマホの操作板を重ねている。右下の釦と重ならないように、武器のカードを左下へ移す (TouchControls.css)
+        'hud-touch': props.touch === true,
         // 一覧を開いている側。その角のカードだけ暗くする幕の上に出す (Hud.css の .hud-browse-mask)
         'hud-browsing-weapon': !!props.stats?.browsing && props.stats?.browsingFamily === 'weapon',
         'hud-browsing-tool': !!props.stats?.browsing && props.stats?.browsingFamily === 'tool',

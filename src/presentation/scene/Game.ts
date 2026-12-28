@@ -1064,6 +1064,8 @@ export class Game {
   private goalZone: THREE.Object3D | null = null;
   /** ゴールの結果 (再挑戦の釦) を出している間。釦を押せるように視点を放す (holdPointer) */
   private taResultOpen = false;
+  /** タイムアタックで最後に湧かせてと頼んだ時刻 (装備の画面を飛ばしてそのまま湧く) */
+  private taSpawnAskedAt = 0;
 
   /** 乗っているステージ。**部屋が決める** (ROOMS) */
   private readonly stageName: StageName;
@@ -1476,6 +1478,14 @@ export class Game {
   /** 自分の ID。HUD がキル表示で自他を分けるのに使う */
   get selfId(): string {
     return this.net.id;
+  }
+
+  /**
+   * 指の入力を書き込む口 (スマホの操作板、presentation/ui/TouchControls.tsx)。
+   * 渡すのは書き込む操作だけ — 板が入力の他の部分 (キーボード・パッド) に触らないように
+   */
+  get touch(): Pick<Input, "touchMove" | "touchLook" | "touchFire" | "touchAim" | "touchKey"> {
+    return this.input;
   }
 
   /**
@@ -3491,6 +3501,8 @@ export class Game {
    * (2026-10-06 本人)。告知が終われば支度 (READY UP) として出る
    */
   private get loadoutBlocking(): boolean {
+    // タイムアタックは選ぶ物が無い (M4 だけ) ので装備の画面を出さない。支度に入ったらそのまま湧く
+    if (this.replica.match?.mode === "TA") return false;
     return this.canChooseLoadout && this.replica.match?.phase !== "assembled";
   }
 
@@ -5285,6 +5297,11 @@ export class Game {
         });
       }
       this.timeAttack = stepTimeAttack(this.timeAttack, this.player.position, { start: bases.red, goal: bases.blue }, Date.now());
+      // 選ぶ物が無いので、支度に入ったら床 (CHOOSE_FLOOR) を待ってそのまま湧く。通るまで 0.5 秒おきに頼む
+      if (this.canChooseLoadout && Date.now() - this.taSpawnAskedAt > 500) {
+        this.taSpawnAskedAt = Date.now();
+        this.requestSpawn();
+      }
       // ゴールした。結果と再挑戦の釦を出すので、押せるように視点を放す
       const done = this.timeAttack.phase === "done";
       if (done !== this.taResultOpen) {

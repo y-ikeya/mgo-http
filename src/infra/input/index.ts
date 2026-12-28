@@ -220,6 +220,12 @@ const SLOT_KEYS = Array.from({ length: 9 }, (_, i) => `Digit${i + 1}`)
  * 何のキーでも掴むようにすると、リロード (F5) や開発者ツールを開こうとした
  * ときにも画面が飛ぶ。遊ぶ操作に限る。
  */
+/**
+ * 指でなぞった画素を、マウスの移動の何倍として扱うか。画面が小さいので、マウスと同じでは
+ * 振り向くのに何度もなぞることになる
+ */
+const TOUCH_LOOK_GAIN = 1.6
+
 /** ホイールを 1 段と見なす量 (画素)。マウスの 1 ノッチが 100 前後 */
 const WHEEL_STEP = 40
 
@@ -279,6 +285,19 @@ export class Input {
   private padLookY = 0
   private padMoveX = 0
   private padMoveZ = 0
+
+  /*
+   * **指の入力** (スマホ、2026-12-28 本人「スマホで遊べるくらいにしたい」)。画面に重ねた板
+   * (presentation/ui/TouchControls.tsx) が書き込む。移動はスティックと同じく倒し具合 (0..1)、
+   * 視点はなぞった画素、撃つ・構えるは押している間。しゃがみ・装填は**キーを押したのと同じ** (touchKey) —
+   * 短押し・長押しの決まりをキーボードと共有するため
+   */
+  private touchMoveX = 0
+  private touchMoveZ = 0
+  private touchFireHeld = false
+  private touchAimHeld = false
+  /** 一度でも指で触ったか。触ったら視点の掴み (pointer lock) 無しで操作を受け付ける */
+  private touched = false
 
   private readonly onKeyDown = (e: KeyboardEvent) => {
     // Space はページスクロールを起こすので、操作中は既定動作を止める
@@ -476,11 +495,11 @@ export class Input {
    * 繋がっていれば即座に操作できてよい。
    */
   get engaged(): boolean {
-    return this.locked || (this.activeDevice === 'gamepad' && this.gamepadConnected)
+    return this.locked || (this.activeDevice === 'gamepad' && this.gamepadConnected) || this.touched
   }
 
   get firing(): boolean {
-    return this.fireHeld || this.padDown('fire')
+    return this.fireHeld || this.padDown('fire') || this.touchFireHeld
   }
 
   /** 引き金がパッドの R2 か。ナイフは R2 が眠らせる刺突、左クリックが殺す刺突 */
@@ -497,8 +516,45 @@ export class Input {
    */
   get aiming(): boolean {
     return (
-      this.aimHeld || this.isDown('ShiftLeft') || this.isDown('ShiftRight') || this.padDown('aim')
+      this.aimHeld || this.isDown('ShiftLeft') || this.isDown('ShiftRight') || this.padDown('aim') || this.touchAimHeld
     )
+  }
+
+  /** 指: 移動のスティック。x 右が +、z 手前が + (moveAxis と同じ向き)。長さ 0..1 */
+  touchMove(x: number, z: number): void {
+    this.touched = true
+    this.touchMoveX = x
+    this.touchMoveZ = z
+  }
+
+  /** 指: 視点をなぞった量 (画素)。マウスの移動と同じ単位で溜める */
+  touchLook(dx: number, dy: number): void {
+    this.touched = true
+    this.lookX += dx * TOUCH_LOOK_GAIN
+    this.lookY += dy * TOUCH_LOOK_GAIN
+  }
+
+  /** 指: 撃つ釦を押している間 */
+  touchFire(down: boolean): void {
+    this.touched = true
+    this.touchFireHeld = down
+  }
+
+  /** 指: 構えるか (釦で切り替える。親指 1 本で構えたまま撃つため) */
+  touchAim(on: boolean): void {
+    this.touched = true
+    this.touchAimHeld = on
+  }
+
+  /** 指: キーを押した / 離したのと同じ (しゃがみは Space、装填は KeyR) */
+  touchKey(code: string, down: boolean): void {
+    this.touched = true
+    if (down) {
+      if (!this.pressed.has(code)) this.justPressed.add(code)
+      this.pressed.add(code)
+    } else {
+      this.pressed.delete(code)
+    }
   }
 
   /**
@@ -535,6 +591,9 @@ export class Input {
     // キーの 0/1 と混ぜると歩きたいのに走ってしまう。
     if (this.padMoveX !== 0 || this.padMoveZ !== 0) {
       return { x: this.padMoveX, z: this.padMoveZ }
+    }
+    if (this.touchMoveX !== 0 || this.touchMoveZ !== 0) {
+      return { x: this.touchMoveX, z: this.touchMoveZ }
     }
 
     const forward = this.isDown('KeyW') || this.isDown('ArrowUp')
@@ -946,6 +1005,10 @@ export class Input {
     this.justPressed.clear()
     this.fireHeld = false
     this.aimHeld = false
+    this.touchFireHeld = false
+    this.touchAimHeld = false
+    this.touchMoveX = 0
+    this.touchMoveZ = 0
     this.lookX = 0
     this.lookY = 0
     this.padPressed = []
