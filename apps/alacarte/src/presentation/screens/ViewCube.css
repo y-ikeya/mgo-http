@@ -1,0 +1,56 @@
+.vc {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.vc-3d {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid rgba(219, 230, 242, 0.2);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.vc-3d svg {
+  width: 40px;
+  height: 40px;
+}
+
+.vc-net {
+  display: grid;
+  grid-template-columns: repeat(4, 30px);
+  grid-template-rows: repeat(3, 30px);
+  gap: 2px;
+}
+
+.vc-face {
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 3px;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+
+.vc-3d.on,
+.vc-face.on {
+  outline: 2px solid #f0c84a;
+  outline-offset: 1px;
+}
+
+/* 軸ごとの色。X 赤 (右・左)、Y 緑 (上・下)、Z 青 (前・後)。体の側を濃く、裏を薄く */
+.vc-right { background: #c8453c; fill: #c8453c; }
+.vc-left { background: #7c3a35; }
+.vc-top { background: #4f9a4a; fill: #4f9a4a; }
+.vc-bottom { background: #355f33; }
+.vc-front { background: #3f6fc4; fill: #3f6fc4; }
+.vc-back { background: #2f4778; }

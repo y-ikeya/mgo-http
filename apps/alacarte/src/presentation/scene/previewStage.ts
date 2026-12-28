@@ -19,6 +19,20 @@ const ORTHO_HEIGHT = 2.5
 /** 正投影のカメラを置く距離 (歪みには効かない。手前で切れないだけ) */
 const ORTHO_DISTANCE = 10
 
+/**
+ * 正投影の 6 面の、カメラを置く向き (的からの向き) と画面の上。体の正面は +Z。
+ * 左右は Blender と同じく見る人から見て — 右面は +X から (+Z を向いた体の左手の側)。
+ * 上下から見る時は、画面の上を体の後ろ (-Z) / 前に合わせる
+ */
+const FACES: Record<Exclude<View, 'perspective'>, { readonly from: THREE.Vector3; readonly up: THREE.Vector3 }> = {
+  front: { from: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0) },
+  back: { from: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) },
+  right: { from: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
+  left: { from: new THREE.Vector3(-1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
+  top: { from: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, -1) },
+  bottom: { from: new THREE.Vector3(0, -1, 0), up: new THREE.Vector3(0, 0, 1) },
+}
+
 export class PreviewStage {
   readonly character = new Character()
   private readonly renderer: WebGPURenderer
@@ -87,7 +101,7 @@ export class PreviewStage {
   }
 
   /**
-   * 見方を替える。**正面・側面は正投影** (Blender のテンキー 1・3) で、回さない (拡大と平行移動だけ)。
+   * 見方を替える。**6 面は正投影** (Blender のテンキー 1・3・7 と、その裏) で、回さない (拡大と平行移動だけ)。
    * 替えるたびに決まった位置へ戻す — どこから見ているかが分からなくならないように
    */
   setView(view: View): void {
@@ -100,9 +114,9 @@ export class PreviewStage {
       this.controls = this.controlsFor(this.perspective, true)
     } else {
       this.camera = this.ortho
-      // 体の正面は +Z。側面は体の右 (+X) から
-      if (view === 'front') this.ortho.position.set(TARGET.x, TARGET.y, ORTHO_DISTANCE)
-      else this.ortho.position.set(ORTHO_DISTANCE, TARGET.y, TARGET.z)
+      const face = FACES[view]
+      this.ortho.position.copy(TARGET).addScaledVector(face.from, ORTHO_DISTANCE)
+      this.ortho.up.copy(face.up)
       this.ortho.zoom = 1
       this.controls = this.controlsFor(this.ortho, false)
     }

@@ -9,6 +9,7 @@ import { change, type Body } from '../../domain/player/body'
 import { poseOf, shotOf } from '../viewmodel/pose'
 import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
+import ViewCube from './ViewCube'
 import './CharacterPreview.css'
 
 export default function CharacterPreview() {
@@ -91,7 +92,10 @@ export default function CharacterPreview() {
         {toast() && <div class="cp-toast">{toast()}</div>}
       </div>
       <div class="cp-panel">
-        {row('見方', viewsOf(view()), setView)}
+        <div class="cp-row">
+          <div class="cp-title">見方</div>
+          <ViewCube choices={viewsOf(view())} pick={setView} />
+        </div>
         {row('骨', bonesOf(boneView()).choices, setBoneView)}
         {row(
           '体',

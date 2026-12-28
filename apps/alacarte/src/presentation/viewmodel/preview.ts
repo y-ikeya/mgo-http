@@ -17,12 +17,13 @@ export const SKINS: readonly { id: Skin; label: string }[] = [
 ]
 
 /**
- * 見方。**透視**は回して眺める、**正面・側面**は正投影 (Blender のテンキー 1・3)。
- * 正投影は遠近で歪まないので、背丈や姿勢の高さを目盛りと比べられる
+ * 見方。**3D** は回して眺める透視、ほかは立方体の 6 面から見る正投影 (Blender のテンキー 1・3・7 と、その裏)。
+ * 正投影は遠近で歪まないので、背丈や姿勢の高さを目盛りと比べられる。
+ * 左右は**見る人から見て** (Blender と同じ。右面 = 正面から見て右の側から見る。体の左手の側になる)
  */
-export type View = 'perspective' | 'front' | 'side'
-const VIEW_LABEL: Record<View, string> = { perspective: '透視', front: '正面', side: '側面' }
-export const VIEWS: readonly View[] = ['perspective', 'front', 'side']
+export type View = 'perspective' | 'front' | 'back' | 'right' | 'left' | 'top' | 'bottom'
+const VIEW_LABEL: Record<View, string> = { perspective: '3D', front: '前', back: '後', right: '右', left: '左', top: '上', bottom: '下' }
+export const VIEWS: readonly View[] = ['perspective', 'front', 'back', 'right', 'left', 'top', 'bottom']
 
 export function viewsOf(current: View): readonly Choice<View>[] {
   return VIEWS.map((id) => ({ id, label: VIEW_LABEL[id], on: id === current, off: false }))
@@ -55,10 +56,11 @@ export function boneLabel(name: string, height: number): string {
 
 /**
  * 目盛りを出すか。**正投影 (正面・側面) の時だけ。** 透視は遠近で縮むので、目盛りと比べても高さは読めない
- * (2026-12-28 本人「メモリは透視の時は出さなくていい」)
+ * (2026-12-28 本人「メモリは透視の時は出さなくていい」)。上下から見る時も出さない
  */
 export function rulerShown(view: View): boolean {
-  return view !== 'perspective'
+  // 上下から見ると高さは見えない
+  return view !== 'perspective' && view !== 'top' && view !== 'bottom'
 }
 
 /** 目盛りの 1 本 (床からの高さ m) */

@@ -50,7 +50,10 @@ describe('目盛り', () => {
   test('目盛りは正投影の時だけ', () => {
     expect(rulerShown('perspective')).toBe(false)
     expect(rulerShown('front')).toBe(true)
-    expect(rulerShown('side')).toBe(true)
+    expect(rulerShown('right')).toBe(true)
+    expect(rulerShown('back')).toBe(true)
+    expect(rulerShown('top')).toBe(false)
+    expect(rulerShown('bottom')).toBe(false)
   })
 
   test('頭の線は今の姿勢の判定の高さ', () => {
