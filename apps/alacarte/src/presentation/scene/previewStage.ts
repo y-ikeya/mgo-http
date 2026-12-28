@@ -133,8 +133,9 @@ export class PreviewStage {
     })
   }
 
-  setRuler(model: RulerModel): void {
+  setRuler(model: RulerModel, shown: boolean): void {
     this.ruler.set(model)
+    this.ruler.object.visible = shown
   }
 
   private controlsFor(camera: THREE.Camera, rotate: boolean): OrbitControls {

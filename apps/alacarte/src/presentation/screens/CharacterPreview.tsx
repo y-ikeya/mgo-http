@@ -7,7 +7,7 @@
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { change, type Body } from '../../domain/player/body'
 import { poseOf } from '../viewmodel/pose'
-import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
+import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import './CharacterPreview.css'
 
@@ -27,7 +27,7 @@ export default function CharacterPreview() {
     // 手元の開発の時だけ、コンソールから中を覗けるように
     if (import.meta.env.DEV) (window as unknown as { stage: PreviewStage }).stage = stage
     stage.character.setPose(poseOf(body()))
-    stage.setRuler(rulerOf(body()))
+    stage.setRuler(rulerOf(body()), rulerShown(view()))
     stage.setView(view())
     stage.onPick = (bone) => setPicked(bone ? boneLabel(bone.name, bone.height) : null)
     stage.setBones(boneView(), bonesOf(boneView()).bodyOpacity)
@@ -37,9 +37,12 @@ export default function CharacterPreview() {
 
   createEffect(body, (next) => {
     stage?.character.setPose(poseOf(next))
-    stage?.setRuler(rulerOf(next))
+    stage?.setRuler(rulerOf(next), rulerShown(view()))
   })
-  createEffect(view, (next) => stage?.setView(next))
+  createEffect(view, (next) => {
+    stage?.setView(next)
+    stage?.setRuler(rulerOf(body()), rulerShown(next))
+  })
   createEffect(boneView, (next) => stage?.setBones(next, bonesOf(next).bodyOpacity))
   createEffect(skin, (next) => void stage?.character.setSkin(next))
 

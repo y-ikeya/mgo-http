@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { NEW_BODY, change, GAITS, HELDS, STANCES } from '../../domain/player/body'
 import { poseOf } from './pose'
-import { boneLabel, bonesOf, previewOf, rulerOf } from './preview'
+import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown } from './preview'
 
 /** 素材の体が持っている型の名前 (glb の中の animations) */
 function clipsIn(skin: string): Set<string> {
@@ -44,6 +44,12 @@ describe('目盛り', () => {
     const ruler = rulerOf(NEW_BODY)
     expect(ruler.ticks).toHaveLength(21)
     expect(ruler.ticks.filter((t) => t.label).map((t) => t.label)).toEqual(['0.0m', '0.5m', '1.0m', '1.5m', '2.0m'])
+  })
+
+  test('目盛りは正投影の時だけ', () => {
+    expect(rulerShown('perspective')).toBe(false)
+    expect(rulerShown('front')).toBe(true)
+    expect(rulerShown('side')).toBe(true)
   })
 
   test('頭の線は今の姿勢の判定の高さ', () => {

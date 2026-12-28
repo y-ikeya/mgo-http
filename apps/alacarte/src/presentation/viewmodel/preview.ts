@@ -53,6 +53,14 @@ export function boneLabel(name: string, height: number): string {
   return `${name.replace(/^mixamorig:?/, '')} · ${height.toFixed(2)}m`
 }
 
+/**
+ * 目盛りを出すか。**正投影 (正面・側面) の時だけ。** 透視は遠近で縮むので、目盛りと比べても高さは読めない
+ * (2026-12-28 本人「メモリは透視の時は出さなくていい」)
+ */
+export function rulerShown(view: View): boolean {
+  return view !== 'perspective'
+}
+
 /** 目盛りの 1 本 (床からの高さ m) */
 export interface Tick {
   readonly height: number
