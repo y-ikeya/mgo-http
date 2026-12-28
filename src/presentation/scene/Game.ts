@@ -5278,6 +5278,11 @@ export class Game {
       if (!this.goalZone) {
         this.goalZone = buildGoalZone(bases.blue, RESUPPLY_RADIUS);
         this.scene.add(this.goalZone);
+        // ゴールは光の輪で示すので、青の基地の枠は隠す (2026-12-28 本人「ゴールの青い base は消して」)。
+        // 二重に出すと、どちらに入れば止まるのかが読めない
+        this.bases?.traverse((obj) => {
+          if (obj.userData.home === "blue") obj.visible = false;
+        });
       }
       this.timeAttack = stepTimeAttack(this.timeAttack, this.player.position, { start: bases.red, goal: bases.blue }, Date.now());
       // ゴールした。結果と再挑戦の釦を出すので、押せるように視点を放す
