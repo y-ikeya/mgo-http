@@ -132,11 +132,10 @@ export function startFrom(query: URLSearchParams): { body: Body; skin: Skin; vie
 export function previewOf(body: Body): PreviewModel {
   const allowed = gaitsFor(body.stance)
   const pose = poseOf(body)
-  const clips = pose.upper ? `下 ${pose.lower} / 上 ${pose.upper}` : `全身 ${pose.lower}`
   return {
     gaits: GAITS.map((id) => ({ id, label: GAIT_LABEL[id], on: body.gait === id, off: !allowed.includes(id) })),
     stances: STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: false })),
     helds: HELDS.map((id) => ({ id, label: HELD_LABEL[id], on: body.held === id, off: false })),
-    verdict: `${GAIT_LABEL[body.gait]} · ${HELD_LABEL[body.held]} · ${STANCE_LABEL[body.stance]} → ${clips}${pose.paused ? ' (止める)' : ''}`,
+    verdict: `${GAIT_LABEL[body.gait]} · ${HELD_LABEL[body.held]} · ${STANCE_LABEL[body.stance]} → ${pose.clip}${pose.paused ? ' (止める)' : ''}`,
   }
 }

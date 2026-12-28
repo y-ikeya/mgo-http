@@ -89,7 +89,9 @@ function clear(group: THREE.Group): void {
   for (const child of [...group.children]) {
     child.traverse((o) => {
       const mesh = o as THREE.Mesh
-      mesh.geometry?.dispose()
+      // Sprite の形は three の中で全部の Sprite が共有している。捨てると残りの札が「捨てた形」を描こうとして
+      // WebGPU が止まる (Buffer used in submit while destroyed、2026-12-28)。札は材質と絵だけ捨てる
+      if (!(o as THREE.Sprite).isSprite) mesh.geometry?.dispose()
       const material = mesh.material as THREE.Material | undefined
       if (material && 'map' in material) (material.map as THREE.Texture | null)?.dispose()
       material?.dispose()

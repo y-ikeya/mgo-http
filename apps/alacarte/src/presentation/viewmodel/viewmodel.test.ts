@@ -13,14 +13,14 @@ function clipsIn(skin: string): Set<string> {
 }
 
 describe('状態 → 流す型', () => {
-  test('立って走る M4 は、下が走り・上が銃を持った走り', () => {
-    expect(poseOf(change(NEW_BODY, { gait: 'run' }))).toEqual({ lower: 'run_f', upper: 'relaxed_run', paused: false, hold: 'standHold' })
+  test('立って走る M4 は、銃を持った走りを全身に', () => {
+    expect(poseOf(change(NEW_BODY, { gait: 'run' }))).toEqual({ clip: 'relaxed_run', paused: false, hold: 'standHold' })
   })
 
-  test('伏せて止まると、這う型の 1 コマ目で止める', () => {
-    const pose = poseOf(change(NEW_BODY, { stance: 'prone' }))
+  test('素手で伏せて止まると、這う型の 1 コマ目で止める', () => {
+    const pose = poseOf(change(NEW_BODY, { stance: 'prone', held: 'none' }))
     expect(pose.paused).toBe(true)
-    expect(pose.hold).toBe('proneHold')
+    expect(pose.hold).toBeNull()
   })
 
   test('素手なら銃を持たない', () => {
@@ -32,8 +32,7 @@ describe('状態 → 流す型', () => {
       const clips = clipsIn(skin)
       for (const held of HELDS) for (const stance of STANCES) for (const gait of GAITS) {
         const pose = poseOf({ held, stance, gait })
-        expect(clips.has(pose.lower)).toBe(true)
-        if (pose.upper) expect(clips.has(pose.upper)).toBe(true)
+        expect(clips.has(pose.clip)).toBe(true)
       }
     }
   })
@@ -78,6 +77,6 @@ describe('試写の画面', () => {
   })
 
   test('判断の一行', () => {
-    expect(previewOf(change(NEW_BODY, { gait: 'run' })).verdict).toBe('走る · M4 · 立つ → 下 run_f / 上 relaxed_run')
+    expect(previewOf(change(NEW_BODY, { gait: 'run' })).verdict).toBe('走る · M4 · 立つ → relaxed_run')
   })
 })

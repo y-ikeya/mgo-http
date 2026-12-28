@@ -26,12 +26,6 @@ function load(name: string): Promise<GLTF> {
   return hit
 }
 
-/**
- * 上半身の骨か。**背骨から上 (首・頭・肩・腕・手)。** 腰 (Hips) と脚は下半身。
- * 骨の名前は Mixamo の mixamorig:〜 (three が「:」を落として mixamorigSpine)
- */
-const UPPER_BONE = /mixamorig(Spine|Neck|Head|LeftShoulder|RightShoulder|LeftArm|RightArm|LeftForeArm|RightForeArm|LeftHand|RightHand)/
-
 /** 型の切り替えにかける秒 (mgo の型の繋ぎと同じくらい) */
 const FADE = 0.25
 
@@ -42,8 +36,7 @@ export class Character {
   readonly object = new THREE.Group()
   private mixer: THREE.AnimationMixer | null = null
   private clips = new Map<string, THREE.AnimationClip>()
-  private lower: THREE.AnimationAction | null = null
-  private upper: THREE.AnimationAction | null = null
+  private action: THREE.AnimationAction | null = null
   private hand: THREE.Object3D | null = null
   private gun: THREE.Object3D | null = null
   private pose: Pose | null = null
@@ -74,10 +67,10 @@ export class Character {
     this.applyOpacity()
     this.onModel?.(model)
     this.mixer = new THREE.AnimationMixer(model)
-    this.clips = splitClips(gltf.animations, upOfHips(model))
+    this.clips = inPlaceClips(gltf.animations, upOfHips(model))
     this.hand = model.getObjectByName('mixamorigRightHand') ?? null
     this.gun = gun.scene.clone(true)
-    this.lower = this.upper = null
+    this.action = null
     const pose = this.pose
     this.pose = null
     if (pose) this.setPose(pose)
@@ -108,12 +101,8 @@ export class Character {
     const before = this.pose
     this.pose = pose
     if (!this.mixer) return
-    const upperName = pose.upper ?? pose.lower
-    this.lower = this.crossTo(this.lower, `${pose.lower}:lower`, before === null)
-    this.upper = this.crossTo(this.upper, `${upperName}:upper`, before === null)
-    for (const action of [this.lower, this.upper]) {
-      if (action) action.timeScale = pose.paused ? 0 : 1
-    }
+    this.action = this.crossTo(this.action, pose.clip, before === null)
+    if (this.action) this.action.timeScale = pose.paused ? 0 : 1
     this.placeGun(pose)
   }
 
@@ -147,14 +136,11 @@ export class Character {
   }
 }
 
-/** 型を上半身用と下半身用に分ける (名前の後ろに :upper / :lower) */
-function splitClips(source: readonly THREE.AnimationClip[], up: THREE.Vector3): Map<string, THREE.AnimationClip> {
+/** 型を全部その場で流す形にする (inPlace) */
+function inPlaceClips(source: readonly THREE.AnimationClip[], up: THREE.Vector3): Map<string, THREE.AnimationClip> {
   const out = new Map<string, THREE.AnimationClip>()
   for (const clip of source) {
-    const upper = clip.tracks.filter((t) => UPPER_BONE.test(t.name))
-    const lower = clip.tracks.filter((t) => !UPPER_BONE.test(t.name)).map((t) => inPlace(t, up))
-    out.set(`${clip.name}:upper`, new THREE.AnimationClip(`${clip.name}:upper`, clip.duration, upper))
-    out.set(`${clip.name}:lower`, new THREE.AnimationClip(`${clip.name}:lower`, clip.duration, lower))
+    out.set(clip.name, new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.map((t) => inPlace(t, up))))
   }
   return out
 }

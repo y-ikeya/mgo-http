@@ -135,6 +135,10 @@ export class PreviewStage {
 
   setRuler(model: RulerModel, shown: boolean): void {
     this.ruler.set(model)
+    this.showRuler(shown)
+  }
+
+  showRuler(shown: boolean): void {
     this.ruler.object.visible = shown
   }
 

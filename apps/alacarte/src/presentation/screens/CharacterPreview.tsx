@@ -41,7 +41,7 @@ export default function CharacterPreview() {
   })
   createEffect(view, (next) => {
     stage?.setView(next)
-    stage?.setRuler(rulerOf(body()), rulerShown(next))
+    stage?.showRuler(rulerShown(next))
   })
   createEffect(boneView, (next) => stage?.setBones(next, bonesOf(next).bodyOpacity))
   createEffect(skin, (next) => void stage?.character.setSkin(next))
