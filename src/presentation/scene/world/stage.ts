@@ -395,7 +395,7 @@ export function buildGoalZone(base: Spot, radius: number): THREE.Object3D {
   const g = canvas.getContext('2d')!
   const fade = g.createLinearGradient(0, 64, 0, 0)
   fade.addColorStop(0, 'rgba(255,255,255,1)')
-  fade.addColorStop(0.35, 'rgba(255,255,255,0.45)')
+  fade.addColorStop(0.3, 'rgba(255,255,255,0.3)')
   fade.addColorStop(1, 'rgba(255,255,255,0)')
   g.fillStyle = fade
   g.fillRect(0, 0, 4, 64)
@@ -406,7 +406,8 @@ export function buildGoalZone(base: Spot, radius: number): THREE.Object3D {
       color: GOAL_COLOR,
       alphaMap: alpha,
       transparent: true,
-      opacity: 0.7,
+      // 足すだけ (加算) なので、明るい床の上では値以上に眩しい。0.7 では強すぎた (2026-12-28 本人)
+      opacity: 0.22,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
@@ -418,7 +419,7 @@ export function buildGoalZone(base: Spot, radius: number): THREE.Object3D {
   group.add(wall)
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(radius - 0.12, radius, 64),
-    new THREE.MeshBasicMaterial({ color: GOAL_COLOR, transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: GOAL_COLOR, transparent: true, opacity: 0.45, toneMapped: false, depthWrite: false, side: THREE.DoubleSide }),
   )
   ring.rotation.x = -Math.PI / 2
   ring.position.set(base.x, y + BASE_Y + 0.01, base.z)
