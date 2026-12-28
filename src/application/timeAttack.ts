@@ -17,13 +17,15 @@ import type { Spot } from '../domain/stage'
  */
 export type TimeAttack =
   | { phase: 'ready' }
-  | { phase: 'running'; startedAt: number; points: number; downed: readonly string[] }
-  | { phase: 'done'; time: number; points: number; downed: readonly string[] }
+  | { phase: 'running'; startedAt: number; points: number; downed: readonly string[]; deaths: number }
+  | { phase: 'done'; time: number; points: number; downed: readonly string[]; deaths: number }
 
 /** 的 1 つの点 */
 export const TAKEDOWN_POINTS = 100
 /** 頭に当てて倒した時に足す点 */
 export const HEADSHOT_BONUS = 50
+/** 倒された時に引く点 (2026-12-28 本人「death をすると point がマイナスされる」)。的 1 つと同じ重さ */
+export const DEATH_PENALTY = 100
 
 export function newTimeAttack(): TimeAttack {
   return { phase: 'ready' }
@@ -38,10 +40,10 @@ export function stepTimeAttack(
 ): TimeAttack {
   if (state.phase === 'ready') {
     if (atBase(at.x, at.y, at.z, bases.start)) return state
-    return { phase: 'running', startedAt: now, points: 0, downed: [] }
+    return { phase: 'running', startedAt: now, points: 0, downed: [], deaths: 0 }
   }
   if (state.phase === 'running' && atBase(at.x, at.y, at.z, bases.goal)) {
-    return { phase: 'done', time: now - state.startedAt, points: state.points, downed: state.downed }
+    return { phase: 'done', time: now - state.startedAt, points: state.points, downed: state.downed, deaths: state.deaths }
   }
   return state
 }
@@ -57,6 +59,19 @@ export function scoreTakedown(state: TimeAttack, target: string, headshot: boole
     points: state.points + TAKEDOWN_POINTS + (headshot ? HEADSHOT_BONUS : 0),
     downed: [...state.downed, target],
   }
+}
+
+/**
+ * 倒された。**走っている間だけ点を引く** (0 を下回ってもよい)。時計は止めない — 赤の基地で湧き直して続きを走る
+ */
+export function scoreDeath(state: TimeAttack): TimeAttack {
+  if (state.phase !== 'running') return state
+  return { ...state, points: state.points - DEATH_PENALTY, deaths: state.deaths + 1 }
+}
+
+/** 倒された回数。ready は 0 */
+export function deathsOf(state: TimeAttack): number {
+  return state.phase === 'ready' ? 0 : state.deaths
 }
 
 /** 倒した的の数。ready は 0 */

@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  DEATH_PENALTY,
   HEADSHOT_BONUS,
+  deathsOf,
+  scoreDeath,
   TAKEDOWN_POINTS,
   elapsedOf,
   formatRunTime,
@@ -23,7 +26,7 @@ describe('タイムアタック', () => {
     expect(s.phase).toBe('running')
     expect(elapsedOf(s, 5000)).toBe(3000)
     s = stepTimeAttack(s, inGoal, bases, 9500)
-    expect(s).toEqual({ phase: 'done', time: 7500, points: 0, downed: [] })
+    expect(s).toEqual({ phase: 'done', time: 7500, points: 0, downed: [], deaths: 0 })
     // 止まった後は動かない
     expect(elapsedOf(stepTimeAttack(s, out, bases, 20000), 20000)).toBe(7500)
   })
@@ -36,6 +39,17 @@ describe('タイムアタック', () => {
     s = scoreTakedown(s, 'target-1', true)
     expect(s.phase === 'running' && s.points).toBe(TAKEDOWN_POINTS * 2 + HEADSHOT_BONUS)
     expect(takedownsOf(s)).toBe(2)
+  })
+
+  test('倒されると点を引く (走っている間だけ、0 を下回ってもよい)', () => {
+    let s = scoreDeath(newTimeAttack())
+    expect(s.phase).toBe('ready')
+    s = stepTimeAttack(s, out, bases, 0)
+    s = scoreDeath(s)
+    expect(s.phase === 'running' && s.points).toBe(-DEATH_PENALTY)
+    s = scoreTakedown(s, 'target-0', false)
+    expect(s.phase === 'running' && s.points).toBe(TAKEDOWN_POINTS - DEATH_PENALTY)
+    expect(deathsOf(s)).toBe(1)
   })
 
   test('眠らせてから仕留めても、同じ的は 1 回だけ', () => {

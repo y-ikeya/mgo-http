@@ -31,7 +31,7 @@ export default function TimeAttack(props: { run: NonNullable<GameStats['timeAtta
           <div class="ta-result-title">{t('ta.goal')}</div>
           <div class="ta-result-time">{formatRunTime(props.run.elapsed)}</div>
           <div class="ta-result-points">
-            {props.run.points} PTS · {props.run.takedowns} / {props.run.total} TARGETS
+            {props.run.points} PTS · {props.run.takedowns} / {props.run.total} TARGETS · {props.run.deaths} DEATHS
           </div>
           <button class="ta-retry" onClick={() => props.onRetry()}>
             {t('ta.retry')}

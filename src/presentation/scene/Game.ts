@@ -1,4 +1,4 @@
-import { elapsedOf, newTimeAttack, scoreTakedown, stepTimeAttack, takedownsOf, type TimeAttack } from "../../application/timeAttack";
+import { deathsOf, elapsedOf, newTimeAttack, scoreDeath, scoreTakedown, stepTimeAttack, takedownsOf, type TimeAttack } from "../../application/timeAttack";
 import { courseOf, rivalOf } from "../../domain/match/course";
 import { openSkyAt, skyAt, SKY_PROBE_HEIGHT } from "./world/skylight";
 import { skyTableAt } from "./world/skyTable";
@@ -1774,7 +1774,9 @@ export class Game {
     // 撃った時点でこちらも消す
     // 無敵かどうかも支度中かどうかも状態が答える。こちらで時計を回さない —
     // 回すと、サーバーが解いたのにこちらは半透明のまま、が起きる
-    this.player.setGhost(isSpawning(this.life) || this.loadoutBlocking);
+    // 支度の間 (canChooseLoadout) も薄くする。装備の画面が出ているか (loadoutBlocking) で見ていた頃は、
+    // 画面を出さないタイムアタックで湧く前の待ちだけ体が濃く出た (2026-12-28 本人「透明になってない時がある」)
+    this.player.setGhost(isSpawning(this.life) || this.canChooseLoadout);
     // 壁で体が画面を塞いだら薄くする (最大で半分)
     this.player.setFade(1 - FADE_MAX * this.follow.crowding);
     this.updateRollContact();
@@ -2351,6 +2353,10 @@ export class Game {
         this.timeAttack = scoreTakedown(this.timeAttack, message.victim, message.headshot);
       } else if (message.type === "stun" && message.by === this.net.id && message.target.startsWith("target-")) {
         this.timeAttack = scoreTakedown(this.timeAttack, message.target, message.head);
+      }
+      // 自分が倒された (的に撃たれた・落ちた・自爆)。点を引く。時計は止めない
+      if (message.type === "kill" && message.victim === this.net.id) {
+        this.timeAttack = scoreDeath(this.timeAttack);
       }
     }
     for (const effect of applyRoster(this.roster, message, this.net.id)) {
@@ -5437,6 +5443,7 @@ export class Game {
               elapsed: elapsedOf(this.timeAttack, now),
               points: this.timeAttack.phase === "ready" ? 0 : this.timeAttack.points,
               takedowns: takedownsOf(this.timeAttack),
+              deaths: deathsOf(this.timeAttack),
               // 倒す的の数。味方の色の的 (ALLY) は数えない
               total: courseOf(MODES.TA, this.stageName).targets.filter((t) => (t.team ?? rivalOf(MODES.TA)) === rivalOf(MODES.TA)).length,
             }
