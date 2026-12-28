@@ -26,6 +26,21 @@
   pointer-events: none;
 }
 
+.cp-toast {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(90%, 560px);
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: rgba(120, 40, 30, 0.92);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
 .cp-panel {
   display: flex;
   flex-direction: column;

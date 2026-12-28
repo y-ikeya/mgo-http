@@ -4,8 +4,8 @@
  * 画面 (screens) はここの答えを並べるだけで、押せるかどうかを自分で決めない。
  * 押せるかは domain (gaitsFor) が答える
  */
-import { GAITS, HEAD_HEIGHT, HELDS, NEW_BODY, STANCES, change, gaitsFor, type Body, type Gait, type Held, type Stance } from '../../domain/player/body'
-import { poseOf } from './pose'
+import { GAITS, HEAD_HEIGHT, HELDS, NEW_BODY, STANCES, canAim, change, gaitsOf, type Body, type Gait, type Held, type Stance } from '../../domain/player/body'
+import { poseOf, shotOf } from './pose'
 
 /** 選べる体 (素材の名前)。**的は X Bot** (mgo の練習の的の見た目) */
 export type Skin = 'soldier' | 'soldier_nanashi' | 'soldier_freya' | 'soldier_xbot'
@@ -104,6 +104,12 @@ export interface PreviewModel {
   readonly gaits: readonly Choice<Gait>[]
   readonly stances: readonly Choice<Stance>[]
   readonly helds: readonly Choice<Held>[]
+  /** 構えない / 構える */
+  readonly aims: readonly Choice<boolean>[]
+  /** 撃てるか (素手なら撃てない) */
+  readonly canShoot: boolean
+  /** 今の状態の型が素材に無い時の知らせ (無ければ null)。「〜の型が glb にありません。Blender で作ってください」 */
+  readonly missing: string | null
   /** 今の状態 → 流している型。例「走る · M4 · 立つ → 下 run_f / 上 relaxed_run」 */
   readonly verdict: string
 }
@@ -120,7 +126,8 @@ export function startFrom(query: URLSearchParams): { body: Body; skin: Skin; vie
   const gait = pick('gait', GAITS)
   const stance = pick('stance', STANCES)
   const held = pick('held', HELDS)
-  const patch: Partial<Body> = { ...(stance && { stance }), ...(gait && { gait }), ...(held && { held }) }
+  const aiming = query.get('aim') === '1'
+  const patch: Partial<Body> = { ...(stance && { stance }), ...(gait && { gait }), ...(held && { held }), aiming }
   return {
     body: change(NEW_BODY, patch),
     skin: pick('skin', SKINS.map((s) => s.id)) ?? 'soldier',
@@ -130,12 +137,16 @@ export function startFrom(query: URLSearchParams): { body: Body; skin: Skin; vie
 }
 
 export function previewOf(body: Body): PreviewModel {
-  const allowed = gaitsFor(body.stance)
+  const allowed = gaitsOf(body)
   const pose = poseOf(body)
+  const condition = [HELD_LABEL[body.held], ...(body.aiming ? ['構える'] : []), STANCE_LABEL[body.stance], GAIT_LABEL[body.gait]].join(' · ')
   return {
     gaits: GAITS.map((id) => ({ id, label: GAIT_LABEL[id], on: body.gait === id, off: !allowed.includes(id) })),
     stances: STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: false })),
     helds: HELDS.map((id) => ({ id, label: HELD_LABEL[id], on: body.held === id, off: false })),
-    verdict: `${GAIT_LABEL[body.gait]} · ${HELD_LABEL[body.held]} · ${STANCE_LABEL[body.stance]} → ${pose.clip}${pose.paused ? ' (止める)' : ''}`,
+    aims: [false, true].map((id) => ({ id, label: id ? '構える' : '構えない', on: body.aiming === id, off: id && !canAim(body.held) })),
+    canShoot: shotOf(body) !== null,
+    missing: pose.missing ? `「${condition}」の型が glb にありません。Blender で作ってください (今は ${pose.clip} を代わりに流しています)` : null,
+    verdict: `${condition} → ${pose.clip}${pose.missing ? ' (代わり)' : ''}${pose.paused ? ' (止める)' : ''}`,
   }
 }

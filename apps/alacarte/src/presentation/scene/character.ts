@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import type { Pose } from '../viewmodel/pose'
+import type { Pose, Shot } from '../viewmodel/pose'
 import { M4_HOLDS } from './holds'
 
 /** 素材は根元の /models/... (mgo と同じ道。vite.config.ts) */
@@ -37,6 +37,9 @@ export class Character {
   private mixer: THREE.AnimationMixer | null = null
   private clips = new Map<string, THREE.AnimationClip>()
   private action: THREE.AnimationAction | null = null
+  private chest: THREE.Object3D | null = null
+  /** 撃った揺れ (今の角度 rad と、1 秒で何分の 1 に減るか) */
+  private recoil = { angle: 0, settle: 1 }
   private hand: THREE.Object3D | null = null
   private gun: THREE.Object3D | null = null
   private pose: Pose | null = null
@@ -69,6 +72,7 @@ export class Character {
     this.mixer = new THREE.AnimationMixer(model)
     this.clips = inPlaceClips(gltf.animations, upOfHips(model))
     this.hand = model.getObjectByName('mixamorigRightHand') ?? null
+    this.chest = model.getObjectByName('mixamorigSpine2') ?? null
     this.gun = gun.scene.clone(true)
     this.action = null
     const pose = this.pose
@@ -106,8 +110,18 @@ export class Character {
     this.placeGun(pose)
   }
 
+  /** 1 発撃つ。胸を後ろへ跳ね上げて、すぐ戻す (型は替えない。viewmodel の shotOf) */
+  shoot(shot: Shot): void {
+    this.recoil = { angle: shot.kick, settle: shot.settle }
+  }
+
   update(dt: number): void {
     this.mixer?.update(dt)
+    // 型が骨を置いた後に、揺れの分だけ胸を反らす (毎コマ型が置き直すので溜まらない)
+    if (this.chest && this.recoil.angle > 1e-4) {
+      this.chest.rotateX(-this.recoil.angle)
+      this.recoil.angle *= this.recoil.settle ** dt
+    }
   }
 
   private crossTo(from: THREE.AnimationAction | null, key: string, instant: boolean): THREE.AnimationAction | null {

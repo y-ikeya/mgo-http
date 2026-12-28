@@ -14,7 +14,7 @@ function clipsIn(skin: string): Set<string> {
 
 describe('状態 → 流す型', () => {
   test('立って走る M4 は、銃を持った走りを全身に', () => {
-    expect(poseOf(change(NEW_BODY, { gait: 'run' }))).toEqual({ clip: 'relaxed_run', paused: false, hold: 'standHold' })
+    expect(poseOf(change(NEW_BODY, { gait: 'run' }))).toEqual({ clip: 'relaxed_run', missing: false, paused: false, hold: 'standHold' })
   })
 
   test('素手で伏せて止まると、這う型の 1 コマ目で止める', () => {
@@ -31,8 +31,10 @@ describe('状態 → 流す型', () => {
     for (const skin of ['soldier', 'soldier_nanashi', 'soldier_freya', 'soldier_xbot']) {
       const clips = clipsIn(skin)
       for (const held of HELDS) for (const stance of STANCES) for (const gait of GAITS) {
-        const pose = poseOf({ held, stance, gait })
+        for (const aiming of [false, true]) {
+        const pose = poseOf({ held, stance, gait, aiming })
         expect(clips.has(pose.clip)).toBe(true)
+        }
       }
     }
   })
@@ -76,7 +78,20 @@ describe('試写の画面', () => {
     expect(model.gaits.find((g) => g.id === 'walk')?.off).toBe(false)
   })
 
+  test('型が素材に無い状態は知らせる (Blender で作ってもらう)', () => {
+    expect(previewOf(NEW_BODY).missing).toBeNull()
+    const aimWalk = previewOf(change(NEW_BODY, { aiming: true, gait: 'walk' }))
+    expect(aimWalk.missing).toBe('「M4 · 構える · 立つ · 歩く」の型が glb にありません。Blender で作ってください (今は rifle_aim を代わりに流しています)')
+    expect(aimWalk.verdict).toBe('M4 · 構える · 立つ · 歩く → rifle_aim (代わり)')
+  })
+
+  test('素手では構えも撃つも押せない', () => {
+    const unarmed = previewOf(change(NEW_BODY, { held: 'none' }))
+    expect(unarmed.aims.find((c) => c.id)?.off).toBe(true)
+    expect(unarmed.canShoot).toBe(false)
+  })
+
   test('判断の一行', () => {
-    expect(previewOf(change(NEW_BODY, { gait: 'run' })).verdict).toBe('走る · M4 · 立つ → relaxed_run')
+    expect(previewOf(change(NEW_BODY, { gait: 'run' })).verdict).toBe('M4 · 立つ · 走る → relaxed_run')
   })
 })

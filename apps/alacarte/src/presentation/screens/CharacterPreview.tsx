@@ -6,7 +6,7 @@
  */
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { change, type Body } from '../../domain/player/body'
-import { poseOf } from '../viewmodel/pose'
+import { poseOf, shotOf } from '../viewmodel/pose'
 import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import './CharacterPreview.css'
@@ -18,6 +18,8 @@ export default function CharacterPreview() {
   const [view, setView] = createSignal<View>(start.view)
   const [boneView, setBoneView] = createSignal<BoneView>(start.bones)
   const [picked, setPicked] = createSignal<string | null>(null)
+  const [toast, setToast] = createSignal<string | null>(null)
+  let toastTimer: ReturnType<typeof setTimeout> | undefined
   const model = () => previewOf(body())
   let host!: HTMLDivElement
   let stage: PreviewStage | null = null
@@ -39,6 +41,22 @@ export default function CharacterPreview() {
     stage?.character.setPose(poseOf(next))
     stage?.setRuler(rulerOf(next), rulerShown(view()))
   })
+  // 型が素材に無い状態になったら知らせる (少しして消える)
+  createEffect(
+    () => model().missing,
+    (missing) => {
+      clearTimeout(toastTimer)
+      setToast(missing)
+      if (missing) toastTimer = setTimeout(() => setToast(null), 6000)
+    },
+  )
+  onCleanup(() => clearTimeout(toastTimer))
+
+  const shoot = () => {
+    const shot = shotOf(body())
+    if (shot) stage?.character.shoot(shot)
+  }
+
   createEffect(view, (next) => {
     stage?.setView(next)
     stage?.showRuler(rulerShown(next))
@@ -70,6 +88,7 @@ export default function CharacterPreview() {
       <div class="cp-view" ref={host}>
         {/* 選んだ骨 (関節の玉をクリック) */}
         {picked() && <div class="cp-picked">{picked()}</div>}
+        {toast() && <div class="cp-toast">{toast()}</div>}
       </div>
       <div class="cp-panel">
         {row('見方', viewsOf(view()), setView)}
@@ -82,6 +101,21 @@ export default function CharacterPreview() {
         {row('動き', model().gaits, (gait) => setBody((b) => change(b, { gait })))}
         {row('姿勢', model().stances, (stance) => setBody((b) => change(b, { stance })))}
         {row('持ち物', model().helds, (held) => setBody((b) => change(b, { held })))}
+        <div class="cp-row">
+          <div class="cp-title">構え</div>
+          <div class="cp-choices">
+            <For each={model().aims}>
+              {(choice) => (
+                <button class={{ 'cp-choice': true, on: choice.on }} disabled={choice.off} onClick={() => setBody((b) => change(b, { aiming: choice.id }))}>
+                  {choice.label}
+                </button>
+              )}
+            </For>
+            <button class="cp-choice" disabled={!model().canShoot} onClick={shoot}>
+              撃つ
+            </button>
+          </div>
+        </div>
         <div class="cp-verdict">{model().verdict}</div>
       </div>
     </div>
