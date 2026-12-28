@@ -13,9 +13,9 @@
 |---|---|---|---|
 | [Old Rusty Car](https://sketchfab.com/3d-models/old-rusty-car-95baa20ebc5d4d2e869f0b549be838fe) | 立体駐車場に停めてある車 | [Renafox](https://sketchfab.com/kryik1023) | CC-BY-**NC** 4.0 |
 | [Small price car](https://sketchfab.com/3d-models/small-price-car-67c84e4d30ae42fda22c0a0c7526df26) | 同上 | [Oliv1e](https://sketchfab.com/Oliv1e) | CC-BY 4.0 |
-| [P90 Final](https://sketchfab.com/3d-models/p90-final-cd59e752d0a34623a0e61a5623ee2762) | サブマシンガン (`public/models/smg.glb`) | [charles.cla](https://sketchfab.com/charles.cla) | CC-BY-**NC** 4.0 |
-| [M4 Carbine](https://sketchfab.com/3d-models/m4-carbine-b516a8416b1044a7839b4a89dc24ca38) | 突撃銃 M4 CUSTOM (`public/models/m4.glb`) | [SINNIK](https://sketchfab.com/sinnik) | CC-BY 4.0 |
-| [Cat in Motion 3d model free](https://sketchfab.com/3d-models/cat-in-motion-3d-model-free-baa1120483c844e6bce9744f3f868c63) | 猫の置物 DOLL (`public/models/doll.glb`) | [iRahulRajput](https://sketchfab.com/rt699448) | CC-BY 4.0 |
+| [P90 Final](https://sketchfab.com/3d-models/p90-final-cd59e752d0a34623a0e61a5623ee2762) | サブマシンガン (`packages/assets/models/smg.glb`) | [charles.cla](https://sketchfab.com/charles.cla) | CC-BY-**NC** 4.0 |
+| [M4 Carbine](https://sketchfab.com/3d-models/m4-carbine-b516a8416b1044a7839b4a89dc24ca38) | 突撃銃 M4 CUSTOM (`packages/assets/models/m4.glb`) | [SINNIK](https://sketchfab.com/sinnik) | CC-BY 4.0 |
+| [Cat in Motion 3d model free](https://sketchfab.com/3d-models/cat-in-motion-3d-model-free-baa1120483c844e6bce9744f3f868c63) | 猫の置物 DOLL (`packages/assets/models/doll.glb`) | [iRahulRajput](https://sketchfab.com/rt699448) | CC-BY 4.0 |
 
 そのまま貼る文言:
 
@@ -36,10 +36,10 @@ Old Rusty Car と P90 は **商用利用ができない**。いま遊びで作�
 どちらも差し替えることになる。
 
 - 車 … `tools/props/car_rusty.glb`。`tools/convert_car.py` に同じ全長を渡す
-- P90 … `public/models/smg.glb`。別の glTF を拾って
+- P90 … `packages/assets/models/smg.glb`。別の glTF を拾って
 
       $BLENDER -b --factory-startup --python tools/convert_gltf_gun.py -- \
-          <scene.gltf> public/models/smg.glb 0.5 max
+          <scene.gltf> packages/assets/models/smg.glb 0.5 max
 
   で同じ規約に揃う (銃口が -Z、全長 0.5m)。握りの位置は Calibrator で詰め直す。
 
@@ -47,8 +47,8 @@ Old Rusty Car と P90 は **商用利用ができない**。いま遊びで作�
 
 | 素材 | 使い道 | 出どころ | 権利 |
 |---|---|---|---|
-| Smoke Particle pack | 爆発の粒 (`public/textures/particles.png`) | Kenney | CC0 |
-| 各種テクスチャ | 地面・壁・木 (`public/textures/`) | Poly Haven | CC0 |
+| Smoke Particle pack | 爆発の粒 (`packages/assets/textures/particles.png`) | Kenney | CC0 |
+| 各種テクスチャ | 地面・壁・木 (`packages/assets/textures/`) | Poly Haven | CC0 |
 | キャラクターのモーション | 兵士の全モーション | Mixamo | Adobe の利用条件に従う |
 
 ## 車を差し替える / 作り直すとき

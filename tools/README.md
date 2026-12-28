@@ -32,8 +32,8 @@ Blender で `Ctrl+S` を押すと glb が作り直され、Vite がページを�
 
 | | |
 |---|---|
-| `public/models/stage.glb` | 見た目と、クライアント側の当たり判定 |
-| `public/models/stage.json` | 箱の位置と寸法だけ。**サーバーが遮蔽の判定に使う** |
+| `packages/assets/models/stage.glb` | 見た目と、クライアント側の当たり判定 |
+| `packages/assets/models/stage.json` | 箱の位置と寸法だけ。**サーバーが遮蔽の判定に使う** |
 
 サーバーが glb を解析する必要は無い。要るのは箱の形だけで、それは書き出しのときに
 分かっている。同時に書くので、片方だけ古い形を見ていることが起きない。
@@ -86,7 +86,7 @@ Blender の中では問題なく見えるのに、ゲームに入れて初めて
 | `ref_◯◯` | 書き出しから除外 (寸法の物差し) |
 | `fx_smoke_◯◯` (Empty) | **煙。** その場所から煙が上がり続ける (fx/stageSmoke.ts)。Empty の拡大率が湧く範囲と玉の大きさ。当たりも音も無い |
 | `fx_spark_◯◯` (Empty) | **火花。** 数秒に 1 度ぱっと散る (fx/stageSparks.ts)。電線の継ぎ目に |
-| `fx_cbox_◯◯` (Empty) | **誰も入っていないダンボール。** 被る箱と同じ絵・寸法 (actor/box.ts の EmptyBoxes)。Empty の Z 回転が向き、拡大率が大きさ。真下の床に置く。**人は止まり、弾は通り、視線は遮る** (書き出しが人の層に箱を入れる)。触れると一度だけ揺れる (審判が見つけて全員へ配る。server/arms/cbox.ts) |
+| `fx_cbox_◯◯` (Empty) | **誰も入っていないダンボール。** 被る箱と同じ絵・寸法 (actor/box.ts の EmptyBoxes)。Empty の Z 回転が向き、拡大率が大きさ。真下の床に置く。**人は止まり、弾は通り、視線は遮る** (書き出しが人の層に箱を入れる)。触れると一度だけ揺れる (審判が見つけて全員へ配る。apps/mgo/server/arms/cbox.ts) |
 | `sun◯◯` (Sun ランプ) | **太陽。** 向き・色・強さを json に書き、ゲームの平行光がそれに揃う (Blender の Material Preview で scene lights / world を使えば影の向きが同じに見える)。強さ 3.0 がゲームの既定の明るさ。無ければコード側の既定 |
 | `◯◯_nouv` | **UV を触らない。**焼き込んだ絵を持つ物に付ける (後置き)。材質に絵が繋がっていて面が多い物 (木箱など 60 面超) は付けなくても触らない。箱に繰り返しの絵を貼った物は貼り直す |
 | 札なし | 描画も判定もする / 材質は金属 |
@@ -122,7 +122,7 @@ $BLENDER -b --factory-startup --python tools/convert_character.py -- tools/soldi
 
 # 1 本だけ足す
 $BLENDER -b --factory-startup --python tools/convert_character.py -- one.json
-bun tools/merge_clip.js public/models/soldier.glb new.glb sneak out.glb
+bun tools/merge_clip.js packages/assets/models/soldier.glb new.glb sneak out.glb
 ```
 
 **glb のバイト列を直接読む道具は、圧縮前の glb に使うこと。**
@@ -141,8 +141,8 @@ fit_height / strip_bone_moves / shrink_glb。リポジトリの兵士 glb は me
 ならないが伏せの型が出ない)。
 
 ```
-bun tools/split_clip.js public/models/soldier.glb throw 1.5 throw_windup throw_release
-bun tools/split_clip.js public/models/soldier.glb prone_throw 0.95 prone_throw_windup prone_throw_release
+bun tools/split_clip.js packages/assets/models/soldier.glb throw 1.5 throw_windup throw_release
+bun tools/split_clip.js packages/assets/models/soldier.glb prone_throw 0.95 prone_throw_windup prone_throw_release
 ```
 
 1.5 秒は手が一番後ろ (腰から -0.48m) かつ高い (1.57m) 位置の実測値。ここで割ると
@@ -161,7 +161,7 @@ bun tools/split_clip.js public/models/soldier.glb prone_throw 0.95 prone_throw_w
 ```
 bun tools/split_clip.js proneturn.glb prone_turn 0.30 prone_roll_up   prone_roll_rest
 bun tools/split_clip.js proneturn.glb prone_roll_rest 0.50 prone_roll_down prone_roll_tail
-bun tools/merge_clip.js public/models/soldier.glb proneturn.glb prone_roll_down public/models/soldier.glb
+bun tools/merge_clip.js packages/assets/models/soldier.glb proneturn.glb prone_roll_down packages/assets/models/soldier.glb
 ```
 
 0.30 秒が仰向けになり切る所 (腹が真上を向く)、そこから 0.50 秒でうつ伏せへ戻る。
@@ -180,8 +180,8 @@ bun tools/merge_clip.js public/models/soldier.glb proneturn.glb prone_roll_down 
 $BLENDER -b --factory-startup --python tools/convert_character.py -- tools/raw/kneeaim.json
 bun tools/split_clip.js kneeaim.glb knee_aim 0.067 knee_relaxed knee_rest
 bun tools/split_clip.js kneeaim.glb knee_rest 0.700 knee_swing knee_ready
-bun tools/merge_clip.js public/models/soldier.glb kneeaim.glb knee_relaxed public/models/soldier.glb
-bun tools/merge_clip.js public/models/soldier.glb kneeaim.glb knee_ready  public/models/soldier.glb
+bun tools/merge_clip.js packages/assets/models/soldier.glb kneeaim.glb knee_relaxed packages/assets/models/soldier.glb
+bun tools/merge_clip.js packages/assets/models/soldier.glb kneeaim.glb knee_ready  packages/assets/models/soldier.glb
 ```
 
 **切り分けは取り込む前に済ませる。** soldier.glb の中で割ると、要らない中間
@@ -298,13 +298,13 @@ Poly Haven の素材は `diff` (sRGB) / `nor_gl` / `rough` を使い、`disp` �
 
 ### 装備の影絵を作り直す
 
-`public/icons/<id>.png` は `icons` の試写を透明背景で撮った物。模型を差し替えたら撮り直す:
+`packages/assets/icons/<id>.png` は `icons` の試写を透明背景で撮った物。模型を差し替えたら撮り直す:
 
 ```sh
 for m in rifle smg sniper mosin shotgun m9 grenade claymore locator soldier; do
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
     --default-background-color=00000000 --hide-scrollbars --window-size=240,120 \
-    --screenshot=public/icons/$m.png --virtual-time-budget=60000 \
+    --screenshot=packages/assets/icons/$m.png --virtual-time-budget=60000 \
     "http://localhost:5199/tools/preview/icons.html?model=$m"
 done
 ```
@@ -339,7 +339,7 @@ Mixamo から取り直す必要がある。1 本足りないまま書き出す�
 `tools/raw/` にあるので、単体の glb に変換してから差し替える:
 
     $BLENDER -b --factory-startup --python tools/convert_character.py -- <1本だけの設定.json>
-    bun tools/merge_clip.js public/models/soldier.glb <単体.glb> <クリップ名> public/models/soldier.glb
+    bun tools/merge_clip.js packages/assets/models/soldier.glb <単体.glb> <クリップ名> packages/assets/models/soldier.glb
 
 クレイモアの構え `claymore_windup` は本人が作った `tools/raw/setup1_1.fbx` の **2 本目の take**
 (`setup1_1.fbx#2`、1.27 秒。1 本目は片膝立ちの揺れのループで未使用)。**素の姿勢が Ch35 と
@@ -352,44 +352,44 @@ Game の CLAYMORE_PLACE_RATIO (0.8) は後の方。
 
     $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/claymore_windup.json
     $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/claymore_place.json
-    for c in claymore_windup claymore_place; do for g in soldier soldier_freya soldier_nanashi; do bun tools/merge_clip.js public/models/$g.glb $c.glb $c public/models/$g.glb; done; done
+    for c in claymore_windup claymore_place; do for g in soldier soldier_freya soldier_nanashi; do bun tools/merge_clip.js packages/assets/models/$g.glb $c.glb $c packages/assets/models/$g.glb; done; done
 
 軽い着地の脚 `landing` (2.07 秒。頭 12 コマは空中、12 コマ目で足が着き、16 コマ目で一番沈み、34 コマ目で立つ) は本人が
 落とした `tools/raw/Landing.fbx`。**脚だけ使う** (jump_down の下半身。上半身は走りの腕のまま)。足が着く所から流す:
 
     $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/landing.json
-    for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js public/models/$s.glb landing.glb landing public/models/$s.glb --rotation-only --in-place; done
+    for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js packages/assets/models/$s.glb landing.glb landing packages/assets/models/$s.glb --rotation-only --in-place; done
 
 縁にぶら下がったまま横へ移る型 `hang_left` / `hang_right` (1.2 秒で 0.58m) は本人が落とした `tools/raw/BracedHangLeft.fbx` /
 `BracedHangRight.fbx`。腰の横の移動は捨てて、位置は soldier が縁に沿って動かす (縁が切れていれば移らない):
 
     for side in left right; do $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/hang_$side.json; done
-    for side in left right; do for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js public/models/$s.glb hang_$side.glb hang_$side public/models/$s.glb --rotation-only --in-place; done; done
+    for side in left right; do for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js packages/assets/models/$s.glb hang_$side.glb hang_$side packages/assets/models/$s.glb --rotation-only --in-place; done; done
 
 人形に釘付けのまま猫を撫で続ける型 `treat_cat` (8.87 秒、しゃがんだ姿で始まって終わるので繰り返せる。足の向きを合わせた左右反転版) は本人が落とした
 `tools/raw/TreatCat.fbx`。しゃがみ込む `trapped` の後に流す。腰の前後の揺れは捨てる:
 
     $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/treat_cat.json
-    for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js public/models/$s.glb treat_cat.glb treat_cat public/models/$s.glb --rotation-only --in-place; done
+    for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js packages/assets/models/$s.glb treat_cat.glb treat_cat packages/assets/models/$s.glb --rotation-only --in-place; done
 
 ローリングの体当たりで後ろへ倒れる型 `hit2back` (1.93 秒、しゃがみから仰向けへ) は本人が落とした `tools/raw/Hit2Back.fbx`。
 腰が後ろへ 1.25m 動くので、横の移動だけ捨てて (`--in-place`) その場で倒れる型にする。滑るのはサーバーが決める距離 (0.5m):
 
     $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/hit2back.json
-    for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js public/models/$s.glb hit2back.glb hit2back public/models/$s.glb --rotation-only --in-place; done
+    for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js packages/assets/models/$s.glb hit2back.glb hit2back packages/assets/models/$s.glb --rotation-only --in-place; done
 
 猫に釘付けになる型 `trapped` (2.0 秒、立った所からしゃがみ込んで両手を猫へ伸ばす) は本人が落とした
 `tools/raw/trapped.fbx` の **5 本目** (他の 4 本は別の型)。素の姿勢が違うので `retarget_clip.py` で焼き直し、
 4 つの皮に足す。解けて戻るのは同じ型を逆に流す (animation.ts の playTrappedOut):
 
     $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/trapped.json
-    for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js public/models/$s.glb trapped.glb trapped public/models/$s.glb --rotation-only; done
+    for s in soldier soldier_nanashi soldier_freya soldier_xbot; do bun tools/merge_clip.js packages/assets/models/$s.glb trapped.glb trapped packages/assets/models/$s.glb --rotation-only; done
 
 しゃがんだまま正面から倒される `crouch_death` は本人が Mixamo から Ch35 で落とした `tools/raw/CrouchFrontDeath.fbx`
 (72 コマ、しゃがみから後ろへ尻もちをついて仰向け)。Ch35 なので `convert_character.py` で直に写せる:
 
     $BLENDER -b --factory-startup --python tools/convert_character.py -- tools/crouch_death.json
-    for g in soldier soldier_freya soldier_nanashi; do bun tools/merge_clip.js public/models/$g.glb crouch_death.glb crouch_death public/models/$g.glb; done
+    for g in soldier soldier_freya soldier_nanashi; do bun tools/merge_clip.js packages/assets/models/$g.glb crouch_death.glb crouch_death packages/assets/models/$g.glb; done
 
 立ち歩き 2 本 (tools/walk.json) は本人作の Mixamo の FBX (`tools/raw/` の RifleStandWalk / BareStandWalk、
 2026-10-08)。その場歩きで Ch35 と同じ骨なので直に写せる。本来の速さは接地している足が後ろへ滑る速さの
@@ -398,15 +398,15 @@ Game の CLAYMORE_PLACE_RATIO (0.8) は後の方。
 
     $BLENDER -b --factory-startup --python tools/convert_character.py -- tools/walk.json
     for c in walk walk_unarmed; do
-      bun tools/merge_clip.js public/models/soldier.glb walk.glb $c public/models/soldier.glb
-      for g in soldier_freya soldier_nanashi; do bun tools/merge_clip.js public/models/$g.glb walk.glb $c public/models/$g.glb --rotation-only; done
+      bun tools/merge_clip.js packages/assets/models/soldier.glb walk.glb $c packages/assets/models/soldier.glb
+      for g in soldier_freya soldier_nanashi; do bun tools/merge_clip.js packages/assets/models/$g.glb walk.glb $c packages/assets/models/$g.glb --rotation-only; done
     done
 
 `knife_idle` (tools/knife_idle.json) と `stab` (tools/stab.json) は **Ch35 ではないキャラで落とした FBX** (背丈が半分、素の姿勢も違う) なので、`convert_character.py` で直に写すと腕が頭の上に上がる。`retarget_clip.py` で世界の向きから焼き直し、腰の高さが半分なので `--hips-from` で既存の型の高さに揃えて足す:
 
     $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/knife_idle.json
-    bun tools/merge_clip.js public/models/soldier.glb knife_idle.glb knife_idle public/models/soldier.glb --hips-from pistol_aim
-    bun tools/merge_clip.js public/models/soldier.glb stab.glb stab public/models/soldier.glb --hips-from idle
+    bun tools/merge_clip.js packages/assets/models/soldier.glb knife_idle.glb knife_idle packages/assets/models/soldier.glb --hips-from pistol_aim
+    bun tools/merge_clip.js packages/assets/models/soldier.glb stab.glb stab packages/assets/models/soldier.glb --hips-from idle
 
 `lean` (tools/lean.json、覗きながら傾く) も同じで、使うのは 3 本目 (`#3`)。1 本の中で左 (5 コマ目) と右 (13 コマ目) に傾くので、ゲームはその 2 点で止めて使う。しゃがみは `lean_crouch` (tools/lean_crouch.json、1 本、左 4 コマ目 / 右 10 コマ目) で、腰は `--hips-from crouch_idle`。`prone_stab` (tools/prone_knife.json) も同じ。FBX には立ちの刺突 2 本と伏せの 2 本が入っていて、使うのは 4 本目 (`#4`)。腰は `--hips-from prone_fire` で伏せ撃ちの高さに揃える (crawl_f に揃えると 10cm 浮く)。伏せてナイフを構えた姿はこの型の頭の 1 枚を止めて使う。
 
@@ -416,7 +416,7 @@ Mixamo の 41 コマ) なので `convert_character.py` で直に写せる。腰�
 `--rotation-only` を**付けずに**入れる (腰の高さは 3 体とも同じ 0.97m):
 
     $BLENDER -b --factory-startup --python tools/convert_character.py -- tools/vault.json
-    for g in soldier soldier_freya soldier_nanashi; do bun tools/merge_clip.js public/models/$g.glb vault.glb vault public/models/$g.glb; done
+    for g in soldier soldier_freya soldier_nanashi; do bun tools/merge_clip.js packages/assets/models/$g.glb vault.glb vault packages/assets/models/$g.glb; done
 
 ゲームでは目の前に低い物 (上面が足元から 0.45〜1.2m、上に 1m の隙間、先に
 立てる床) がある状態で**前を押しながら** Space (パッドはスティック前 + 転がりのボタン) を押すとこれが出る (止まって押せばしゃがみ)
@@ -435,7 +435,7 @@ Mixamo の 41 コマ) なので `convert_character.py` で直に写せる。腰�
 型の頭 (27%) で 180° 回す (soldier.ts の HANG_TURN_PHASE)。落ち切ったら、その型の最後の 1 枚を
 止め絵 (locomotion `hang`) にして待つ。前 (W) で `hang_climb` を流して縁の上に
 しゃがみで戻り、Space で手を離して落ちる。位置は型の腰の曲線に沿って動かし、ぶら下がって
-いる間は地形の当たりを取らない。壁との距離は tools/preview/hang.html で測れる
+いる間は地形の当たりを取らない。壁との距離は apps/mgo/preview/hang.html で測れる
 (`?clip=hang_drop&yaw=0&out=0.17&below=1.78`、シークバー付き)。上下は 2 本とも型から抜き、位置を型の腰の
 曲線に沿って動かす (soldier.ts の hangMovement)。ぶら下がっている間は地形の当たりを
 取らない (梯子と同じ)。
@@ -457,7 +457,7 @@ Mixamo の 41 コマ) なので `convert_character.py` で直に写せる。腰�
   打音の頭は元から天井なので、音量を上げても頭が割れるだけ
 
 ```sh
-ffmpeg -i tools/raw/tin.mp3 -af "asetrate=161452,aresample=48000,rubberband=tempo=0.2414:pitchq=quality,equalizer=f=2977:t=q:w=2:g=7,acompressor=threshold=-34dB:ratio=12:attack=1:release=200:makeup=16,alimiter=limit=0.95:attack=1:release=50,afade=t=out:st=0.9:d=0.37:curve=qsin" -ar 48000 -ac 2 -b:a 192k public/audio/headshot2.mp3
+ffmpeg -i tools/raw/tin.mp3 -af "asetrate=161452,aresample=48000,rubberband=tempo=0.2414:pitchq=quality,equalizer=f=2977:t=q:w=2:g=7,acompressor=threshold=-34dB:ratio=12:attack=1:release=200:makeup=16,alimiter=limit=0.95:attack=1:release=50,afade=t=out:st=0.9:d=0.37:curve=qsin" -ar 48000 -ac 2 -b:a 192k packages/assets/audio/headshot2.mp3
 ```
 
 ### 一歩下がる型 (step_back)
@@ -467,8 +467,8 @@ ffmpeg -i tools/raw/tin.mp3 -af "asetrate=161452,aresample=48000,rubberband=temp
 後退り) を `tools/step_back.json` で retarget_clip に通した。型の上半身は拳の構えなので使わない:
 
     $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/step_back.json
-    bun tools/merge_clip.js public/models/soldier.glb step_back.glb step_back public/models/soldier.glb
-    for g in soldier_freya soldier_nanashi soldier_xbot; do bun tools/merge_clip.js public/models/$g.glb step_back.glb step_back public/models/$g.glb --rotation-only; done
+    bun tools/merge_clip.js packages/assets/models/soldier.glb step_back.glb step_back packages/assets/models/soldier.glb
+    for g in soldier_freya soldier_nanashi soldier_xbot; do bun tools/merge_clip.js packages/assets/models/$g.glb step_back.glb step_back packages/assets/models/$g.glb --rotation-only; done
 
 しゃがんでいる時は `crouch_step_back` (本人の `tools/raw/CrouchBackwards.fbx`、Downloads では ChrouchBackwards.fbx)。
 半ばしゃがんだ姿から後ろへ跳んで膝を突く型で、型のままだと 1.16m。膝を突き終わる 1.1 秒 (型の時間) までを流し、速さと移動の倍率で 0.7m・1 秒に合わせる。立ちの型 (0.68m・0.96 秒) も同じく合わせる。
@@ -480,7 +480,7 @@ Pages は **1 ファイル 25 MiB まで**。型を足し続けて soldier_raide
 glTF の JSON で、型 100 本 × 骨ごとに accessor と bufferView を 1 つずつ持っていた (4.6 万個)。同じ時刻の列が
 大量に重なっているので、まとめると JSON が半分になる:
 
-    npx @gltf-transform/cli dedup public/models/<体>.glb public/models/<体>.glb
+    npx @gltf-transform/cli dedup packages/assets/models/<体>.glb packages/assets/models/<体>.glb
 
 5 つの皮に通して soldier 17.7 → 12.6 / 雷電 25.1 → 18.2 / 名無し 21.6 → 18.2 / X Bot 8.8 → 6.7 / kome 8.1 → 6.4 MiB。
 全部の型の全チャンネル (時刻と値)・メッシュ・骨の束ね方がバイト単位で同じことを確かめてある。
@@ -524,9 +524,9 @@ Mixamo、`tools/cqc_hook.json` で retarget_clip に通した)。掛かったら
 animation.ts の CQC_HOOK_CUT)。`cqc_miss` は使っていない (フックの型が無い皮だけが使う):
 
     $BLENDER -b --factory-startup --python tools/retarget_clip.py -- tools/cqc_hook.json
-    bun tools/merge_clip.js public/models/soldier.glb cqc_hook.glb cqc_hook public/models/soldier.glb
-    for g in soldier_freya soldier_nanashi; do bun tools/merge_clip.js public/models/$g.glb cqc_hook.glb cqc_hook public/models/$g.glb --rotation-only; done
+    bun tools/merge_clip.js packages/assets/models/soldier.glb cqc_hook.glb cqc_hook packages/assets/models/soldier.glb
+    for g in soldier_freya soldier_nanashi; do bun tools/merge_clip.js packages/assets/models/$g.glb cqc_hook.glb cqc_hook packages/assets/models/$g.glb --rotation-only; done
 
 組むときの道具は `tools/cqc/` (pose.py = 体の向きで骨を回す、legs.py = つま先を床に留めて
 脚を解き直す)。元にした素材は Boxing / LightHitToHead / SweepFall (`tools/cqc/*.json` で
-retarget_clip に通した)。試写は `tools/preview/cqc.html` (2 人並べて型の移動も辿る)。
+retarget_clip に通した)。試写は `apps/mgo/preview/cqc.html` (2 人並べて型の移動も辿る)。

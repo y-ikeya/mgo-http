@@ -1,7 +1,7 @@
 // 移した体の背丈を宿主に合わせる。
 //
 //   bun tools/fit_height.js <宿主.glb> <合わせる.glb>
-//   bun tools/fit_height.js public/models/soldier.glb public/models/soldier_freya.glb
+//   bun tools/fit_height.js packages/assets/models/soldier.glb packages/assets/models/soldier_freya.glb
 //
 // merge_all_clips.js のあとに必ず通す。
 //

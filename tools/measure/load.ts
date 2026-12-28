@@ -10,7 +10,7 @@
  * 履歴をリングバッファにしようとして測ったら、満席でも上限の 1% しか使って
  * いなかった。
  */
-import { Client, startServer } from '../../test/server'
+import { Client, startServer } from '../../apps/mgo/test/server'
 
 const N = Number(process.argv[2] ?? '8')
 const server = await startServer()

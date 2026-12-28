@@ -1,6 +1,6 @@
 # 履歴をリングバッファにする (**いまは入れていない**)
 
-当たり判定で遡るための履歴 (`server/relay.ts` の `recordPose`) は、素の配列に
+当たり判定で遡るための履歴 (`apps/mgo/server/relay.ts` の `recordPose`) は、素の配列に
 `push` して溢れたら `shift` している。毎 tick・人数ぶんの `Pose` を作って捨て、
 `shift` で 28 要素を詰め直している。
 

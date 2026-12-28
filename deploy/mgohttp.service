@@ -9,8 +9,9 @@ Wants=network-online.target
 Type=simple
 User=ubuntu
 WorkingDirectory=/home/ubuntu/mgohttp
-# --env-file で .env を読む。鍵はリポジトリに入っていない
-ExecStart=/home/ubuntu/.bun/bin/bun --env-file=.env server/index.ts
+# --env-file で .env (根元) を読む。鍵はリポジトリに入っていない。
+# サーバーは monorepo の apps/mgo にある (2026-12-28 に移した)
+ExecStart=/home/ubuntu/.bun/bin/bun --env-file=.env apps/mgo/server/index.ts
 Restart=always
 RestartSec=2
 # 部屋の状態は復元できないので、落ちた回数を数えて止めることはしない

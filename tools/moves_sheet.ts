@@ -1,7 +1,7 @@
 /**
  * 動作の表 (体の状態の軸 × 動作) を**スプレッドシートと行き来させる。正はシート。**
  *
- *     bun tools/moves_sheet.ts import         シートの軸のタブを読んで src/domain/player/moves.csv と movesTable.ts を作り直す
+ *     bun tools/moves_sheet.ts import         シートの軸のタブを読んで apps/mgo/src/domain/player/moves.csv と movesTable.ts を作り直す
  *     bun tools/moves_sheet.ts import <file>  手元の CSV から作り直す
  *     bun tools/moves_sheet.ts export         いまの表を moves.csv の形で書き出す (シートへ取り込む元)
  *
@@ -18,12 +18,12 @@
  * 動作・軸・値の日本語とコードの名前の対応は下の表。知らない名前があれば止まる —
  * 動作や値を**足す**ときは、シートに列 / 行を足してから、ここの対応とコードの側を足す
  */
-import { AXES, MOVES, type Axis, type Move } from '../src/domain/player/moves'
+import { AXES, MOVES, type Axis, type Move } from '../apps/mgo/src/domain/player/moves'
 
 const SHEET = 'https://docs.google.com/spreadsheets/d/1_Mu0DE7iOZPF-MqR14LDATwexhTkOLOsB23_zOtAps8/export?format=csv&gid=1911869645'
 const ROOT = new URL('..', import.meta.url).pathname
-const CSV_PATH = `${ROOT}src/domain/player/moves.csv`
-const TABLE_PATH = `${ROOT}src/domain/player/movesTable.ts`
+const CSV_PATH = `${ROOT}apps/mgo/src/domain/player/moves.csv`
+const TABLE_PATH = `${ROOT}apps/mgo/src/domain/player/movesTable.ts`
 const LEGEND = '⭕ = その値ならできる。軸の中は「どれか」(OR)、軸どうしは「全部」(AND)。軸がまるごと空 = 関係ない'
 /** 「その値ならできる」の印。丸の書き方は揺れるので全部受ける */
 const OK = new Set(['⭕️', '⭕', '○', '〇', '◯'])

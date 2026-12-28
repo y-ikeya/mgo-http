@@ -17,7 +17,7 @@
 # 見ているが、P90 は機関部と弾倉が後ろ半分を占めるので**逆に出る**。
 # 前後が入れ替わったら 4 つ目の引数で明示する (P90 は max)。
 #
-#   $BLENDER ... -- ~/Downloads/p90_final/scene.gltf public/models/smg.glb 0.5 max
+#   $BLENDER ... -- ~/Downloads/p90_final/scene.gltf packages/assets/models/smg.glb 0.5 max
 #
 # 出来上がりは必ず**真横から撮って確かめる**。既存の rifle.glb を同じ画で
 # 撮って並べれば、銃口がどちら向きかは一目で分かる。
@@ -40,7 +40,7 @@ FORCE = argv[3].lower() if len(argv) > 3 else ''
 # だけが違う 4 つが重なって入っていた)。そのまま変換すると 4 挺ぶんの頂点を
 # 抱えたまま、同じ場所に重なって光る。
 #
-#   $BLENDER ... -- scene.gltf public/models/mosin.glb 1.232 "" MNStock_Low.002
+#   $BLENDER ... -- scene.gltf packages/assets/models/mosin.glb 1.232 "" MNStock_Low.002
 ONLY = argv[4] if len(argv) > 4 else ''
 # カンマで区切れば複数 (M1911 は銃本体と小さな部品が別の物で、間に火花の板と 9m の線が挟まっていた)
 ONLY_NAMES = [name for name in ONLY.split(',') if name]
@@ -48,7 +48,7 @@ ONLY_NAMES = [name for name in ONLY.split(',') if name]
 # 銃口を置く場所 (glTF の座標、"x,y,z")。省略すると長物の rifle.glb に揃える。
 # **拳銃は M9 (m9.glb) に揃える** — 握りと銃口の値を M9 と分け合うので:
 #
-#   $BLENDER ... -- tools/raw/m1911/scene.gltf public/models/m1911.glb 0.216 "" Object_7,Object_8 0,0.067,-0.172
+#   $BLENDER ... -- tools/raw/m1911/scene.gltf packages/assets/models/m1911.glb 0.216 "" Object_7,Object_8 0,0.067,-0.172
 TIP_ARG = argv[5] if len(argv) > 5 else ''
 
 # 既存の rifle.glb の銃口位置 (weapon.ts の RIFLE.tip)

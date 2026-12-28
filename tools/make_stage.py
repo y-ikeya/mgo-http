@@ -196,7 +196,7 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 name = argv[0] if argv else 'new'
 blend_path = os.path.join(root, 'tools', f'stage_{name}.blend')
-glb_path = os.path.join(root, 'public', 'models', 'stage.glb')
+glb_path = os.path.join(root, 'packages', 'assets', 'models', 'stage.glb')
 
 if os.path.exists(blend_path):
     raise SystemExit(

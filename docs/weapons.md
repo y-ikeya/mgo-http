@@ -2,7 +2,7 @@
 
 数字そのものは下の表にある (生成)。ここに書くのは**なぜその数字なのか**。
 
-出どころは [src/domain/README.md](../src/domain/README.md) — あそこに書いた
+出どころは [apps/mgo/src/domain/README.md](../apps/mgo/src/domain/README.md) — あそこに書いた
 装弾数・重さ・部位ダメージに実装が従い、下の表はその実装から生成される。
 順番は **README → コード → この表**。
 

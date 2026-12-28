@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pepa1404 の体 (Freya) を書き出す。**これ 1 本で public/models/soldier_freya.glb を作り直す。**
+# pepa1404 の体 (Freya) を書き出す。**これ 1 本で packages/assets/models/soldier_freya.glb を作り直す。**
 #
 #     bash tools/skins/freya/build.sh                       元の .blend は ~/Downloads/Blend/Freya.blend
 #     FREYA_BLEND=path/to/Freya.blend bash tools/skins/freya/build.sh
@@ -39,8 +39,8 @@ cp "$SRC" "$COPY"
 "$BLENDER" -b "$COPY" --python "$HERE/fix_units.py" 2>&1 | grep "^U"
 "$BLENDER" -b "$COPY" --python "$HERE/cull.py" 2>&1 | grep "^K"
 
-# 型の元。public/models/soldier.glb を毎回ほどいて使う (古い写しを使うと、後から足した型が入らない)
-bun tools/unpack_glb.js public/models/soldier.glb "$WORK/soldier_u.glb" >/dev/null
+# 型の元。packages/assets/models/soldier.glb を毎回ほどいて使う (古い写しを使うと、後から足した型が入らない)
+bun tools/unpack_glb.js packages/assets/models/soldier.glb "$WORK/soldier_u.glb" >/dev/null
 "$BLENDER" -b --factory-startup --python tools/rebody.py -- "$COPY" "$WORK/freya_base.glb" --nohead --bust 2>&1 | grep -E "胸" || true
 bun tools/merge_all_clips.js "$WORK/soldier_u.glb" "$WORK/freya_base.glb" "$WORK/freya_m.glb" >/dev/null
 # Blender の見本で作った型 (tools/raw/clips/、weapon_poses.blend の preview_ak_* から書き出した物) は、
@@ -60,11 +60,11 @@ bun tools/strip_bone_moves.js "$WORK/freya_m.glb" >/dev/null
 npx @gltf-transform/cli prune "$WORK/freya_m.glb" "$WORK/freya_p.glb" --keep-solid-textures >/dev/null
 npx @gltf-transform/cli dedup "$WORK/freya_p.glb" "$WORK/freya_d.glb" >/dev/null
 bun tools/pack_glb.js "$WORK/freya_d.glb" "$WORK/soldier_freya.glb"
-cp "$WORK/soldier_freya.glb" public/models/soldier_freya.glb
+cp "$WORK/soldier_freya.glb" packages/assets/models/soldier_freya.glb
 
 python3 - <<'PY'
 import json, struct
-p = 'public/models/soldier_freya.glb'
+p = 'packages/assets/models/soldier_freya.glb'
 b = open(p, 'rb').read()
 n = struct.unpack('<I', b[12:16])[0]
 j = json.loads(b[20:20 + n])
@@ -77,4 +77,4 @@ js += b' ' * ((4 - len(js) % 4) % 4)
 open(p, 'wb').write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<II', len(js), 0x4E4F534A) + js + rest)
 print('眉のくり抜きの境 0.2')
 PY
-echo "書き出した: public/models/soldier_freya.glb"
+echo "書き出した: packages/assets/models/soldier_freya.glb"

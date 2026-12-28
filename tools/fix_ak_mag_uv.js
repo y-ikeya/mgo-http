@@ -1,6 +1,6 @@
-// AK (public/models/rifle.glb) のマガジンの絵を、黒い金属の所へ貼り替える。
+// AK (packages/assets/models/rifle.glb) のマガジンの絵を、黒い金属の所へ貼り替える。
 //
-//     bun tools/fix_ak_mag_uv.js tools/raw/rifle_orig.glb public/models/rifle.glb [--dry]
+//     bun tools/fix_ak_mag_uv.js tools/raw/rifle_orig.glb packages/assets/models/rifle.glb [--dry]
 //
 // **元の模型 (tools/raw/rifle_orig.glb、convert_ak.py の出力) から毎回作る。** 直した glb にかけ直すと、
 // 写した UV の三角が付け根の木目の判定に入って結果が変わる

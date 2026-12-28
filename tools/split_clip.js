@@ -1,7 +1,7 @@
 // クリップを 2 本に割る。
 //
 // 使い方: bun tools/split_clip.js <入出力.glb> <クリップ名> <秒> <前半の名> <後半の名>
-//   bun tools/split_clip.js public/models/soldier.glb throw 1.5 throw_windup throw_release
+//   bun tools/split_clip.js packages/assets/models/soldier.glb throw 1.5 throw_windup throw_release
 //
 // --- なぜ割るか ---
 // 「振りかぶりで止めて、放したら振り切る」を 1 本のクリップでやると、

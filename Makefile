@@ -6,6 +6,11 @@
 #   make            使える操作の一覧
 #   make deploy     クライアントとサーバーを両方入れ替える
 
+# --- 置き場 ---------------------------------------------------------------
+# monorepo。対戦は apps/mgo、素材 (モデル・舞台・音) は packages/assets、Blender と書き出しの道具は tools。
+# アプリの手順 (vite・サーバー・試験) は apps/mgo の中で回す — 試験は素材を apps/mgo からの道で読む
+APP := apps/mgo
+
 # --- 配置先 ---------------------------------------------------------------
 # クライアントは Cloudflare Pages、サーバーは Lightsail (東京)。
 # 分けているのは、静的配信は通信量が無料で、対戦は常駐が要るため。
@@ -48,16 +53,16 @@ help:
 # --- 手元 -----------------------------------------------------------------
 
 dev:
-	bun run dev
+	cd $(APP) && bun run dev
 
 # 画面とサーバーを一緒に。**Ctrl+C で両方止まる** — 同じ殻の中で立てて、
 # 抜けるときに殻ごと落とす (trap で kill 0)。片方だけ残すと次に port が塞がる
 up:
-	@trap 'kill 0' INT TERM EXIT; bun run server & bun run dev
+	@cd $(APP) && trap 'kill 0' INT TERM EXIT; bun run server & bun run dev
 
-# --watch 付き。server/index.ts を保存すると読み直す
+# --watch 付き。apps/mgo/server/index.ts を保存すると読み直す
 serve:
-	bun run server
+	cd $(APP) && bun run server
 
 # 2 台目。**繋ぎ合わせを試すとき**に、1 台目を止めずに立てる。
 #
@@ -67,10 +72,10 @@ serve:
 # 塞いでいて、**サーバーは起動するのに繋がらない**。6665-6669 (IRC) も同じ。
 # 番号を変えたいときは PORT=6500 make serve-alt
 serve-alt:
-	bun run server:alt
+	cd $(APP) && bun run server:alt
 
 build:
-	bun run build
+	cd $(APP) && bun run build
 
 # 型と組み立てが通るか。配置の前に必ず通す。
 #
@@ -79,11 +84,11 @@ build:
 # (bun は型を剥がすだけなので気づけない)。厳しさは tsconfig.base.json に
 # 1 つ置いて、両方がそれを継いでいる。
 check: docs
-	bunx tsc --noEmit -p tsconfig.app.json
-	bunx tsc --noEmit -p tsconfig.server.json
-	bunx tsc --noEmit -p tsconfig.test.json
-	bun test
-	bun run build
+	bunx tsc --noEmit -p $(APP)/tsconfig.app.json
+	bunx tsc --noEmit -p $(APP)/tsconfig.server.json
+	bunx tsc --noEmit -p $(APP)/tsconfig.test.json
+	cd $(APP) && bun test
+	cd $(APP) && bun run build
 
 # 武器の表を書き出し直す。
 #
@@ -107,10 +112,10 @@ docs:
 
 # 試験だけ。check の一部でもあるので、普段は check を叩けばよい。
 #
-# 単体 (src/domain, src/sim の *.test.ts) は一瞬。統合 (test/) は 1 本ごとにサーバーを
+# 単体 (apps/mgo/src の *.test.ts) は一瞬。統合 (apps/mgo/test/) は 1 本ごとにサーバーを
 # 立てて実時間を待つので 50 秒ほどかかる。
 test:
-	bun test
+	cd $(APP) && bun test
 
 # --- 配置 -----------------------------------------------------------------
 
@@ -122,12 +127,12 @@ deploy: deploy-server deploy-web
 # **試験は回さない。** 配るのは origin/main で、そこは CI が通している。ここでもう一度
 # 回すと同じ試験を手元で待つだけ (数分)。手元で確かめたければ make check
 deploy-web: build
-	bunx wrangler pages deploy dist --project-name $(PAGES_PROJECT) --branch main --commit-dirty=true
+	bunx wrangler pages deploy $(APP)/dist --project-name $(PAGES_PROJECT) --branch main --commit-dirty=true
 
 # **origin から取り直す。** 手元の作業中のものを送らない —
 # 送ると、動いているサーバーの中身がどのコミットか分からなくなる。
 #
-# .env は送らない。秘密なのでリポジトリに無く、最初の 1 回だけ手で置いてある。
+# .env は送らない。秘密なのでリポジトリに無く、最初の 1 回だけ手で置いてある (箱では根元の .env)。
 deploy-server:
 	$(SSH) 'cd $(SERVER_DIR) && git fetch -q origin && git reset -q --hard origin/main && ~/.bun/bin/bun install --frozen-lockfile'
 	$(SSH) 'sudo systemctl restart mgohttp'
@@ -144,12 +149,13 @@ deploy-server:
 # 鍵を送る。**repo には入れない** (.gitignore)。何が要るかは .env.example。
 #
 # 送る前に中身を見せる。取り違えた .env を本番へ送るのがいちばん怖い。
+# 手元では apps/mgo/.env、箱では根元の .env (service が根元で立てる)
 push-env:
-	@test -f .env || { echo '.env が無い。.env.example を写して埋める'; exit 1; }
+	@test -f $(APP)/.env || { echo '$(APP)/.env が無い。$(APP)/.env.example を写して埋める'; exit 1; }
 	@echo '--- 送る中身 (値は伏せる) ---'
-	@sed -E 's/=.*/=<値>/' .env
+	@sed -E 's/=.*/=<値>/' $(APP)/.env
 	@printf '送るか [y/N] '; read yes; test "$$yes" = y
-	scp -i $(SERVER_KEY) .env $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env
+	scp -i $(SERVER_KEY) $(APP)/.env $(SERVER_USER)@$(SERVER_HOST):$(SERVER_DIR)/.env
 	$(SSH) 'chmod 600 $(SERVER_DIR)/.env'
 
 # systemd と Caddy の設定を配る。中身は deploy/ にある (秘密は入っていない)
@@ -172,7 +178,7 @@ status:
 	@printf 'コミット   '; $(SSH) 'cd $(SERVER_DIR) && git log --oneline -1'
 
 # 部屋の中の詳しい様子 (名前・位置・誰が誰を見ているか)。**外の /health は数だけ** —
-# 詳しい行は Caddy を通らない手元からだけ返すので、箱の上で直に聞く (server/index.ts の healthDetailAllowed)
+# 詳しい行は Caddy を通らない手元からだけ返すので、箱の上で直に聞く (apps/mgo/server/index.ts の healthDetailAllowed)
 health:
 	$(SSH) 'curl -s -m 10 http://localhost:8787/health'
 
