@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { NEW_BODY, change, GAITS, HELDS, STANCES } from '../../domain/player/body'
 import { poseOf } from './pose'
-import { previewOf, rulerOf } from './preview'
+import { boneLabel, bonesOf, previewOf, rulerOf } from './preview'
 
 /** 素材の体が持っている型の名前 (glb の中の animations) */
 function clipsIn(skin: string): Set<string> {
@@ -49,6 +49,18 @@ describe('目盛り', () => {
   test('頭の線は今の姿勢の判定の高さ', () => {
     expect(rulerOf(NEW_BODY).head.height).toBe(1.47)
     expect(rulerOf(change(NEW_BODY, { stance: 'crouch' })).head.label).toBe('頭 0.94m (判定)')
+  })
+})
+
+describe('骨', () => {
+  test('骨を出している間は体を薄く', () => {
+    expect(bonesOf('none').bodyOpacity).toBe(1)
+    expect(bonesOf('armature').bodyOpacity).toBeLessThan(1)
+  })
+
+  test('選んだ骨の札は Mixamo の頭を外して、床からの高さ', () => {
+    expect(boneLabel('mixamorigHead', 1.4712)).toBe('Head · 1.47m')
+    expect(boneLabel('mixamorig:LeftHand', 0.9)).toBe('LeftHand · 0.90m')
   })
 })
 

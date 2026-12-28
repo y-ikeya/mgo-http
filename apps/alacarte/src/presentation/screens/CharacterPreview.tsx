@@ -7,7 +7,7 @@
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { change, type Body } from '../../domain/player/body'
 import { poseOf } from '../viewmodel/pose'
-import { SKINS, previewOf, rulerOf, startFrom, viewsOf, type Choice, type Skin, type View } from '../viewmodel/preview'
+import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import './CharacterPreview.css'
 
@@ -16,6 +16,8 @@ export default function CharacterPreview() {
   const [body, setBody] = createSignal<Body>(start.body)
   const [skin, setSkin] = createSignal<Skin>(start.skin)
   const [view, setView] = createSignal<View>(start.view)
+  const [boneView, setBoneView] = createSignal<BoneView>(start.bones)
+  const [picked, setPicked] = createSignal<string | null>(null)
   const model = () => previewOf(body())
   let host!: HTMLDivElement
   let stage: PreviewStage | null = null
@@ -25,6 +27,8 @@ export default function CharacterPreview() {
     stage.character.setPose(poseOf(body()))
     stage.setRuler(rulerOf(body()))
     stage.setView(view())
+    stage.onPick = (bone) => setPicked(bone ? boneLabel(bone.name, bone.height) : null)
+    stage.setBones(boneView(), bonesOf(boneView()).bodyOpacity)
     void stage.character.setSkin(skin())
   })
   onCleanup(() => stage?.dispose())
@@ -34,6 +38,7 @@ export default function CharacterPreview() {
     stage?.setRuler(rulerOf(next))
   })
   createEffect(view, (next) => stage?.setView(next))
+  createEffect(boneView, (next) => stage?.setBones(next, bonesOf(next).bodyOpacity))
   createEffect(skin, (next) => void stage?.character.setSkin(next))
 
   const row = <T extends string>(title: string, choices: readonly Choice<T>[], pick: (id: T) => void) => (
@@ -57,9 +62,13 @@ export default function CharacterPreview() {
 
   return (
     <div class="cp">
-      <div class="cp-view" ref={host} />
+      <div class="cp-view" ref={host}>
+        {/* 選んだ骨 (関節の玉をクリック) */}
+        {picked() && <div class="cp-picked">{picked()}</div>}
+      </div>
       <div class="cp-panel">
         {row('見方', viewsOf(view()), setView)}
+        {row('骨', bonesOf(boneView()).choices, setBoneView)}
         {row(
           '体',
           SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),

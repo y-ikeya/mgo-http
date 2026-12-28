@@ -47,6 +47,10 @@ export class Character {
   private gun: THREE.Object3D | null = null
   private pose: Pose | null = null
   private skin = ''
+  private model: THREE.Object3D | null = null
+  private bodyOpacity = 1
+  /** 体を替えた時に呼ぶ (骨の表示を新しい骨格に付け直す) */
+  onModel: ((model: THREE.Object3D) => void) | null = null
 
   /** 体を替える。読み終わるまでは前の体のまま */
   async setSkin(skin: string): Promise<void> {
@@ -59,7 +63,15 @@ export class Character {
     // clone は骨と皮の結び付きを写さないので、写した骨に結び直す
     rebindSkins(gltf.scene, model)
     model.rotation.y = MODEL_YAW
+    // 材質は読み込みの控えと共有しているので写す (体ごとに薄くできるように)
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.clone()) : mesh.material.clone()
+    })
     this.object.add(model)
+    this.model = model
+    this.applyOpacity()
+    this.onModel?.(model)
     this.mixer = new THREE.AnimationMixer(model)
     this.clips = splitClips(gltf.animations)
     this.hand = model.getObjectByName('mixamorigRightHand') ?? null
@@ -68,6 +80,26 @@ export class Character {
     const pose = this.pose
     this.pose = null
     if (pose) this.setPose(pose)
+  }
+
+  /** 体の濃さ (骨を出している間は薄くして、骨を透かす)。銃は薄くしない */
+  setBodyOpacity(opacity: number): void {
+    this.bodyOpacity = opacity
+    this.applyOpacity()
+  }
+
+  private applyOpacity(): void {
+    this.model?.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        // 元から半透明の材質 (髪など) を覚えておく。濃さを戻した時に不透明へ変えてしまわないように
+        material.userData.wasTransparent ??= material.transparent
+        material.transparent = this.bodyOpacity < 1 || material.userData.wasTransparent === true
+        material.opacity = this.bodyOpacity
+        material.depthWrite = this.bodyOpacity >= 1
+      }
+    })
   }
 
   /** viewmodel の答えの通りに流す */

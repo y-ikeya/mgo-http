@@ -28,6 +28,31 @@ export function viewsOf(current: View): readonly Choice<View>[] {
   return VIEWS.map((id) => ({ id, label: VIEW_LABEL[id], on: id === current, off: false }))
 }
 
+/**
+ * 骨の見せ方。**線** (親の関節 → 子の関節) か **armature** (Blender 風の八面体)。
+ * 骨を出している間は体を薄くして、骨を透かす
+ */
+export type BoneView = 'none' | 'lines' | 'armature'
+const BONE_LABEL: Record<BoneView, string> = { none: '出さない', lines: '線', armature: 'armature' }
+export const BONE_VIEWS: readonly BoneView[] = ['none', 'lines', 'armature']
+/** 骨を出している間の体の濃さ */
+const BODY_OPACITY_WITH_BONES = 0.3
+
+export function bonesOf(current: BoneView): { readonly choices: readonly Choice<BoneView>[]; readonly bodyOpacity: number } {
+  return {
+    choices: BONE_VIEWS.map((id) => ({ id, label: BONE_LABEL[id], on: id === current, off: false })),
+    bodyOpacity: current === 'none' ? 1 : BODY_OPACITY_WITH_BONES,
+  }
+}
+
+/**
+ * 選んだ骨の札。「Head · 1.52m」。骨の名前は Mixamo の mixamorig:〜 (three では「:」が落ちる) の頭を外す。
+ * 高さは床から (目盛りと同じ物差し)
+ */
+export function boneLabel(name: string, height: number): string {
+  return `${name.replace(/^mixamorig:?/, '')} · ${height.toFixed(2)}m`
+}
+
 /** 目盛りの 1 本 (床からの高さ m) */
 export interface Tick {
   readonly height: number
@@ -79,7 +104,7 @@ export interface PreviewModel {
  * URL の後ろ (?skin=soldier_freya&gait=run&stance=crouch&held=none&view=front) から始めの状態を読む。
  * 試写を撮る時と、人に状態ごと渡す時のため。**決まりは domain を通す** (伏せて走る、は這うに落ちる)
  */
-export function startFrom(query: URLSearchParams): { body: Body; skin: Skin; view: View } {
+export function startFrom(query: URLSearchParams): { body: Body; skin: Skin; view: View; bones: BoneView } {
   const pick = <T extends string>(key: string, from: readonly T[]): T | undefined => {
     const value = query.get(key)
     return from.find((v) => v === value)
@@ -92,6 +117,7 @@ export function startFrom(query: URLSearchParams): { body: Body; skin: Skin; vie
     body: change(NEW_BODY, patch),
     skin: pick('skin', SKINS.map((s) => s.id)) ?? 'soldier',
     view: pick('view', VIEWS) ?? 'perspective',
+    bones: pick('bones', BONE_VIEWS) ?? 'none',
   }
 }
 

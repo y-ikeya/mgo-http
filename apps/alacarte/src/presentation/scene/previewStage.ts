@@ -9,7 +9,8 @@ import { WebGPURenderer } from 'three/webgpu'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Character } from './character'
 import { Ruler } from './ruler'
-import type { Ruler as RulerModel, View } from '../viewmodel/preview'
+import { Bones } from './bones'
+import type { BoneView, Ruler as RulerModel, View } from '../viewmodel/preview'
 
 /** 見る所 (体の腰のあたり) */
 const TARGET = new THREE.Vector3(0, 0.85, 0)
@@ -23,6 +24,9 @@ export class PreviewStage {
   private readonly renderer: WebGPURenderer
   private readonly scene = new THREE.Scene()
   readonly ruler = new Ruler()
+  readonly bones = new Bones()
+  /** 関節をクリックして骨を選んだ (外したら null)。名前と床からの高さ */
+  onPick: ((bone: { name: string; height: number } | null) => void) | null = null
   private readonly perspective = new THREE.PerspectiveCamera(35, 1, 0.1, 100)
   private readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
   private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective
@@ -62,6 +66,15 @@ export class PreviewStage {
     this.scene.add(floor)
     this.scene.add(this.character.object)
     this.scene.add(this.ruler.object)
+    this.scene.add(this.bones.object)
+    this.character.onModel = (model) => {
+      this.bones.attach(model)
+      const name = new URLSearchParams(location.search).get('pick')
+      const bone = name ? this.bones.pickByName(name) : null
+      // 型が 1 コマ流れてから高さを読む (読み込んだ直後は素の姿勢)
+      requestAnimationFrame(() => this.onPick?.(bone ? { name: bone.name, height: this.bones.pickedHeight() ?? 0 } : null))
+    }
+    this.listenForPicks()
 
     // 透視: 体の正面 (+Z) の斜め前から、全身が収まる距離で。ドラッグで回せる
     this.perspective.position.set(2.2, 1.6, 4.6)
@@ -96,6 +109,30 @@ export class PreviewStage {
     this.fit()
   }
 
+  setBones(view: BoneView, bodyOpacity: number): void {
+    this.bones.setView(view)
+    this.character.setBodyOpacity(bodyOpacity)
+    if (view === 'none') this.onPick?.(null)
+  }
+
+  /**
+   * クリックで関節を選ぶ。**ドラッグ (回す・動かす) は選ばない** — 押してから離すまでに 5px 以上動いたら無視
+   */
+  private listenForPicks(): void {
+    const canvas = this.renderer.domElement
+    let down: { x: number; y: number } | null = null
+    canvas.addEventListener('pointerdown', (e) => {
+      down = { x: e.clientX, y: e.clientY }
+    })
+    canvas.addEventListener('pointerup', (e) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return
+      const rect = canvas.getBoundingClientRect()
+      const pointer = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
+      const bone = this.bones.pick(pointer, this.camera)
+      this.onPick?.(bone ? { name: bone.name, height: this.bones.pickedHeight() ?? 0 } : null)
+    })
+  }
+
   setRuler(model: RulerModel): void {
     this.ruler.set(model)
   }
@@ -128,6 +165,7 @@ export class PreviewStage {
       this.timer.update()
       const dt = Math.min(this.timer.getDelta(), 0.1)
       this.character.update(dt)
+      this.bones.update()
       this.controls.update()
       this.ruler.face(this.camera, this.controls.target)
       this.renderer.render(this.scene, this.camera)
