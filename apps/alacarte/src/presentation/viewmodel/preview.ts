@@ -4,7 +4,7 @@
  * 画面 (screens) はここの答えを並べるだけで、押せるかどうかを自分で決めない。
  * 押せるかは domain (gaitsFor) が答える
  */
-import { GAITS, HELDS, NEW_BODY, STANCES, change, gaitsFor, type Body, type Gait, type Held, type Stance } from '../../domain/player/body'
+import { GAITS, HEAD_HEIGHT, HELDS, NEW_BODY, STANCES, change, gaitsFor, type Body, type Gait, type Held, type Stance } from '../../domain/player/body'
 import { poseOf } from './pose'
 
 /** 選べる体 (素材の名前)。**的は X Bot** (mgo の練習の的の見た目) */
@@ -15,6 +15,45 @@ export const SKINS: readonly { id: Skin; label: string }[] = [
   { id: 'soldier_freya', label: 'pepa' },
   { id: 'soldier_xbot', label: '的 (doll)' },
 ]
+
+/**
+ * 見方。**透視**は回して眺める、**正面・側面**は正投影 (Blender のテンキー 1・3)。
+ * 正投影は遠近で歪まないので、背丈や姿勢の高さを目盛りと比べられる
+ */
+export type View = 'perspective' | 'front' | 'side'
+const VIEW_LABEL: Record<View, string> = { perspective: '透視', front: '正面', side: '側面' }
+export const VIEWS: readonly View[] = ['perspective', 'front', 'side']
+
+export function viewsOf(current: View): readonly Choice<View>[] {
+  return VIEWS.map((id) => ({ id, label: VIEW_LABEL[id], on: id === current, off: false }))
+}
+
+/** 目盛りの 1 本 (床からの高さ m) */
+export interface Tick {
+  readonly height: number
+  /** 数字を添えるか (50cm ごと) */
+  readonly label: string | null
+}
+
+export interface Ruler {
+  /** 10cm ごと、床から 2m まで */
+  readonly ticks: readonly Tick[]
+  /** 今の姿勢の判定の頭の高さ (domain の HEAD_HEIGHT) */
+  readonly head: { readonly height: number; readonly label: string }
+}
+
+const RULER_TOP = 2
+const RULER_STEP = 0.1
+
+export function rulerOf(body: Body): Ruler {
+  const ticks: Tick[] = []
+  for (let i = 0; i * RULER_STEP <= RULER_TOP + 1e-9; i++) {
+    const height = Math.round(i * RULER_STEP * 100) / 100
+    ticks.push({ height, label: i % 5 === 0 ? `${height.toFixed(1)}m` : null })
+  }
+  const head = HEAD_HEIGHT[body.stance]
+  return { ticks, head: { height: head, label: `頭 ${head.toFixed(2)}m (判定)` } }
+}
 
 const GAIT_LABEL: Record<Gait, string> = { still: '止まる', walk: '歩く', run: '走る' }
 const STANCE_LABEL: Record<Stance, string> = { stand: '立つ', crouch: 'しゃがむ', prone: '伏せる' }
@@ -37,10 +76,10 @@ export interface PreviewModel {
 }
 
 /**
- * URL の後ろ (?skin=soldier_freya&gait=run&stance=crouch&held=none) から始めの状態を読む。
+ * URL の後ろ (?skin=soldier_freya&gait=run&stance=crouch&held=none&view=front) から始めの状態を読む。
  * 試写を撮る時と、人に状態ごと渡す時のため。**決まりは domain を通す** (伏せて走る、は這うに落ちる)
  */
-export function startFrom(query: URLSearchParams): { body: Body; skin: Skin } {
+export function startFrom(query: URLSearchParams): { body: Body; skin: Skin; view: View } {
   const pick = <T extends string>(key: string, from: readonly T[]): T | undefined => {
     const value = query.get(key)
     return from.find((v) => v === value)
@@ -52,6 +91,7 @@ export function startFrom(query: URLSearchParams): { body: Body; skin: Skin } {
   return {
     body: change(NEW_BODY, patch),
     skin: pick('skin', SKINS.map((s) => s.id)) ?? 'soldier',
+    view: pick('view', VIEWS) ?? 'perspective',
   }
 }
 

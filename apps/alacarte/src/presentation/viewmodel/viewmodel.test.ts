@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { NEW_BODY, change, GAITS, HELDS, STANCES } from '../../domain/player/body'
 import { poseOf } from './pose'
-import { previewOf } from './preview'
+import { previewOf, rulerOf } from './preview'
 
 /** 素材の体が持っている型の名前 (glb の中の animations) */
 function clipsIn(skin: string): Set<string> {
@@ -36,6 +36,19 @@ describe('状態 → 流す型', () => {
         if (pose.upper) expect(clips.has(pose.upper)).toBe(true)
       }
     }
+  })
+})
+
+describe('目盛り', () => {
+  test('10cm ごとに 2m まで、50cm ごとに数字', () => {
+    const ruler = rulerOf(NEW_BODY)
+    expect(ruler.ticks).toHaveLength(21)
+    expect(ruler.ticks.filter((t) => t.label).map((t) => t.label)).toEqual(['0.0m', '0.5m', '1.0m', '1.5m', '2.0m'])
+  })
+
+  test('頭の線は今の姿勢の判定の高さ', () => {
+    expect(rulerOf(NEW_BODY).head.height).toBe(1.47)
+    expect(rulerOf(change(NEW_BODY, { stance: 'crouch' })).head.label).toBe('頭 0.94m (判定)')
   })
 })
 

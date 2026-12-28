@@ -27,6 +27,15 @@ export const GAITS: readonly Gait[] = ['still', 'walk', 'run']
 export const STANCES: readonly Stance[] = ['stand', 'crouch', 'prone']
 export const HELDS: readonly Held[] = ['m4', 'none']
 
+/**
+ * 姿勢ごとの**判定の頭の高さ** (m、床から)。遮蔽越しに見えるか・頭に当たったかはこの高さで決まる。
+ *
+ * mgo の domain/player/stance.ts の HEAD_HEIGHT と同じ値 (49b374a)。立ちの 1.47 は soldier の骨の実測で、
+ * ほかの体は素材を書き出す時に背丈を soldier に揃えてある (tools/fit_height.js)。伏せの 0.5 は実測 (0.11) より高い —
+ * 起き上がりの途中は頭が上がるので、その中間を採っている
+ */
+export const HEAD_HEIGHT: Record<Stance, number> = { stand: 1.47, crouch: 0.94, prone: 0.5 }
+
 /** 湧いた時の体。立って止まり、M4 を持つ */
 export const NEW_BODY: Body = { gait: 'still', stance: 'stand', held: 'm4' }
 

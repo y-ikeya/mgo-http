@@ -8,13 +8,26 @@ import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Character } from './character'
+import { Ruler } from './ruler'
+import type { Ruler as RulerModel, View } from '../viewmodel/preview'
+
+/** 見る所 (体の腰のあたり) */
+const TARGET = new THREE.Vector3(0, 0.85, 0)
+/** 正投影で縦に収める高さ (m)。床から 2m の目盛りまで入る */
+const ORTHO_HEIGHT = 2.5
+/** 正投影のカメラを置く距離 (歪みには効かない。手前で切れないだけ) */
+const ORTHO_DISTANCE = 10
 
 export class PreviewStage {
   readonly character = new Character()
   private readonly renderer: WebGPURenderer
   private readonly scene = new THREE.Scene()
-  private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100)
-  private readonly controls: OrbitControls
+  readonly ruler = new Ruler()
+  private readonly perspective = new THREE.PerspectiveCamera(35, 1, 0.1, 100)
+  private readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
+  private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective
+  private controls: OrbitControls
+  private view: View = 'perspective'
   private readonly timer = new THREE.Timer()
   private readonly resize: ResizeObserver
   private running = true
@@ -48,20 +61,56 @@ export class PreviewStage {
     floor.rotation.x = -Math.PI / 2
     this.scene.add(floor)
     this.scene.add(this.character.object)
+    this.scene.add(this.ruler.object)
 
-    // 体の正面 (+Z) の斜め前から、全身が収まる距離で。ドラッグで回せる
-    this.camera.position.set(2.2, 1.6, 4.6)
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement)
-    this.controls.target.set(0, 0.85, 0)
-    this.controls.enableDamping = true
-    this.controls.minDistance = 1
-    this.controls.maxDistance = 8
-    this.controls.update()
+    // 透視: 体の正面 (+Z) の斜め前から、全身が収まる距離で。ドラッグで回せる
+    this.perspective.position.set(2.2, 1.6, 4.6)
+    this.controls = this.controlsFor(this.perspective, true)
 
     this.resize = new ResizeObserver(() => this.fit())
     this.resize.observe(host)
     this.fit()
     void this.start()
+  }
+
+  /**
+   * 見方を替える。**正面・側面は正投影** (Blender のテンキー 1・3) で、回さない (拡大と平行移動だけ)。
+   * 替えるたびに決まった位置へ戻す — どこから見ているかが分からなくならないように
+   */
+  setView(view: View): void {
+    if (view === this.view) return
+    this.view = view
+    this.controls.dispose()
+    if (view === 'perspective') {
+      this.camera = this.perspective
+      this.perspective.position.set(2.2, 1.6, 4.6)
+      this.controls = this.controlsFor(this.perspective, true)
+    } else {
+      this.camera = this.ortho
+      // 体の正面は +Z。側面は体の右 (+X) から
+      if (view === 'front') this.ortho.position.set(TARGET.x, TARGET.y, ORTHO_DISTANCE)
+      else this.ortho.position.set(ORTHO_DISTANCE, TARGET.y, TARGET.z)
+      this.ortho.zoom = 1
+      this.controls = this.controlsFor(this.ortho, false)
+    }
+    this.fit()
+  }
+
+  setRuler(model: RulerModel): void {
+    this.ruler.set(model)
+  }
+
+  private controlsFor(camera: THREE.Camera, rotate: boolean): OrbitControls {
+    const controls = new OrbitControls(camera, this.renderer.domElement)
+    controls.target.copy(TARGET)
+    controls.enableDamping = true
+    controls.enableRotate = rotate
+    controls.minDistance = 1
+    controls.maxDistance = 8
+    controls.minZoom = 0.5
+    controls.maxZoom = 6
+    controls.update()
+    return controls
   }
 
   dispose(): void {
@@ -80,6 +129,7 @@ export class PreviewStage {
       const dt = Math.min(this.timer.getDelta(), 0.1)
       this.character.update(dt)
       this.controls.update()
+      this.ruler.face(this.camera, this.controls.target)
       this.renderer.render(this.scene, this.camera)
       requestAnimationFrame(frame)
     }
@@ -92,7 +142,13 @@ export class PreviewStage {
     this.renderer.setSize(w, h, false)
     this.renderer.domElement.style.width = '100%'
     this.renderer.domElement.style.height = '100%'
-    this.camera.aspect = w / h
-    this.camera.updateProjectionMatrix()
+    this.perspective.aspect = w / h
+    this.perspective.updateProjectionMatrix()
+    const half = ORTHO_HEIGHT / 2
+    this.ortho.top = half
+    this.ortho.bottom = -half
+    this.ortho.left = -half * (w / h)
+    this.ortho.right = half * (w / h)
+    this.ortho.updateProjectionMatrix()
   }
 }

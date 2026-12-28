@@ -7,7 +7,7 @@
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { change, type Body } from '../../domain/player/body'
 import { poseOf } from '../viewmodel/pose'
-import { SKINS, previewOf, startFrom, type Choice, type Skin } from '../viewmodel/preview'
+import { SKINS, previewOf, rulerOf, startFrom, viewsOf, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import './CharacterPreview.css'
 
@@ -15,6 +15,7 @@ export default function CharacterPreview() {
   const start = startFrom(new URLSearchParams(location.search))
   const [body, setBody] = createSignal<Body>(start.body)
   const [skin, setSkin] = createSignal<Skin>(start.skin)
+  const [view, setView] = createSignal<View>(start.view)
   const model = () => previewOf(body())
   let host!: HTMLDivElement
   let stage: PreviewStage | null = null
@@ -22,11 +23,17 @@ export default function CharacterPreview() {
   onSettled(() => {
     stage = new PreviewStage(host)
     stage.character.setPose(poseOf(body()))
+    stage.setRuler(rulerOf(body()))
+    stage.setView(view())
     void stage.character.setSkin(skin())
   })
   onCleanup(() => stage?.dispose())
 
-  createEffect(body, (next) => stage?.character.setPose(poseOf(next)))
+  createEffect(body, (next) => {
+    stage?.character.setPose(poseOf(next))
+    stage?.setRuler(rulerOf(next))
+  })
+  createEffect(view, (next) => stage?.setView(next))
   createEffect(skin, (next) => void stage?.character.setSkin(next))
 
   const row = <T extends string>(title: string, choices: readonly Choice<T>[], pick: (id: T) => void) => (
@@ -52,6 +59,7 @@ export default function CharacterPreview() {
     <div class="cp">
       <div class="cp-view" ref={host} />
       <div class="cp-panel">
+        {row('見方', viewsOf(view()), setView)}
         {row(
           '体',
           SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),
