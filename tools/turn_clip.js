@@ -1,7 +1,7 @@
 // クリップ 1 本を**その場で回す。**
 //
 // 使い方: bun tools/turn_clip.js <.glb> <クリップ名> <角度>
-//   例:   bun tools/turn_clip.js public/models/soldier.glb climb_top 180
+//   例:   bun tools/turn_clip.js packages/assets/models/soldier.glb climb_top 180
 //
 // --- なぜ要るか ---
 // 素材によって、向いている方向がまちまち。梯子を登り切る型 (ClimbingToTop) は

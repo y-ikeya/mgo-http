@@ -1,8 +1,8 @@
 // クリップ 1 本の**速さをファイルの側で変える。**
 //
 // 使い方: bun tools/retime_clip.js <.glb> <クリップ名> <倍率> [--as <新しい名前>]
-//   例:   bun tools/retime_clip.js public/models/soldier.glb vault 1.2
-//         bun tools/retime_clip.js public/models/soldier.glb sweep 1.6 --as sweep_shotgun
+//   例:   bun tools/retime_clip.js packages/assets/models/soldier.glb vault 1.2
+//         bun tools/retime_clip.js packages/assets/models/soldier.glb sweep 1.6 --as sweep_shotgun
 //
 // --as を付けると**元の型は残して、速くした写しを別の名前で足す** (同じ型を等倍でも使う時。
 // 爆風の sweep と散弾の sweep_shotgun)。姿勢の値 (output) は元と分け合い、時刻だけ新しく持つ。

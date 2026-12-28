@@ -3,7 +3,7 @@
 //   $BLENDER -b --factory-startup --python tools/dump_clip_gun.py -- \
 //       ~/Downloads/chrouchFire.fbx Object_46 /tmp/gun.json
 //   bun tools/fit_gun_to_clip.js ~/Downloads/chrouchFire.fbx mixamorigRightHand \
-//       /tmp/gun.json public/models/sniper.glb
+//       /tmp/gun.json packages/assets/models/sniper.glb
 //
 // --- なぜ要るか ---
 // 動きを作る側は、銃を骨に付けて**目で合わせて**いる。そこがいちばん正しい。
@@ -44,7 +44,7 @@ const withDocument = (run) => {
   }
 }
 
-const [clipPath, boneName, rawPath, gunPath, bodyPath = 'public/models/soldier.glb'] =
+const [clipPath, boneName, rawPath, gunPath, bodyPath = 'packages/assets/models/soldier.glb'] =
   process.argv.slice(2).filter((a) => !a.startsWith('--'))
 if (!gunPath) {
   console.error('引数: <型.fbx> <骨の名前> <型の銃の形.json> <ゲームの銃.glb> [キャラ.glb]')

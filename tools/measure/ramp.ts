@@ -8,9 +8,9 @@
 //
 // 走る速さ (4.5m/s) を 64Hz で刻んだ幅で歩かせる。実際に踏む刻みと同じにしないと、
 // 粗く測って「跳んでいない」と読み違える。
-import { groundHeight } from '../../src/sim/space/collision'
+import { groundHeight } from '../../apps/mgo/src/sim/space/collision'
 // json を直に読む。loadStageBoxes は fetch を使うので端末では動かない
-const raw = JSON.parse(await Bun.file('public/models/stage_raft.json').text())
+const raw = JSON.parse(await Bun.file('packages/assets/models/stage_raft.json').text())
 const boxes = raw.boxes
   .filter((b: any) => b.flags?.player)
   .map((b: any) => ({

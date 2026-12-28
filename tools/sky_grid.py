@@ -13,7 +13,7 @@
 
     $BLENDER -b <stage.blend> --python tools/sky_grid.py -- <stage名>
 
-書き出す物: public/models/stage_<名>.sky.bin
+書き出す物: packages/assets/models/stage_<名>.sky.bin
 
     'SKY2' | u32 見出しの長さ | 見出し (JSON) | (u32 長さ | zlib) × 3
     見出し  lo (Blender の座標、升の角) / cell / n (升の数) / levels / floor / kept (持つ升の数) / fine (細かく持つ升の数)
@@ -151,7 +151,7 @@ head = json.dumps({
     'kept': len(words),
     'fine': len(fine) // 8,
 }).encode()
-out = os.path.join(ROOT, 'public', 'models', f'stage_{STAGE}.sky.bin')
+out = os.path.join(ROOT, 'packages', 'assets', 'models', f'stage_{STAGE}.sky.bin')
 with open(out, 'wb') as f:
     f.write(b'SKY2' + struct.pack('<I', len(head)) + head)
     for part in parts:

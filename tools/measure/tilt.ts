@@ -11,9 +11,9 @@
 //   bun tools/measure/tilt.ts --clips idle relaxed_idle
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { CharacterAnimator } from '../../src/presentation/scene/actor/animation'
+import { CharacterAnimator } from '../../apps/mgo/src/presentation/scene/actor/animation'
 
-const MODEL = 'public/models/soldier.glb'
+const MODEL = 'packages/assets/models/soldier.glb'
 const gltf = await new GLTFLoader().parseAsync(await Bun.file(MODEL).arrayBuffer(), '')
 
 function bone(root: THREE.Object3D, suffix: string): THREE.Object3D {

@@ -6,8 +6,8 @@
 
 そのあとクリップを移して、背丈を合わせる:
 
-    bun tools/merge_all_clips.js public/models/soldier.glb <出力.glb> <完成.glb>
-    bun tools/fit_height.js public/models/soldier.glb <完成.glb>
+    bun tools/merge_all_clips.js packages/assets/models/soldier.glb <出力.glb> <完成.glb>
+    bun tools/fit_height.js packages/assets/models/soldier.glb <完成.glb>
 
 **背丈合わせは最後にやり直す。** ここで腰の高さから決める scale は FBX 側の実測値
 なので、Mixamo が正規化して返す単位系とずれる。ずれたまま宿主のクリップを流すと、

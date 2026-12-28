@@ -1,8 +1,8 @@
 """
 TSNE のターゲット (人形) を、この game の規約へ直す。
 
-    $BLENDER -b --factory-startup --python tools/convert_target.py -- <入力.fbx> public/models/target.glb
-    $BLENDER -b --factory-startup --python tools/convert_target.py -- <scene.gltf> public/models/doll.glb 0.3 4000 0.6
+    $BLENDER -b --factory-startup --python tools/convert_target.py -- <入力.fbx> packages/assets/models/target.glb
+    $BLENDER -b --factory-startup --python tools/convert_target.py -- <scene.gltf> packages/assets/models/doll.glb 0.3 4000 0.6
 
 入力は .fbx か .gltf / .glb (拡張子で読み分ける)。3 つ目は高さ (m、既定 0.5)、4 つ目は面の数 (既定 6000)、
 5 つ目は色の絵の明度 (既定 1 = そのまま)。DOLL は 0.6 (2026-10-27 本人「設置する doll も明るい」)。

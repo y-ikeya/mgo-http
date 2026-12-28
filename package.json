@@ -1,34 +1,19 @@
 {
-  "name": "mgohttp",
+  "name": "mgohttp-monorepo",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "server": "MGO2_LOCAL_ROOMS=1 bun --env-file=.env --watch server/index.ts",
-    "server:alt": "PORT=${PORT:-6001} bun --env-file=.env --watch server/index.ts",
-    "stage": "bun run tools/watch_stage.ts",
-    "serve": "bun --env-file=.env server/index.ts",
-    "serve:alt": "PORT=${PORT:-6001} bun --env-file=.env server/index.ts",
-    "serve:test": "MGO2_TEST_AUTH=1 bun --env-file=.env server/index.ts",
-    "test": "bun test"
-  },
-  "dependencies": {
-    "@solidjs/router": "^2",
-    "@solidjs/web": "^2.0.6",
-    "solid-js": "^2",
-    "three": "^0.185.1"
+    "stage": "bun run tools/watch_stage.ts"
   },
   "devDependencies": {
-    "@solidjs/vite-plugin": "^3.0.1",
-    "@types/node": "^24.13.3",
     "@types/three": "^0.185.4",
     "bun-types": "^1.3.14",
     "gltfpack": "^1.3.0",
     "sharp": "^0.35.3",
-    "typescript": "~6.0.2",
-    "vite": "^8.2.0"
+    "three": "^0.185.1",
+    "typescript": "~6.0.2"
   }
 }

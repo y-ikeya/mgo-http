@@ -1,7 +1,7 @@
 // 上腕を回したときに手がどちらへ動くかを測る。
 // ボーンのローカル軸は目で分からないので、実際に回して手の移動を見る。
 //
-//   bun tools/measure/arm_lift.js public/models/soldier.glb crouch_aim LeftArm LeftHand
+//   bun tools/measure/arm_lift.js packages/assets/models/soldier.glb crouch_aim LeftArm LeftHand
 import * as THREE from 'three'
 const bytes = new Uint8Array(await Bun.file(process.argv[2]).arrayBuffer())
 const dv = new DataView(bytes.buffer); const jl = dv.getUint32(12, true)

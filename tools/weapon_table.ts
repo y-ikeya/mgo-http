@@ -3,7 +3,7 @@
 //   bun tools/weapon_table.ts
 //
 // --- なぜ生成するか ---
-// 数字の出どころは src/domain/item/weapons.ts で、そこはゲームが実際に読む所。手で表を
+// 数字の出どころは apps/mgo/src/domain/item/weapons.ts で、そこはゲームが実際に読む所。手で表を
 // 書くと**必ずずれる**。しかも気づけない — 表が古いことは、表を見ても分からない。
 //
 // --- 手で書く所と生成する所を分ける ---
@@ -20,10 +20,10 @@
 import {
   SUPPORT_SPECS, SUPPORTS, WEAPONS, bulletDamage, carrySpeedScale, weaponOf,
   type WeaponId,
-} from '../src/domain/item/weapons'
-import { MAX_HEALTH, MELEE_BACK_DAMAGE, MELEE_FRONT_DAMAGE, MELEE_RANGE } from '../src/domain/rule/damage'
-import { BLAST_DAMAGE, BLAST_RADIUS } from '../src/domain/item/grenade'
-import { BLAST_MAX, BLAST_MIN, BLAST_RANGE, TRIGGER_RANGE } from '../src/domain/item/claymore'
+} from '../apps/mgo/src/domain/item/weapons'
+import { MAX_HEALTH, MELEE_BACK_DAMAGE, MELEE_FRONT_DAMAGE, MELEE_RANGE } from '../apps/mgo/src/domain/rule/damage'
+import { BLAST_DAMAGE, BLAST_RADIUS } from '../apps/mgo/src/domain/item/grenade'
+import { BLAST_MAX, BLAST_MIN, BLAST_RANGE, TRIGGER_RANGE } from '../apps/mgo/src/domain/item/claymore'
 
 /** 何発当てれば倒せるか。0 なら何発でも倒せない */
 function shots(damage: number): string {

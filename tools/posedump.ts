@@ -5,7 +5,7 @@
  *
  * 型を流すだけでは試合の姿にならない。試合はその上に、しゃがみの上体のひねり・上下の型の腰の差の
  * 打ち消し (CharacterAnimator)、構えた時の背骨の向け直し・右手の寄せ・左手の運び直し (armIk.ts) を
- * 重ねている。ここでは試写 (tools/preview/body.tsx) と同じ手順で型を流してから、Soldier と同じ順で
+ * 重ねている。ここでは試写 (apps/mgo/preview/body.tsx) と同じ手順で型を流してから、Soldier と同じ順で
  * armIk を掛ける。銃の置き場所 (右手の骨の空間) は試写の ?gunref で測った値を下の表に書く
  *
  * 出力は骨ごとの世界の行列 (three の並び)。rest は読み込んだままの姿、ほかは姿勢ごと
@@ -13,9 +13,9 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { CharacterAnimator } from '../src/presentation/scene/actor/animation'
-import { LeftArmFollow, RightArmShift, SpineAim } from '../src/presentation/scene/actor/armIk'
-import { WEAPON_CONFIGS } from '../src/presentation/scene/arms/weapon'
+import { CharacterAnimator } from '../apps/mgo/src/presentation/scene/actor/animation'
+import { LeftArmFollow, RightArmShift, SpineAim } from '../apps/mgo/src/presentation/scene/actor/armIk'
+import { WEAPON_CONFIGS } from '../apps/mgo/src/presentation/scene/arms/weapon'
 
 const [skin = 'soldier_nanashi', gun = 'sniper', out = 'posedump.json'] = process.argv.slice(2)
 
@@ -36,7 +36,7 @@ const CASES: Case[] = [
 ]
 
 const config = WEAPON_CONFIGS[gun as keyof typeof WEAPON_CONFIGS]
-const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await Bun.file(`public/models/${skin}.glb`).arrayBuffer(), '')
+const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await Bun.file(`packages/assets/models/${skin}.glb`).arrayBuffer(), '')
 
 const worldOf = (root: THREE.Object3D) => {
   const out: Record<string, number[]> = {}

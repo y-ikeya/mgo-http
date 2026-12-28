@@ -145,7 +145,7 @@ UI は**読めれば通す**。読めないもの (弾数が 0 に見える、�
 部屋は最初から置いてある (alpha〜golf、定員 8 = 4 対 4。foxtrot と golf は一覧に出さない)。**部屋ごとにルールを
 固定する**。部屋を立てるときに選ぶ形にはしない。
 
-割り当ては [src/domain/match/room.ts](../src/domain/match/room.ts) の 1 か所。
+割り当ては [apps/mgo/src/domain/match/room.ts](../apps/mgo/src/domain/match/room.ts) の 1 か所。
 
 | 部屋 | ルール | 状態 |
 |---|---|---|
@@ -159,8 +159,8 @@ UI は**読めれば通す**。読めないもの (弾数が 0 に見える、�
 ### 決まったこと: CAP (echo) の中身 (2026-10-26 本人)
 
 MGO2 の CAP。**target を 1 つ両陣営で取り合い、自陣の設置ポイントへ運んで持ったまま留まる。**
-決まりは [src/domain/match/capture.ts](../src/domain/match/capture.ts)、動かすのは
-[server/capture.ts](../server/capture.ts) と [server/target.ts](../server/target.ts) (TSNE と同じ target)。
+決まりは [apps/mgo/src/domain/match/capture.ts](../apps/mgo/src/domain/match/capture.ts)、動かすのは
+[apps/mgo/server/capture.ts](../apps/mgo/server/capture.ts) と [apps/mgo/server/target.ts](../apps/mgo/server/target.ts) (TSNE と同じ target)。
 
 | | |
 |---|---|
@@ -201,8 +201,8 @@ MGO2 の TSNE から**ブツ (ガーコ / ケロタン) を運ぶ所を外した
 下に CAUTION とバーと秒数が出る。自分も敵も同じ秒数を見る。当たった瞬間に満タンで、左右から真ん中へ
 縮んで消える。数えていない時は出ない。
 
-決めごとは [src/domain/match/sides.ts](../src/domain/match/sides.ts)、持ち物の縛りは
-[src/domain/match/room.ts](../src/domain/match/room.ts) の `TSNE_ARMORY`。
+決めごとは [apps/mgo/src/domain/match/sides.ts](../apps/mgo/src/domain/match/sides.ts)、持ち物の縛りは
+[apps/mgo/src/domain/match/room.ts](../apps/mgo/src/domain/match/room.ts) の `TSNE_ARMORY`。
 
 ### 決まったこと: DM (alpha) の中身
 
@@ -449,7 +449,7 @@ TA と decoy も同じ (上の「輪郭が出るのは EE と DM の 1 位だけ
 相手の AWARENESS に映らない**。投げ物 (手榴弾) は THROWING MASTERY の側で隠れる —
 腕前ごとに隠せる物が分かれる。段は無く 1 コスト。向こうが 1 コストで置き物を見抜くなら、こちらも 1 コストで見抜かれなく
 なる — **どちらを買ったかの読み合い**にする。映るかどうかはサーバーが持ち主の
-スキルを見て決める (server/aware.ts)。席を立った人の物は持ち主が分からないので映る。
+スキルを見て決める (apps/mgo/server/aware.ts)。席を立った人の物は持ち主が分からないので映る。
 
 ### 決めること
 
@@ -539,7 +539,7 @@ CQC で捕まえる (3 の scanning に要る) も同じ枠に乗る。掴みに
 
 | 系統 | 枠 | 入る物 |
 |---|---|---|
-| 武器系 | 主武器 | SMG / 突撃銃 / 狙撃銃 (棲み分けは [src/domain/README.md](../src/domain/README.md)) |
+| 武器系 | 主武器 | SMG / 突撃銃 / 狙撃銃 (棲み分けは [apps/mgo/src/domain/README.md](../apps/mgo/src/domain/README.md)) |
 | | 副武器 | 拳銃 |
 | | **support** | 手榴弾 / クレイモア / **弾倉 (囮)** |
 | | ナイフ | ナイフ |
@@ -632,7 +632,7 @@ MGO2 から読み取れた事実 (スクリーンショットから。推測で�
 - 定型文のボイス (VOICE) は **T / L3** で分類の一覧 (挨拶・驚き・煽り) を出し、
   数字 / 十字キー (上 → 右 → 下 → 左) で分類、もう一度でセリフ。部屋の全員に
   距離を見ずに届き、キルログと同じ欄に「名前：セリフ」で積まれる
-  (`src/domain/player/voice.ts`)。一覧が出ている間は十字キーを支援・敬礼・倍率に渡さない
+  (`apps/mgo/src/domain/player/voice.ts`)。一覧が出ている間は十字キーを支援・敬礼・倍率に渡さない
 - `NONE` (何も持たない) が明示的な選択肢として並ぶ
 - HUD: 装填弾は**目盛り**、予備弾は**数字**。数字を読まなくても減りが分かる
 - スキルは 3 枠・レベル制 (ASSAULT RIFLE+ 2、RUNNER 1、THROWING MASTERY 3 など)
@@ -660,14 +660,14 @@ MGO2 から読み取れた事実 (スクリーンショットから。推測で�
 同じ棚に並んでいた。どちらも「three を import しない」という**技術的な**理由で
 1 か所に居ただけで、意味では別の物。
 
-    src/domain/     遊びの語彙と数字        依存なし
-    src/sim/        世界に訊く手続き        domain の**型だけ** (値は引数)
-    src/application/    約束 (protocol) と状態 (replica)   domain のみ
-    src/presentation/ 見せる・聞かせる      上の全部 + three
-    server/         審判。状態を持ち、配る  domain / sim / protocol
+    apps/mgo/src/domain/     遊びの語彙と数字        依存なし
+    apps/mgo/src/sim/        世界に訊く手続き        domain の**型だけ** (値は引数)
+    apps/mgo/src/application/    約束 (protocol) と状態 (replica)   domain のみ
+    apps/mgo/src/presentation/ 見せる・聞かせる      上の全部 + three
+    apps/mgo/server/         審判。状態を持ち、配る  domain / sim / protocol
 
     端 (層ではなくアダプタ。誰も彼らに依存しない)
-    src/infra/      外と繋ぐ口 (input / codec / link / api / auth)
+    apps/mgo/src/infra/      外と繋ぐ口 (input / codec / link / api / auth)
 
 **段は 4 つ。** 触る理由が 4 つしか無いから — 遊びを変えたい (domain) /
 世界の振る舞いが変 (sim・protocol) / 誰が状態を持ちいつ配るか (server・replica) /
@@ -679,7 +679,7 @@ MGO2 から読み取れた事実 (スクリーンショットから。推測で�
 これまで見つけた穴はほぼ全部この食い違いだった (段差 0.25m のレプリカ、装備の申告、
 全部の銃が 420 m/s)。
 
-順序は [src/layers.test.ts](../src/layers.test.ts) の表 1 つで決めてある。
+順序は [apps/mgo/src/layers.test.ts](../apps/mgo/src/layers.test.ts) の表 1 つで決めてある。
 **綴りで禁止先を書かない** — 見張りを domain と sim に 1 つずつ置いて、
 どちらも `/(game|ui|screens)/` のような綴りで持っていた頃は、名前を変えるたびに
 黙って素通りになった (3 回踏んだ)。
@@ -705,7 +705,7 @@ MGO2 から読み取れた事実 (スクリーンショットから。推測で�
 
 型だけは共有する (Pose / Stance / Surface)。実行時に消えるし、どれもこのゲーム
 の語彙であって、別の言い方を sim 側に用意しても混乱するだけ。
-[src/sim/layout.test.ts](../src/sim/layout.test.ts) が留めている。
+[apps/mgo/src/sim/layout.test.ts](../apps/mgo/src/sim/layout.test.ts) が留めている。
 
 sim に置くのは **主語が「世界」であるもの** — 世界に訊けば答えが決まる問い。
 
@@ -716,16 +716,16 @@ sim に置くのは **主語が「世界」であるもの** — 世界に訊け
 
 その中も 2 つに分かれる。
 
-    src/sim/judge/  当たったか — 弾道・被弾・爆風・クレイモア・姿勢の照合
-    src/sim/space/  どこに居られるか / 何が届くか — 押し戻し・移動・視線・目の位置・音
+    apps/mgo/src/sim/judge/  当たったか — 弾道・被弾・爆風・クレイモア・姿勢の照合
+    apps/mgo/src/sim/space/  どこに居られるか / 何が届くか — 押し戻し・移動・視線・目の位置・音
 
-**それぞれの中も、平らに積まない。** src/game は 1 ファイル 1 機能で 28 個並んで
+**それぞれの中も、平らに積まない。** apps/mgo/src/game は 1 ファイル 1 機能で 28 個並んで
 いて、名前を全部覚えていないと目的の物に辿り着けなかった。**画面に映る物の名前**
 で棚に分ける。
 
-    src/presentation/scene/Game.ts    まとめ役。毎フレームここから降りていく
-    src/infra/input.ts   パッドとキーボード
-    src/presentation/scene/assets.ts  モデルの読み込み (棚をまたいで共有する)
+    apps/mgo/src/presentation/scene/Game.ts    まとめ役。毎フレームここから降りていく
+    apps/mgo/src/infra/input.ts   パッドとキーボード
+    apps/mgo/src/presentation/scene/assets.ts  モデルの読み込み (棚をまたいで共有する)
       actor/    人 — 自機・他人・モーション (どれを流すか)・当たり判定・ダンボール
       arms/     武器と投げた物 — 銃・弾道・手榴弾・クレイモア・落ちている銃
       fx/       見た目だけの物 — 爆発・排莢・着弾痕
@@ -734,11 +734,11 @@ sim に置くのは **主語が「世界」であるもの** — 世界に訊け
       util/     three と数の小物
 
 domain 側の棚 (player / match / item / stage / rule) は
-[src/domain/README.md](../src/domain/README.md) にある。
+[apps/mgo/src/domain/README.md](../apps/mgo/src/domain/README.md) にある。
 
 サーバーも同じ。1 ファイル 2451 行に、口も審判も物理も統計も入っていた。
 
-    server/index.ts    起動と口 (HTTP / WebSocket / 1 通の振り分け / 刻み)
+    apps/mgo/server/index.ts    起動と口 (HTTP / WebSocket / 1 通の振り分け / 刻み)
       world.ts   部屋の世界 — 試合と、その中に在る物。配る相手もここ
       session.ts 接続 (人とは別。的は MatchPlayer を持つが Session を持たない)
       stage.ts   ステージの箱
@@ -776,7 +776,7 @@ sim か game。**同じ理由で変わる物だけを同じ棚に置く。**
 しまう。
 
 **このゲームのドメインとは何か**は、コードの隣に置いてある —
-[src/domain/README.md](../src/domain/README.md)。装弾数も残機も時間も、
+[apps/mgo/src/domain/README.md](../apps/mgo/src/domain/README.md)。装弾数も残機も時間も、
 **数字はあそこが出どころ**で、実装がずれたら試験が落ちる。entity の地図と
 語彙、そして**まだ言葉になっていないもの** (リンク・スキャニング・発光) の
 一覧もそちら。離れた場所に置くと、コードを足すときに読まれない。

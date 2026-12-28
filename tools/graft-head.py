@@ -21,9 +21,9 @@ soldier.glb (Ch35) はメッシュが 1 枚に焼かれていて、頭が胴と�
 import bpy, bmesh, math
 from mathutils import Vector
 
-SOLDIER='/Users/yuma/workspace/mgo2http/public/models/soldier.glb'
+SOLDIER='/Users/yuma/workspace/mgo2http/packages/assets/models/soldier.glb'
 DONOR='/Users/yuma/Downloads/Dying.fbx'
-OUT='/Users/yuma/workspace/mgo2http/public/models/soldier_pepa.glb'
+OUT='/Users/yuma/workspace/mgo2http/packages/assets/models/soldier_pepa.glb'
 # 骨の名前は接頭辞が揃わない。Mixamo は書き出しのたびに番号を振るので、
 # 宿主が mixamorig: で提供側が mixamorig7: ということが起きる。**決め打ちにしない**
 BONE='Head'

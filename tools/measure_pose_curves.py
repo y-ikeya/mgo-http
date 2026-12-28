@@ -1,5 +1,5 @@
 """
-倒れていく・転がる型の**体の部位の位置**を表にする (src/domain/player/poseCurves.ts を書く)。
+倒れていく・転がる型の**体の部位の位置**を表にする (apps/mgo/src/domain/player/poseCurves.ts を書く)。
 
     $BLENDER -b --factory-startup --python tools/measure_pose_curves.py
 
@@ -23,8 +23,8 @@ import bpy, os, sys
 from mathutils import Vector
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GLB = os.path.join(ROOT, 'public', 'models', 'soldier.glb')
-OUT = os.path.join(ROOT, 'src', 'domain', 'player', 'poseCurves.ts')
+GLB = os.path.join(ROOT, 'packages', 'assets', 'models', 'soldier.glb')
+OUT = os.path.join(ROOT, 'apps', 'mgo', 'src', 'domain', 'player', 'poseCurves.ts')
 CLIPS = ('sleep', 'roll')
 STEP = 0.1
 

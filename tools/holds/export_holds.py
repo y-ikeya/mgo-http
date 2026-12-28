@@ -1,7 +1,7 @@
 """
 weapon_poses.blend の見本から、銃の持ち方 (手から見た銃の置き場所) を書き出す。
 
-    bash tools/holds/export_holds.sh            src/presentation/scene/arms/holds.generated.ts を書く
+    bash tools/holds/export_holds.sh            apps/mgo/src/presentation/scene/arms/holds.generated.ts を書く
     bash tools/holds/export_holds.sh --check    書かずに、今の値と違えば止める
 
 --- なぜ要るか (2026-11-20 本人「blender で定義したものとなんで同じになってないのか」) ---
@@ -9,7 +9,7 @@ weapon_poses.blend の見本から、銃の持ち方 (手から見た銃の置�
 原点 = ゲームの銃の原点」を前提にしているが、見本の銃は写しごとに形が原点からずれていた (拳銃 6 つの
 うち 4 つ、狙撃銃 7 つのうち 2 つ)。Blender では握って見えるのに、ゲームでは 5〜22cm ずれた。
 
-ここでは**原点を信じない**。ゲームの銃の模型 (public/models/<銃>.glb) を読み込み、見本の銃の形と
+ここでは**原点を信じない**。ゲームの銃の模型 (packages/assets/models/<銃>.glb) を読み込み、見本の銃の形と
 突き合わせて「ゲームの模型の原点が、見本ではどこにあるか」を出し、そこを手から見た値にする。
 最後に、出した値でゲームの模型を置き直し、見本の銃と形が重なるかを確かめる (重ならなければ止める)。
 
@@ -90,7 +90,7 @@ def box(pts):
 
 
 bpy.context.view_layer.update()
-models = {k: model_points(os.path.join(ROOT, 'public/models', f)) for k, f in MODELS.items()}
+models = {k: model_points(os.path.join(ROOT, 'packages/assets/models', f)) for k, f in MODELS.items()}
 
 holds, problems = {}, []
 for coll_name, (gun, key) in SAMPLES.items():

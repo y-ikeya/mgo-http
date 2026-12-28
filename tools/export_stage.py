@@ -36,7 +36,7 @@ THIN_FILL = 1.0
 KNOWN_TAGS = ('col_', 'vis_', 'metal_', 'concrete_', 'brick_', 'wood_', 'glass_', 'sand_', 'ref_', 'ladder_', 'shield_')
 
 # 面が何を止めるか。既定は全部止めて、名前で個別に外す。
-# (src/domain/stage/flags.ts と同じ規則。MGO2 が面ごとのビットで持っていたのを借りている)
+# (apps/mgo/src/domain/stage/flags.ts と同じ規則。MGO2 が面ごとのビットで持っていたのを借りている)
 FLAG_WORDS = ('nodraw', 'noplayer', 'nobullet', 'noeye', 'nocamera', 'notexture')
 
 
@@ -213,16 +213,16 @@ def flags_of(obj):
         if word in name:
             flags[word[2:]] = False
     # 投げた物を止めるか。既定は弾と同じ。弾は通すが投げた物は止める金網は blockthrow
-    # (src/domain/stage/flags.ts と揃える)
+    # (apps/mgo/src/domain/stage/flags.ts と揃える)
     flags['thrown'] = flags['bullet'] or 'blockthrow' in name
     return flags
 
 
-# 体の高さ (m)。src/presentation/scene/actor/player.ts の PLAYER_HEIGHT と揃える。
+# 体の高さ (m)。apps/mgo/src/presentation/scene/actor/player.ts の PLAYER_HEIGHT と揃える。
 # くぐれる隙間かどうかの判断に使う
 PLAYER_HEIGHT = 1.8
 
-# 足を乗せられる段差 (m)。src/domain/player/moving.ts の STEP_UP
+# 足を乗せられる段差 (m)。apps/mgo/src/domain/player/moving.ts の STEP_UP
 STEP_UP = 0.25
 
 
@@ -280,12 +280,12 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 潰すことになる — しかも潰れたことに気づけるのは、そのステージの部屋に
 # 入った時なので遠い。
 #
-#     tools/raw/stage_mall.blend  →  public/models/stage_mall.glb / .json
+#     tools/raw/stage_mall.blend  →  packages/assets/models/stage_mall.glb / .json
 #
 # 名前は札と同じ考え方で、**ファイル名がそのまま宣言**。どのステージが
 # 乗っているかを、中身を開かずに知れる状態を保つ。
 stage_name = os.path.splitext(os.path.basename(bpy.data.filepath))[0]
-glb_path = os.path.join(root, 'public', 'models', stage_name + '.glb')
+glb_path = os.path.join(root, 'packages', 'assets', 'models', stage_name + '.glb')
 
 # **編集モードで保存された .blend を受ける。**
 #
@@ -924,7 +924,7 @@ for obj in bpy.context.scene.objects:
 # いるので、斜めの手すりを包む箱は手すりの無い側の空間まで含む。手すりの上を
 # 撃っているのに止められる、が起きる。
 #
-# 三角をそのまま吐く。読む側は木 (BVH) を組んで引く (src/sim/space/bvh.ts)。
+# 三角をそのまま吐く。読む側は木 (BVH) を組んで引く (apps/mgo/src/sim/space/bvh.ts)。
 #
 # **視線を止める面だけ。** 移動の当たり判定はまだ箱なので (あちらは XZ の四角と
 # 上面の高さという別の形)、ここで出すのは遮蔽と射線に使う分だけにする。
@@ -1018,14 +1018,14 @@ def box_triangles_of(obj):
 #   bit0 視線  bit1 弾/投擲  bit2 人  bit3 カメラ  bit4-5 材質  bit6 投擲だけ
 #
 # bit6 は**弾は通すが投げた物は止める**面 (金網のフェンス、名前に blockthrow)。投げた物の
-# 世界は bit1 | bit6 で拾う (src/sim/space/stagemesh.ts の MESH_THROWN)
+# 世界は bit1 | bit6 で拾う (apps/mgo/src/sim/space/stagemesh.ts の MESH_THROWN)
 EYE_BIT = 1
 BULLET_BIT = 2
 PLAYER_BIT = 4
 CAMERA_BIT = 8
 SURFACE_SHIFT = 4
 THROWN_BIT = 64
-# 階段の坂の板。急でも登れる面 (src/sim/space/stagemesh.ts の MESH_STAIR、meshworld.ts の STAIR_Y)
+# 階段の坂の板。急でも登れる面 (apps/mgo/src/sim/space/stagemesh.ts の MESH_STAIR、meshworld.ts の STAIR_Y)
 STAIR_BIT = 128
 #
 # --- 人が当たる形は、細かい物では代用する ---
@@ -1072,7 +1072,7 @@ SLAB_MAX = 0.5
 SLAB_FILL_MIN = 0.15
 BOX_FILL_MIN = 0.25
 #
-# **src/domain/stage/surface.ts と揃えること。** あちらが名前から材質を引く
+# **apps/mgo/src/domain/stage/surface.ts と揃えること。** あちらが名前から材質を引く
 # 唯一の場所で、こちらはその結果を番号にして持ち出すだけ。既定は金属。
 SURFACE_IDS = {'concrete': 0, 'metal': 1, 'wood': 2, 'glass': 3}
 # sand_ は網の番号としてはコンクリート (2 ビットに 5 つ目は入らない)。足音と絵は箱の名前から砂として引く
@@ -1747,7 +1747,7 @@ for obj in bpy.context.scene.objects:
 #
 # `fx_<種類>_◯◯` の Empty をそのまま json に落とす。ゲーム側が種類ごとに描く
 # (煙は fx/stageSmoke.ts)。大きさは Empty の拡大率。当たりも音も持たない
-# 空のダンボールの寸法 (m)。被る箱 (src/presentation/scene/actor/box.ts の tuning) と同じ
+# 空のダンボールの寸法 (m)。被る箱 (apps/mgo/src/presentation/scene/actor/box.ts の tuning) と同じ
 CBOX_W, CBOX_H, CBOX_D = 0.9, 1.0, 1.2
 fx = []
 for obj in bpy.context.scene.objects:
@@ -1767,7 +1767,7 @@ for obj in bpy.context.scene.objects:
             y = floor
         # **人は止まる、弾は通る、視線は遮る。** 被る箱と同じ寸法 (actor/box.ts の tuning) を
         # 向きに合わせて回した箱を、人の層の三角と json の箱の両方に入れる。触れた時に
-        # 揺らすのは審判 (server/arms/cbox.ts) で、これと同じ寸法で見る
+        # 揺らすのは審判 (apps/mgo/server/arms/cbox.ts) で、これと同じ寸法で見る
         hw, hh, hd = CBOX_W / 2 * size, CBOX_H * size, CBOX_D / 2 * size
         c, s_ = math.cos(yaw), math.sin(yaw)
         corners = []
@@ -1794,7 +1794,7 @@ for obj in bpy.context.scene.objects:
     fx.append({'kind': kind, 'name': obj.name, 'x': round(x, 2), 'y': round(y, 2), 'z': round(z, 2), 'size': size, 'yaw': round(yaw, 3)})
     print(f'  仕掛け {obj.name}: {kind} ({x:.1f}, {y:.1f}, {z:.1f}) 大きさ {fx[-1]["size"]}')
 
-json_path = os.path.join(root, 'public', 'models', stage_name + '.json')
+json_path = os.path.join(root, 'packages', 'assets', 'models', stage_name + '.json')
 with open(json_path, 'w') as f:
     out = {'boxes': boxes, 'ladders': ladders, 'bases': bases}
     if tsne_targets:
@@ -1862,7 +1862,7 @@ for stack in sandbag_stacks:
         marks.extend([PLAYER_BIT | stack.get('bits', 0) | surface_mark] * (len(parts) // 9))
         sandbag_box_count += 1
 
-bin_path = os.path.join(root, 'public', 'models', stage_name + '.mesh.bin')
+bin_path = os.path.join(root, 'packages', 'assets', 'models', stage_name + '.mesh.bin')
 with open(bin_path, 'wb') as f:
     f.write(struct.pack('<I', len(marks)))
     f.write(struct.pack('<%df' % len(positions), *positions))
@@ -2497,7 +2497,7 @@ bpy.ops.export_scene.gltf(
 # 街が育つと形だけで 18MB になり、Pages の 25MiB を超えた。gltfpack で量子化
 # (KHR_mesh_quantization) と meshopt 圧縮 (EXT_meshopt_compression) を掛けると
 # 形は 3〜5 分の 1 になる。読む側は GLTFLoader に MeshoptDecoder を渡している
-# (src/presentation/scene/assets.ts)。当たり判定は mesh.bin なので影響しない。
+# (apps/mgo/src/presentation/scene/assets.ts)。当たり判定は mesh.bin なので影響しない。
 #
 # -kn は名前付きの節点を残す (ゲームは節点の名前から札を読む)。gltfpack は
 # 名前付き節点の下に量子化の平行移動・拡縮を持つ子節点を作り、そこに形を
