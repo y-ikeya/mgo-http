@@ -235,6 +235,11 @@ export interface GameStats {
   team: Team
   /** 試合の状態。まだ届いていなければ null */
   match: MatchMessage | null
+  /**
+   * タイムアタック (ミニゲーム) の時計と点。**その部屋でなければ null** (application/timeAttack.ts)。
+   * elapsed は走った時間 (ms)
+   */
+  timeAttack: { phase: 'ready' | 'running' | 'done'; elapsed: number; points: number; takedowns: number; total: number; deaths: number; accuracy: { hit: number; head: number } } | null
   /** 自分の体力 */
   health: number
   /**

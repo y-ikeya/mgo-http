@@ -67,6 +67,16 @@ const JA = {
   'home.versusHint': '部屋を選んで、他のプレイヤーと戦う',
   'home.training': '練習',
   'home.trainingHint': 'ひとりで動きと撃ち方を試す。的が立っている',
+  'home.minigames': 'ミニゲーム',
+  'home.minigamesHint': 'ひとりで遊ぶ小さな種目',
+  'minigames.title': 'ミニゲーム',
+  'minigames.back': '戻る',
+  'minigames.timeAttack': 'タイムアタック',
+  'minigames.timeAttackHint': 'BB。スタートラインを出たら計測開始、ゴールに入ったら終わり。道中の的を倒すと点。猫に近づくと捕まる',
+  'ta.ready': 'スタートラインを出ると計測開始',
+  'ta.goal': 'GOAL',
+  'ta.retry': '再挑戦',
+  'touch.rotate': '横向きにしてください',
 
 
   // --- 試合中 ---
@@ -201,6 +211,16 @@ const EN: Record<Key, string> = {
   'home.versusHint': 'Pick a room and fight other players',
   'home.training': 'TRAINING',
   'home.trainingHint': 'Try movement and shooting on your own. Targets are set up',
+  'home.minigames': 'MINI GAMES',
+  'home.minigamesHint': 'Small games to play on your own',
+  'minigames.title': 'MINI GAMES',
+  'minigames.back': 'Back',
+  'minigames.timeAttack': 'TIME ATTACK',
+  'minigames.timeAttackHint': 'BB. Cross the start line to begin, reach the goal to finish. Down targets on the way for points. Cats will catch you',
+  'ta.ready': 'Cross the start line to begin',
+  'ta.goal': 'GOAL',
+  'ta.retry': 'RETRY',
+  'touch.rotate': 'Turn your phone sideways',
 
 
   'hud.loading': 'Loading the battlefield',

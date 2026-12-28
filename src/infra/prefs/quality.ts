@@ -16,15 +16,24 @@ const KEY = 'mgo.quality'
 export const RENDER_SCALE_MIN = 0.5
 export const RENDER_SCALE_MAX = 2
 export const DEFAULT_RENDER_SCALE = 1
+/**
+ * 指で操作する端末 (スマホ) の既定。**少し粗く描く** — 小さい画面では粗さが目立たず、
+ * 熱と電池が持つ (2026-12-28、スマホでタイムアタック)
+ */
+const COARSE_RENDER_SCALE = 0.75
+
+function defaultScale(): number {
+  return globalThis.matchMedia?.('(pointer: coarse)').matches ? COARSE_RENDER_SCALE : DEFAULT_RENDER_SCALE
+}
 
 export function loadRenderScale(): number {
   try {
     const value = Number(globalThis.localStorage?.getItem(KEY))
     return Number.isFinite(value) && value > 0
       ? Math.min(RENDER_SCALE_MAX, Math.max(RENDER_SCALE_MIN, value))
-      : DEFAULT_RENDER_SCALE
+      : defaultScale()
   } catch {
-    return DEFAULT_RENDER_SCALE
+    return defaultScale()
   }
 }
 

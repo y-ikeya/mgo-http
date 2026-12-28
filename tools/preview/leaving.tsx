@@ -10,7 +10,7 @@
  * 下地に**戦場の代わりの絵**を敷いてある。この板は Blocked と違って
  * 塗り潰さない (試合は続いている) ので、透けた先が見えないと濃さを決められない。
  */
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import Leaving from '../../src/presentation/ui/Leaving'
 
 render(

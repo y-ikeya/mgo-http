@@ -9,6 +9,7 @@ import { isTranquilizer } from '../../domain/item/weapons'
 import { CAUTION_SECONDS, type GameStats } from '../scene/stats'
 import { TARGET_RETURN_MS } from '../../domain/match/target'
 import Orders from './Orders'
+import TimeAttack from './TimeAttack'
 import './Hud.css'
 
 /**
@@ -54,7 +55,7 @@ const HUD_ART: ReadonlySet<HeldId> = new Set<HeldId>([
   'grenade', 'claymore', 'decoy', 'locator', 'doll', 'knife',
 ])
 
-export default function Hud(props: { stats: GameStats | null; selfId: string }) {
+export default function Hud(props: { stats: GameStats | null; selfId: string; onRetry?: () => void; touch?: boolean }) {
   const locked = () => props.stats?.locked ?? false
   // 残り時間の表示だけは秒ごとに動かす。stats は 0.1 秒ごとに来るが、
   // 終了時刻からの引き算なので、こちらでも時計を進める必要がある。
@@ -400,6 +401,8 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
   return (
     <div
       class={{ 'hud': true,
+        // スマホの操作板を重ねている。右下の釦と重ならないように、武器のカードを左下へ移す (TouchControls.css)
+        'hud-touch': props.touch === true,
         // 一覧を開いている側。その角のカードだけ暗くする幕の上に出す (Hud.css の .hud-browse-mask)
         'hud-browsing-weapon': !!props.stats?.browsing && props.stats?.browsingFamily === 'weapon',
         'hud-browsing-tool': !!props.stats?.browsing && props.stats?.browsingFamily === 'tool',
@@ -414,7 +417,9 @@ export default function Hud(props: { stats: GameStats | null; selfId: string }) 
         種目名を上に置くのは、これから他の種目 (SNE / RES …) を足すため —
         入った部屋が何なのかが画面から読めるようにしておく。
       */}
-      <Show when={phase() === 'playing' || phase() === 'over'}>
+      {/* タイムアタック (ミニゲーム) は残機が無いので、対戦の時計の代わりに走った時間と点を出す */}
+      <Show when={props.stats?.timeAttack}>{(run) => <TimeAttack run={run()} onRetry={() => props.onRetry?.()} />}</Show>
+      <Show when={!props.stats?.timeAttack && (phase() === 'playing' || phase() === 'over')}>
         <div class={{ 'hud-match': true,  'hud-match-solo': !teams() }}>
           <span class="hud-mode">{mode()}</span>
           {/*

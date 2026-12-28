@@ -4,9 +4,9 @@
  *     bunx vite → http://localhost:5173/tools/preview/score.html?case=dm
  *     ?over=win / lose / draw   決着したときの姿 (画面いっぱいの結果画面)
  */
-import { createSignal, onMount } from 'solid-js'
+import { createSignal, onSettled } from 'solid-js'
 import type { LookScale } from '../../src/infra/prefs/look'
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import Scoreboard from '../../src/presentation/ui/Scoreboard'
 import type { GameStats } from '../../src/presentation/scene/stats'
 import type { Skills } from '../../src/domain/player/skill'
@@ -51,7 +51,7 @@ function Preview() {
   const [look, setLook] = createSignal<LookScale>({ mouseHip: 1, mouseAim: 0.8, padHip: 1.4, padAim: 1, listInvert: true, longPress: 0.17 })
   const [renderScale, setRenderScale] = createSignal(1)
   // ?tab=skills / settings でその板を開いた姿を写す (無頭では押せないので代わりに押す)
-  onMount(() => {
+  onSettled(() => {
     const at = { skills: 1, settings: 2 }[new URLSearchParams(location.search).get('tab') ?? '']
     if (at === undefined) return
     const tabs = document.querySelectorAll<HTMLButtonElement>('.score-tab')

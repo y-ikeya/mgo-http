@@ -57,6 +57,7 @@ import {
   spawn,
   updateMatch,
   updateTargets,
+  retryCourse,
 } from './match'
 import { receiveSnapshot, relayShot, relayState, seesPlayer, sendHealth, sendStamina} from './relay'
 import { newSession, sessionFor, sessionOf, sessions } from './session'
@@ -236,9 +237,9 @@ setInterval(() => {
       updateMatch(room, now)
       // 手を挙げている味方どうしを結ぶ (server/link.ts)
       updateLinks(room, now)
-      if (room.mode.id === 'PRACTICE') {
+      if (room.mode.selfTeam) {
         updateTargets(room, now)
-        // 練習の猫。自分で掛かって確かめる。消えたら置き直す
+        // 練習とタイムアタックの猫。自分で掛かって確かめる / 罠として置く。消えたら置き直す
         stockPracticeDolls(room, now)
       }
       // その部屋の水面。溺れの判定と手榴弾の沈みで同じ物を見る
@@ -671,6 +672,11 @@ function handleMessage(
       }
       break
 
+    // タイムアタックの再挑戦。的を全部起こして赤のトーチカで湧き直す (タイムアタックの部屋だけ)
+    case 'retry':
+      retryCourse(room, player)
+      break
+
     // 自分から部屋を出た。**戻りを待たない。**
     //
     // 席を空けて待つのは「うっかり切れた人が戻ってこられるように」で、
@@ -871,6 +877,8 @@ function handleMessage(
       }
       sessionOf(player).resuppliedAt = now
       resupply(player)
+      // support を持たない部屋は補給でも増やさない
+      if (supportsOf(room.name).length === 0) player.grenades = 0
       const ammo = player.inventory.ammoTable()
       const session = sessionOf(player)
       session.socket.send(
@@ -1219,11 +1227,11 @@ const server = Bun.serve<Client>({
     }
 
     /*
-     * 自分だけの練習部屋 (?private=1)。**練習の部屋に限る** — 対戦の部屋を人ごとに
+     * 自分だけの練習部屋 (?private=1)。**1 人で的と遊ぶ部屋 (練習・タイムアタック) に限る** — 対戦の部屋を人ごとに
      * 割ったら対戦にならない。鍵を人ごとに分けるだけで、ルールと地形は同じ部屋の物
      */
     const roomKey =
-      url.searchParams.get('private') === '1' && modeOf(name).id === 'PRACTICE'
+      url.searchParams.get('private') === '1' && modeOf(name).selfTeam !== undefined
         ? privateRoomKey(name, identity.subject)
         : name
 
@@ -1343,7 +1351,8 @@ const server = Bun.serve<Client>({
         sessions.set(joined.id, newSession(joined, socket))
         // その部屋に持ち込めない銃なら差し替える。**別の部屋から持って来られる**
         fitToRoom(room, joined)
-        restoreSkills(joined)
+        // スキルを使わない部屋 (タイムアタック) は前回の選択を持ってこない。空のまま遊ぶ
+        if (room.mode.skills !== false) restoreSkills(joined)
       }
 
       // 今いる全員と試合の状態を渡す。

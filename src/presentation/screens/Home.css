@@ -1,11 +1,11 @@
 /*
- * 最初の画面の 2 つの入口。部屋の一覧のカードと同じ色域で、大きく並べる。
+ * 最初の画面の 3 つの入口 (対戦・練習・ミニゲーム)。部屋の一覧のカードと同じ色域で、大きく並べる。
  */
 .home-modes {
-  max-width: 620px;
+  max-width: 900px;
   margin: 8vh auto 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 

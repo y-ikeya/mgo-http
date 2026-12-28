@@ -1,3 +1,5 @@
+import { accuracyOf, deathsOf, elapsedOf, newTimeAttack, scoreDeath, scoreShot, scoreTakedown, stepTimeAttack, takedownsOf, type TimeAttack } from "../../application/timeAttack";
+import { courseOf, rivalOf } from "../../domain/match/course";
 import { openSkyAt, skyAt, SKY_PROBE_HEIGHT } from "./world/skylight";
 import { skyTableAt } from "./world/skyTable";
 import { Weapon, WEAPON_CONFIGS as SIGHT_CONFIGS, cutSightGlass } from "./arms/weapon";
@@ -39,6 +41,7 @@ import { offsetInCone } from "../../sim/space/aim";
 import {
   buildLights,
   buildBases,
+  buildGoalZone,
   grayHomes,
   recolorHomes,
   buildStage,
@@ -135,7 +138,7 @@ const DEBUG_HUD = new URLSearchParams(globalThis.location?.search ?? "").has("de
 import { toLocal } from "../../application/replica/clock";
 import { TsneTarget, type TargetView } from "./world/tsneTarget";
 import { pushGrass } from "./world/grass";
-import { atBase, soloSupplyBase } from "../../domain/rule/resupply";
+import { RESUPPLY_RADIUS, atBase, soloSupplyBase } from "../../domain/rule/resupply";
 import { createTransport } from "../../infra/link";
 import {
   applyMatch,
@@ -1055,6 +1058,14 @@ export class Game {
   private readonly impactFacing = new THREE.Vector3();
   private fps = 0;
   private onStats: ((stats: GameStats) => void) | null = null;
+  /** タイムアタック (ミニゲーム) の時計と点。**その部屋に居る間だけ動かす** (application/timeAttack.ts) */
+  private timeAttack: TimeAttack = newTimeAttack();
+  /** タイムアタックのゴールの光 (青のトーチカを囲う)。その部屋だと分かった時に 1 度だけ置く */
+  private goalZone: THREE.Object3D | null = null;
+  /** ゴールの結果 (再挑戦の釦) を出している間。釦を押せるように視点を放す (holdPointer) */
+  private taResultOpen = false;
+  /** タイムアタックで最後に湧かせてと頼んだ時刻 (装備の画面を飛ばしてそのまま湧く) */
+  private taSpawnAskedAt = 0;
 
   /** 乗っているステージ。**部屋が決める** (ROOMS) */
   private readonly stageName: StageName;
@@ -1469,6 +1480,26 @@ export class Game {
     return this.net.id;
   }
 
+  /**
+   * 指の入力を書き込む口 (スマホの操作板、presentation/ui/TouchControls.tsx)。
+   * 渡すのは書き込む操作だけ — 板が入力の他の部分 (キーボード・パッド) に触らないように
+   */
+  get touch(): Pick<Input, "touchMove" | "touchLook" | "touchFire" | "touchAim" | "touchKey"> {
+    return this.input;
+  }
+
+  /**
+   * タイムアタックの再挑戦 (ゴールの後の釦)。サーバーが倒した的を全部起こして、赤のトーチカで
+   * 湧き直させる (server/match.ts の retryCourse)。時計はトーチカを出た所から数え直す
+   */
+  retryTimeAttack(): void {
+    if (this.replica.match?.mode !== "TA") return;
+    this.net.send({ type: "retry" });
+    this.timeAttack = newTimeAttack();
+    this.taResultOpen = false;
+    this.holdPointer();
+  }
+
 
   /**
    * WebGPU に乗れなかった理由を出す。
@@ -1743,7 +1774,9 @@ export class Game {
     // 撃った時点でこちらも消す
     // 無敵かどうかも支度中かどうかも状態が答える。こちらで時計を回さない —
     // 回すと、サーバーが解いたのにこちらは半透明のまま、が起きる
-    this.player.setGhost(isSpawning(this.life) || this.loadoutBlocking);
+    // 支度の間 (canChooseLoadout) も薄くする。装備の画面が出ているか (loadoutBlocking) で見ていた頃は、
+    // 画面を出さないタイムアタックで湧く前の待ちだけ体が濃く出た (2026-12-28 本人「透明になってない時がある」)
+    this.player.setGhost(isSpawning(this.life) || this.canChooseLoadout);
     // 壁で体が画面を塞いだら薄くする (最大で半分)
     this.player.setFade(1 - FADE_MAX * this.follow.crowding);
     this.updateRollContact();
@@ -2313,6 +2346,18 @@ export class Game {
      */
     for (const effect of applyMatch(this.replica, message, this.net.id, Date.now())) {
       this.perform(effect);
+    }
+    // タイムアタック: 自分が的を倒した・眠らせた。的の id は target- で始まる (server/world.ts の placeTargets)
+    if (this.replica.match?.mode === "TA") {
+      if (message.type === "kill" && message.killer === this.net.id && message.victim.startsWith("target-")) {
+        this.timeAttack = scoreTakedown(this.timeAttack, message.victim, message.headshot);
+      } else if (message.type === "stun" && message.by === this.net.id && message.target.startsWith("target-")) {
+        this.timeAttack = scoreTakedown(this.timeAttack, message.target, message.head);
+      }
+      // 自分が倒された (的に撃たれた・落ちた・自爆)。点を引く。時計は止めない
+      if (message.type === "kill" && message.victim === this.net.id) {
+        this.timeAttack = scoreDeath(this.timeAttack);
+      }
     }
     for (const effect of applyRoster(this.roster, message, this.net.id)) {
       this.performRoster(effect);
@@ -3462,6 +3507,8 @@ export class Game {
    * (2026-10-06 本人)。告知が終われば支度 (READY UP) として出る
    */
   private get loadoutBlocking(): boolean {
+    // タイムアタックは選ぶ物が無い (M4 だけ) ので装備の画面を出さない。支度に入ったらそのまま湧く
+    if (this.replica.match?.mode === "TA") return false;
     return this.canChooseLoadout && this.replica.match?.phase !== "assembled";
   }
 
@@ -4250,6 +4297,11 @@ export class Game {
     // 金属に当たった音。**材質は当たった面の名前から引く** (地形と同じ決めごと)
     if (!hitPlayer && !splashed && hitTerrain) this.playImpact(hitTerrain, this.hitPoint);
     this.shotCount++;
+    // タイムアタックの命中率。的 (target-) の頭か体に当たったか。味方や壁は外れ
+    if (this.replica.match?.mode === "TA") {
+      const onTarget = hitPlayer?.player.id.startsWith("target-") ? hitPlayer : null;
+      this.timeAttack = scoreShot(this.timeAttack, !onTarget ? "miss" : onTarget.zone === "HEAD" ? "head" : "body");
+    }
     this.inv.spend();
     this.countRoundForDecoy();
 
@@ -5005,7 +5057,7 @@ export class Game {
    * 押そうとした瞬間に画面が飛ぶ。
    */
   private holdPointer(): void {
-    const held = this.menuOpen || this.leavingOpen;
+    const held = this.menuOpen || this.leavingOpen || this.taResultOpen;
     // 掴んでいる間は掴まない。裏で押したキーで掴み直すと、
     // ボタンを押そうとした瞬間に画面が飛ぶ
     this.input.wantsLock = !held;
@@ -5243,6 +5295,31 @@ export class Game {
     // 眠っている間は音が遠のく (起きる前の 1/4 でぼんやり戻る。sense/audio.ts の setDrowse)
     this.audio.setDrowse(this.player.sleeping ? this.player.sleepDepth : 0);
     if (dt > 0) this.fps += (1 / dt - this.fps) * 0.1;
+    // タイムアタック: 毎コマ、居る所で段階を進める (赤のトーチカから青のトーチカへ)
+    if (this.replica.match?.mode === "TA") {
+      const bases = STAGES[this.stageName].bases;
+      if (!this.goalZone) {
+        this.goalZone = buildGoalZone(bases.blue, RESUPPLY_RADIUS);
+        this.scene.add(this.goalZone);
+        // ゴールは光の輪で示すので、青の基地の枠は隠す (2026-12-28 本人「ゴールの青い base は消して」)。
+        // 二重に出すと、どちらに入れば止まるのかが読めない
+        this.bases?.traverse((obj) => {
+          if (obj.userData.home === "blue") obj.visible = false;
+        });
+      }
+      this.timeAttack = stepTimeAttack(this.timeAttack, this.player.position, { start: bases.red, goal: bases.blue }, Date.now());
+      // 選ぶ物が無いので、支度に入ったら床 (CHOOSE_FLOOR) を待ってそのまま湧く。通るまで 0.5 秒おきに頼む
+      if (this.canChooseLoadout && Date.now() - this.taSpawnAskedAt > 500) {
+        this.taSpawnAskedAt = Date.now();
+        this.requestSpawn();
+      }
+      // ゴールした。結果と再挑戦の釦を出すので、押せるように視点を放す
+      const done = this.timeAttack.phase === "done";
+      if (done !== this.taResultOpen) {
+        this.taResultOpen = done;
+        this.holdPointer();
+      }
+    }
     this.statsTimer += dt;
     if (this.statsTimer < STATS_INTERVAL || !this.onStats) return;
     this.statsTimer = 0;
@@ -5364,6 +5441,19 @@ export class Game {
       canPickUp: this.drops.nearest(this.player.position) <= PICKUP_RANGE,
       /** いま自分が光っているか。個人戦の 1 位は位置が漏れる */
       leaking: this.replica.leaking,
+      timeAttack:
+        this.replica.match?.mode === "TA"
+          ? {
+              phase: this.timeAttack.phase,
+              elapsed: elapsedOf(this.timeAttack, now),
+              points: this.timeAttack.phase === "ready" ? 0 : this.timeAttack.points,
+              takedowns: takedownsOf(this.timeAttack),
+              deaths: deathsOf(this.timeAttack),
+              accuracy: accuracyOf(this.timeAttack),
+              // 倒す的の数。味方の色の的 (ALLY) は数えない
+              total: courseOf(MODES.TA, this.stageName).targets.filter((t) => (t.team ?? rivalOf(MODES.TA)) === rivalOf(MODES.TA)).length,
+            }
+          : null,
       points: this.replica.pointFeed.filter(
         (entry) => now - entry.at < POINT_FEED_DURATION * 1000,
       ),

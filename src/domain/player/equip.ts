@@ -79,10 +79,12 @@ export function fitLoadout(
    */
   supports?: readonly SupportId[],
 ): void {
-  const supportFits = supports === undefined || supports.includes(player.support as SupportId)
-  if (!supportFits) {
-    player.support = supports[0]
-    player.grenades = SUPPORT_SPECS[supports[0]].count
+  // **空の一覧は「持たない」。** 種類は今のまま (表に要る) で、数を 0 にする
+  const supportFits = supports === undefined || supports.length === 0 || supports.includes(player.support as SupportId)
+  if (supports?.length === 0) player.grenades = 0
+  else if (!supportFits) {
+    player.support = supports![0]
+    player.grenades = SUPPORT_SPECS[supports![0]].count
   }
   /*
    * **空の一覧は「銃を持たせない」。** 絞っていないことではない。
@@ -126,7 +128,10 @@ export function chooseLoadout(
   allowedSecondaries?: readonly WeaponId[],
 ): boolean {
   if (!isSupportChoice(support)) return false
-  if (allowedSupports && !allowedSupports.includes(support)) return false
+  // 空の一覧は「持たない」部屋。どれを名乗られても通し、数を 0 にする (下の supportCount)
+  const noSupport = allowedSupports?.length === 0
+  if (allowedSupports && !noSupport && !allowedSupports.includes(support)) return false
+  const supportCount = noSupport ? 0 : SUPPORT_SPECS[support].count
   // 副武器も先に見る。**半分だけ通さない** (主武器だけ書き換わって副武器で弾く、を作らない)
   if (secondary !== undefined && allowedSecondaries && !allowedSecondaries.includes(secondary as WeaponId)) {
     return false
@@ -142,7 +147,7 @@ export function chooseLoadout(
     player.primary = null
     player.support = support
     if (choosing) {
-      player.grenades = SUPPORT_SPECS[support].count
+      player.grenades = supportCount
       player.inventory.refill({
         primary: null,
         secondary: player.secondary,
@@ -170,7 +175,7 @@ export function chooseLoadout(
     player.secondary = secondary
   }
   if (choosing) {
-    player.grenades = SUPPORT_SPECS[support].count
+    player.grenades = supportCount
     // 支度中は持ち物も選び直したものに揃える。湧いてからは refill が組み直す
     player.inventory.refill({
       primary: player.primary,

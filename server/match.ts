@@ -128,6 +128,28 @@ export const SELF_BROADCAST_MS = 3000
 export const PING_INTERVAL_MS = 1000
 
 /**
+ * **タイムアタックの再挑戦** (ゴールの後の釦、2026-12-28 本人)。倒した的を全部起こし、眠らせた的を醒まして、
+ * 押した人を支度 → 赤のトーチカへ湧き直させる (倒された時と同じ道)。
+ *
+ * **これ以外では的は起きない。** 倒した分が点なので、走っている間に起き直ると同じ的で何度も点が取れる
+ * (updateTargets も時間では起こさない)。倒されても時計は止めないので、湧き直しても的はそのまま
+ */
+export function retryCourse(room: RoomWorld, player: MatchPlayer, now = Date.now()): void {
+  if (room.mode.id !== 'TA') return
+  for (const bot of room.players.values()) {
+    if (!bot.bot) continue
+    if (bot.sleepUntil > now) bot.sleepUntil = now
+    if (!isDowned(bot.life)) continue
+    reviveBot(bot, now)
+    broadcast(room, { type: 'life', id: bot.id, state: 'alive' })
+    broadcast(room, { type: 'respawn', id: bot.id })
+  }
+  // 支度を通すのは、倒された時と同じく持ち物を満たして赤のトーチカへ置き直すため
+  setLife(room, player, 'choosing', now)
+  spawn(room, player, now)
+}
+
+/**
  * 遮蔽になる箱。ステージの書き出しが glb と一緒に作る。
  *
  * サーバーが glb を解析する必要は無い。要るのは箱の位置と寸法だけで、
@@ -186,7 +208,9 @@ export function updateTargets(room: RoomWorld, now: number): void {
     patrol(bot, now)
     approachDoll(room, bot, now)
 
-    if (isDowned(bot.life) && lifeElapsed(bot, now) >= TARGET_RESPAWN) {
+    // **タイムアタックの的は時間では起きない。** 倒した分が点なので、走っている間に起き直ると
+    // 同じ的で何度も点が取れる。起こすのは再挑戦の時だけ (retryCourse)
+    if (room.mode.id !== 'TA' && isDowned(bot.life) && lifeElapsed(bot, now) >= TARGET_RESPAWN) {
       reviveBot(bot, now)
       broadcast(room, { type: 'life', id: bot.id, state: 'alive' })
       broadcast(room, { type: 'respawn', id: bot.id })
@@ -723,6 +747,8 @@ export function spawn(room: RoomWorld, player: MatchPlayer, now = Date.now()): v
    */
   if (!canRespawn(player, livesOf(room.name))) return
   refill(player)
+  // support を持たない部屋 (タイムアタック) は 0 個で湧く。refill は選んだ種類の数で満たすので、ここで消す
+  if (supportsOf(room.name).length === 0) player.grenades = 0
   // スタンナイフは満ちた状態で湧く
   player.stunReadyAt = now
   // **眠りも醒める。** 知らせないと、湧いた本人の画面が暗いまま

@@ -6,7 +6,7 @@
  * 見本を手書きの HTML で描いて確かめた気になり、説明の行がカードに重なっている
  * のを 1 度見落とした。以後はこの頁で確かめる。
  */
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import { createSignal } from 'solid-js'
 import { Spread } from '../../src/domain/item/spread'
 import { WEAPONS, type WeaponId } from '../../src/domain/item/weapons'

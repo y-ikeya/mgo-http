@@ -1,0 +1,146 @@
+/*
+ * 操作板を重ねている間の HUD。**右下は釦が占めるので、武器のカードを左下へ。**
+ * 左下の道具のカードはタイムアタックでは使わない (道具を持たない) ので隠す
+ */
+.hud-touch .hud-tool {
+  display: none;
+}
+
+.hud-touch .hud-weapon {
+  right: auto;
+  left: max(var(--hud-edge), env(safe-area-inset-left));
+}
+
+/* 縦向きの時の「横にして」。操作板は横向きの前提で置いてある */
+.touch-rotate {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  .touch-rotate {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(6, 10, 14, 0.92);
+    color: #d8e6cc;
+    font-size: 16px;
+    letter-spacing: 0.1em;
+    text-align: center;
+  }
+}
+
+/*
+ * スマホの操作板。画面全体に重ね、左右半分ずつを指の受け口にする。
+ * 釦は右下に固めて、右手の親指 1 本で届く所に置く
+ */
+.touch {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-stick-area,
+.touch-look-area {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  touch-action: none;
+}
+
+.touch-stick-area {
+  left: 0;
+  width: 45%;
+}
+
+.touch-look-area {
+  right: 0;
+  width: 55%;
+}
+
+.touch-stick-base,
+.touch-stick-knob {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.touch-stick-base {
+  width: 112px;
+  height: 112px;
+  border: 2px solid rgba(214, 226, 200, 0.35);
+  background: rgba(10, 14, 18, 0.25);
+}
+
+.touch-stick-knob {
+  width: 48px;
+  height: 48px;
+  background: rgba(214, 226, 200, 0.45);
+}
+
+.touch-buttons {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 64px 84px;
+  grid-template-rows: 64px 64px 84px;
+  gap: 10px;
+  align-items: end;
+  justify-items: end;
+}
+
+.touch-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1px solid rgba(214, 226, 200, 0.4);
+  background: rgba(10, 14, 18, 0.4);
+  color: rgba(214, 226, 200, 0.9);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  touch-action: none;
+}
+
+.touch-btn:active {
+  background: rgba(60, 70, 52, 0.6);
+}
+
+.touch-reload {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.touch-crouch {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.touch-aim {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.touch-on {
+  border-color: rgba(255, 210, 58, 0.8);
+  color: #ffd23a;
+}
+
+.touch-fire {
+  grid-column: 2;
+  grid-row: 3;
+  width: 84px;
+  height: 84px;
+  font-size: 12px;
+  border-color: rgba(255, 138, 114, 0.6);
+  background: rgba(60, 20, 14, 0.45);
+}
