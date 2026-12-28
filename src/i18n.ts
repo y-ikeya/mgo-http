@@ -72,8 +72,8 @@ const JA = {
   'minigames.title': 'ミニゲーム',
   'minigames.back': '戻る',
   'minigames.timeAttack': 'タイムアタック',
-  'minigames.timeAttackHint': 'BB。赤のトーチカを出たらスタート、青のトーチカに入ったらゴール。道中の的を倒すと点。猫に近づくと捕まる',
-  'ta.ready': 'トーチカを出るとスタート',
+  'minigames.timeAttackHint': 'BB。スタートラインを出たら計測開始、ゴールに入ったら終わり。道中の的を倒すと点。猫に近づくと捕まる',
+  'ta.ready': 'スタートラインを出ると計測開始',
   'ta.goal': 'GOAL',
   'ta.retry': '再挑戦',
 
@@ -215,8 +215,8 @@ const EN: Record<Key, string> = {
   'minigames.title': 'MINI GAMES',
   'minigames.back': 'Back',
   'minigames.timeAttack': 'TIME ATTACK',
-  'minigames.timeAttackHint': 'BB. Leave the red pillbox to start, reach the blue pillbox to finish. Down targets on the way for points. Cats will catch you',
-  'ta.ready': 'Leave the pillbox to start',
+  'minigames.timeAttackHint': 'BB. Cross the start line to begin, reach the goal to finish. Down targets on the way for points. Cats will catch you',
+  'ta.ready': 'Cross the start line to begin',
   'ta.goal': 'GOAL',
   'ta.retry': 'RETRY',
 
