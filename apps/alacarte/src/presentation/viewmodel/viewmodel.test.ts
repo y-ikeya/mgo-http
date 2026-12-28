@@ -1,0 +1,52 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { NEW_BODY, change, GAITS, HELDS, STANCES } from '../../domain/player/body'
+import { poseOf } from './pose'
+import { previewOf } from './preview'
+
+/** 素材の体が持っている型の名前 (glb の中の animations) */
+function clipsIn(skin: string): Set<string> {
+  const bytes = readFileSync(new URL(`../../../../../packages/assets/models/${skin}.glb`, import.meta.url))
+  const length = bytes.readUInt32LE(12)
+  const json = JSON.parse(bytes.subarray(20, 20 + length).toString('utf8')) as { animations: { name: string }[] }
+  return new Set(json.animations.map((a) => a.name))
+}
+
+describe('状態 → 流す型', () => {
+  test('立って走る M4 は、下が走り・上が銃を持った走り', () => {
+    expect(poseOf(change(NEW_BODY, { gait: 'run' }))).toEqual({ lower: 'run_f', upper: 'relaxed_run', paused: false, hold: 'standHold' })
+  })
+
+  test('伏せて止まると、這う型の 1 コマ目で止める', () => {
+    const pose = poseOf(change(NEW_BODY, { stance: 'prone' }))
+    expect(pose.paused).toBe(true)
+    expect(pose.hold).toBe('proneHold')
+  })
+
+  test('素手なら銃を持たない', () => {
+    expect(poseOf(change(NEW_BODY, { held: 'none' })).hold).toBeNull()
+  })
+
+  test('流す型はどの体の素材にもある (名前の打ち間違いが無い)', () => {
+    for (const skin of ['soldier', 'soldier_nanashi', 'soldier_freya', 'soldier_xbot']) {
+      const clips = clipsIn(skin)
+      for (const held of HELDS) for (const stance of STANCES) for (const gait of GAITS) {
+        const pose = poseOf({ held, stance, gait })
+        expect(clips.has(pose.lower)).toBe(true)
+        if (pose.upper) expect(clips.has(pose.upper)).toBe(true)
+      }
+    }
+  })
+})
+
+describe('試写の画面', () => {
+  test('伏せている時は走るを押せない', () => {
+    const model = previewOf(change(NEW_BODY, { stance: 'prone' }))
+    expect(model.gaits.find((g) => g.id === 'run')?.off).toBe(true)
+    expect(model.gaits.find((g) => g.id === 'walk')?.off).toBe(false)
+  })
+
+  test('判断の一行', () => {
+    expect(previewOf(change(NEW_BODY, { gait: 'run' })).verdict).toBe('走る · M4 · 立つ → 下 run_f / 上 relaxed_run')
+  })
+})

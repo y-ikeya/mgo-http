@@ -1,0 +1,58 @@
+/**
+ * 体の状態。**何をしているか (動き・姿勢・持ち物) と、その組み合わせの決まり。**
+ *
+ * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
+ * ここが答えるのは「その組み合わせはできるか」「できないなら何になるか」だけ。
+ *
+ * 数字と決まりは mgo の domain/player (stance.ts・locomotion.ts・moves.ts) を読んで書いた。
+ * 写してはいない (apps ごとに domain を持つ、2026-12-28 本人)。統合の時に突き合わせる (PORTED.md)
+ */
+
+/** 動き。止まる・歩く・走る */
+export type Gait = 'still' | 'walk' | 'run'
+
+/** 姿勢。立つ・しゃがむ・伏せる */
+export type Stance = 'stand' | 'crouch' | 'prone'
+
+/** 手に持っている物。**今は M4 と素手だけ** (足すのは後で) */
+export type Held = 'm4' | 'none'
+
+export interface Body {
+  readonly gait: Gait
+  readonly stance: Stance
+  readonly held: Held
+}
+
+export const GAITS: readonly Gait[] = ['still', 'walk', 'run']
+export const STANCES: readonly Stance[] = ['stand', 'crouch', 'prone']
+export const HELDS: readonly Held[] = ['m4', 'none']
+
+/** 湧いた時の体。立って止まり、M4 を持つ */
+export const NEW_BODY: Body = { gait: 'still', stance: 'stand', held: 'm4' }
+
+/**
+ * その姿勢でできる動き。
+ *
+ * **伏せたまま走れない。** 伏せの動きは這うだけで、mgo でも伏せの速さは走りの 0.28 倍
+ * (stance.ts の PRONE_SPEED_SCALE) の 1 段しかない。だから伏せの「歩く」が這うことになる
+ */
+export function gaitsFor(stance: Stance): readonly Gait[] {
+  return stance === 'prone' ? ['still', 'walk'] : GAITS
+}
+
+/** その組み合わせができるか */
+export function canBe(body: Body): boolean {
+  return gaitsFor(body.stance).includes(body.gait)
+}
+
+/**
+ * 体の一部を変える。**できない組み合わせになったら、動きの方を落とす。**
+ *
+ * 走りながら伏せたら、走りは這う (伏せの「歩く」) に落ちる。姿勢を優先するのは、
+ * 伏せる操作は「身を隠す」ためで、速さを保ちたい操作ではないから
+ */
+export function change(body: Body, patch: Partial<Body>): Body {
+  const next = { ...body, ...patch }
+  if (canBe(next)) return next
+  return { ...next, gait: 'walk' }
+}

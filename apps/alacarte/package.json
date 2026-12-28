@@ -1,0 +1,24 @@
+{
+  "name": "alacarte",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@solidjs/router": "^2",
+    "@solidjs/web": "^2.0.6",
+    "solid-js": "^2",
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@types/three": "^0.185.4",
+    "bun-types": "^1.3.14",
+    "typescript": "~6.0.2",
+    "vite": "^8.2.0"
+  }
+}

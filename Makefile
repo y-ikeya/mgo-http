@@ -10,6 +10,8 @@
 # monorepo。対戦は apps/mgo、素材 (モデル・舞台・音) は packages/assets、Blender と書き出しの道具は tools。
 # アプリの手順 (vite・サーバー・試験) は apps/mgo の中で回す — 試験は素材を apps/mgo からの道で読む
 APP := apps/mgo
+# ミニゲーム。mgo とは別に確かめる (試験を混ぜない)
+ALACARTE := apps/alacarte
 
 # --- 配置先 ---------------------------------------------------------------
 # クライアントは Cloudflare Pages、サーバーは Lightsail (東京)。
@@ -22,11 +24,13 @@ PAGES_PROJECT := mgohttp
 
 SSH := ssh -i $(SERVER_KEY) $(SERVER_USER)@$(SERVER_HOST)
 
-.PHONY: help dev serve serve-alt build test check docs deploy deploy-web deploy-server setup-server push-env logs status health ssh restart
+.PHONY: help dev dev-alacarte check-alacarte serve serve-alt build test check docs deploy deploy-web deploy-server setup-server push-env logs status health ssh restart
 
 help:
 	@echo '手元で動かす'
 	@echo '  make check          型と試験と組み立てと武器の表。CI もこれを呼ぶ'
+	@echo '  make check-alacarte alacarte (ミニゲーム) だけの型と試験と組み立て。mgo は回さない'
+	@echo '  make dev-alacarte   alacarte の画面 (5175/alacarte/)'
 	@echo '  make docs           武器の表を書き出し直す (docs/weapons.md)'
 	@echo '  make test           試験だけ (50 秒ほどかかる)'
 	@echo '  make dev            画面 (vite)。サーバーは同じホストの 8787 を見る'
@@ -89,6 +93,15 @@ check: docs
 	bunx tsc --noEmit -p $(APP)/tsconfig.test.json
 	cd $(APP) && bun test
 	cd $(APP) && bun run build
+
+# alacarte だけ。**mgo の試験は回さない** — 触っていない側の 5 分を待たない
+check-alacarte:
+	cd $(ALACARTE) && bunx tsc --noEmit -p tsconfig.json
+	cd $(ALACARTE) && bun test
+	cd $(ALACARTE) && bunx vite build
+
+dev-alacarte:
+	cd $(ALACARTE) && bun run dev
 
 # 武器の表を書き出し直す。
 #

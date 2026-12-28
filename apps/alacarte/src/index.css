@@ -1,0 +1,6 @@
+html, body {
+  margin: 0;
+  background: #14181d;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
