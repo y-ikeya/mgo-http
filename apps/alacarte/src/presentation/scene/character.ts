@@ -8,6 +8,7 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { Pose } from '../viewmodel/pose'
 import { M4_HOLDS } from './holds'
 
@@ -59,9 +60,9 @@ export class Character {
     const [gltf, gun] = await Promise.all([load(skin), load('m4')])
     if (skin !== this.skin) return
     this.object.clear()
-    const model = gltf.scene.clone(true)
-    // clone は骨と皮の結び付きを写さないので、写した骨に結び直す
-    rebindSkins(gltf.scene, model)
+    // 骨と皮の結び付きごと写す (mgo と同じ SkeletonUtils.clone)。素の clone + 自前の結び直しは、
+    // WebGL では動くのに WebGPU では皮が最初の姿勢のまま骨に付いて来なかった (2026-12-28)
+    const model = cloneSkinned(gltf.scene)
     model.rotation.y = MODEL_YAW
     // 材質は読み込みの控えと共有しているので写す (体ごとに薄くできるように)
     model.traverse((o) => {
@@ -73,7 +74,7 @@ export class Character {
     this.applyOpacity()
     this.onModel?.(model)
     this.mixer = new THREE.AnimationMixer(model)
-    this.clips = splitClips(gltf.animations)
+    this.clips = splitClips(gltf.animations, upOfHips(model))
     this.hand = model.getObjectByName('mixamorigRightHand') ?? null
     this.gun = gun.scene.clone(true)
     this.lower = this.upper = null
@@ -147,36 +148,50 @@ export class Character {
 }
 
 /** 型を上半身用と下半身用に分ける (名前の後ろに :upper / :lower) */
-function splitClips(source: readonly THREE.AnimationClip[]): Map<string, THREE.AnimationClip> {
+function splitClips(source: readonly THREE.AnimationClip[], up: THREE.Vector3): Map<string, THREE.AnimationClip> {
   const out = new Map<string, THREE.AnimationClip>()
   for (const clip of source) {
     const upper = clip.tracks.filter((t) => UPPER_BONE.test(t.name))
-    const lower = clip.tracks.filter((t) => !UPPER_BONE.test(t.name))
+    const lower = clip.tracks.filter((t) => !UPPER_BONE.test(t.name)).map((t) => inPlace(t, up))
     out.set(`${clip.name}:upper`, new THREE.AnimationClip(`${clip.name}:upper`, clip.duration, upper))
     out.set(`${clip.name}:lower`, new THREE.AnimationClip(`${clip.name}:lower`, clip.duration, lower))
   }
   return out
 }
 
-function rebindSkins(source: THREE.Object3D, copy: THREE.Object3D): void {
-  const bones = new Map<string, THREE.Bone>()
-  copy.traverse((o) => {
-    if ((o as THREE.Bone).isBone) bones.set(o.name, o as THREE.Bone)
-  })
-  const sourceMeshes: THREE.SkinnedMesh[] = []
-  source.traverse((o) => {
-    if ((o as THREE.SkinnedMesh).isSkinnedMesh) sourceMeshes.push(o as THREE.SkinnedMesh)
-  })
-  let i = 0
-  copy.traverse((o) => {
-    const mesh = o as THREE.SkinnedMesh
-    if (!mesh.isSkinnedMesh) return
-    const original = sourceMeshes[i++]
-    if (!original) return
-    const skeleton = new THREE.Skeleton(
-      original.skeleton.bones.map((b) => bones.get(b.name) ?? b),
-      original.skeleton.boneInverses,
-    )
-    mesh.bind(skeleton, original.bindMatrix)
-  })
+/**
+ * **その場で流す (in-place)。** 腰 (Hips) の動きのうち、上下だけを残して前後左右を最初のコマに止める。
+ *
+ * 歩く・走る型は腰ごと前へ進む作り (Mixamo の root motion) なので、そのまま流すと体が画面の外へ
+ * 歩いて行き、型の頭でぱっと戻る (2026-12-28 本人「run したら画面外 go してる」)。ゲームでは体の位置は
+ * 動きの規則が決めるので、型の移動は使わない。
+ *
+ * **どの成分が「上」かは骨格による。** 骨格は Blender の向き (Z が上) のまま入っていて、腰の位置は親 (Armature)
+ * の空間の数字。三つの数字のどれかを決め打ちにせず、世界の上 (+Y) を親の空間へ移した向き (up) で分ける
+ */
+function inPlace(track: THREE.KeyframeTrack, up: THREE.Vector3): THREE.KeyframeTrack {
+  if (!/Hips\.position$/.test(track.name)) return track
+  const values = Float32Array.from(track.values)
+  const first = new THREE.Vector3(values[0], values[1], values[2])
+  const v = new THREE.Vector3()
+  for (let i = 0; i < values.length; i += 3) {
+    v.set(values[i]!, values[i + 1]!, values[i + 2]!).sub(first)
+    // 最初のコマからのずれのうち、上向きの分だけ残す
+    v.copy(up).multiplyScalar(v.dot(up)).add(first)
+    values[i] = v.x
+    values[i + 1] = v.y
+    values[i + 2] = v.z
+  }
+  return new THREE.VectorKeyframeTrack(track.name, Array.from(track.times), Array.from(values))
+}
+
+/** 世界の上 (+Y) を、腰の親 (Armature) の空間の向きにする */
+function upOfHips(model: THREE.Object3D): THREE.Vector3 {
+  const hips = model.getObjectByName('mixamorigHips')
+  const up = new THREE.Vector3(0, 1, 0)
+  if (!hips?.parent) return up
+  model.updateWorldMatrix(true, true)
+  const rotation = new THREE.Quaternion()
+  hips.parent.matrixWorld.decompose(new THREE.Vector3(), rotation, new THREE.Vector3())
+  return up.applyQuaternion(rotation.invert()).normalize()
 }

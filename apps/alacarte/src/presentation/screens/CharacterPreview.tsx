@@ -24,6 +24,8 @@ export default function CharacterPreview() {
 
   onSettled(() => {
     stage = new PreviewStage(host)
+    // 手元の開発の時だけ、コンソールから中を覗けるように
+    if (import.meta.env.DEV) (window as unknown as { stage: PreviewStage }).stage = stage
     stage.character.setPose(poseOf(body()))
     stage.setRuler(rulerOf(body()))
     stage.setView(view())
