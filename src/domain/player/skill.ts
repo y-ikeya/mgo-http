@@ -272,6 +272,8 @@ function maxLevelOf(id: SkillId): SkillLevel {
  * どちらにも寄らない形。**
  */
 export function canChooseSkills(phase: Phase, mode?: ModeSpec, ready = false, round = 1): boolean {
+  // スキルを使わない部屋 (タイムアタック) では選べない
+  if (mode?.skills === false) return false
   // **練習部屋 (と、1 人で的と遊ぶ部屋) はいつでも組み替えられる。** 相手が棒立ちの的なので、後出しに
   // なる相手が居ない。ここは効き目を試す場所で、試すたびに試合の切れ目を
   // 待たせると**確かめられない**

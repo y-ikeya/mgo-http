@@ -877,6 +877,8 @@ function handleMessage(
       }
       sessionOf(player).resuppliedAt = now
       resupply(player)
+      // support を持たない部屋は補給でも増やさない
+      if (supportsOf(room.name).length === 0) player.grenades = 0
       const ammo = player.inventory.ammoTable()
       const session = sessionOf(player)
       session.socket.send(
@@ -1349,7 +1351,8 @@ const server = Bun.serve<Client>({
         sessions.set(joined.id, newSession(joined, socket))
         // その部屋に持ち込めない銃なら差し替える。**別の部屋から持って来られる**
         fitToRoom(room, joined)
-        restoreSkills(joined)
+        // スキルを使わない部屋 (タイムアタック) は前回の選択を持ってこない。空のまま遊ぶ
+        if (room.mode.skills !== false) restoreSkills(joined)
       }
 
       // 今いる全員と試合の状態を渡す。

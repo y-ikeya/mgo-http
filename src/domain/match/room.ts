@@ -102,6 +102,11 @@ export interface ModeSpec {
    * 省けば人どうしの部屋で、色は人数で割り振る (match.ts の assignTeam)
    */
   selfTeam?: Team
+  /**
+   * **スキルを使う部屋か。** false ならスキルは何も効かず、選べず、前回の選択も持ってこない
+   * (タイムアタック、2026-12-28 本人「スキルはついてなくていい」)。省けば使う
+   */
+  skills?: false
 }
 
 /** 攻める側か守る側か。**色 (Team) とは別の問い** — 試合ごとに入れ替わる */
@@ -157,7 +162,7 @@ export const MODES: Record<Mode, ModeSpec> = {
    *
    * 時計と点は画面が数える (application/timeAttack.ts)。記録は残さないので、サーバーが確かめる物が無い
    */
-  TA: { id: 'TA', label: 'タイムアタック', hostility: 'team', tickets: false, records: false, active: true, solo: true, teams: true, leaderGlows: false, sides: false, sleepSeconds: SLEEP_SECONDS, capture: false, downGrows: false, halves: false, selfTeam: 'red' },
+  TA: { id: 'TA', label: 'タイムアタック', hostility: 'team', tickets: false, records: false, active: true, solo: true, teams: true, leaderGlows: false, sides: false, sleepSeconds: SLEEP_SECONDS, capture: false, downGrows: false, halves: false, selfTeam: 'red', skills: false },
 }
 
 /**
@@ -232,6 +237,11 @@ interface RoomSpec {
   lives?: number
   /** **1 試合の長さ (分)。** 省けば MATCH_MINUTES */
   minutes?: number
+  /**
+   * 持ち込める support (投げ物・置き物)。**省けば全部、空なら持たない** (数が 0 で湧く)。
+   * 側に分かれる部屋は armory の supports が優先
+   */
+  supports?: readonly SupportId[]
 }
 
 /** 1 試合の長さ (分) の既定。TSNE は 1 ラウンドがこれ */
@@ -299,7 +309,8 @@ export const ROOMS: Record<RoomName, RoomSpec> = {
   // タイムアタック (ミニゲーム)。**自分だけの部屋として開く** (練習と同じ ?private=1)。一覧には出さない
   // **持ち込みは M4 だけ** (2026-12-28 本人「m4 だけでいい、あとは選べないように」)。副武器も持たせない。
   // 装備の画面は出さずにそのまま湧く (Game の requestSpawn)。スマホで装備の表を触らせないためでもある
-  hotel: { mode: 'TA', stages: only('bb'), unlisted: true, primaries: ['m4'], secondary: null },
+  // 手榴弾も持たない (2026-12-28 本人「granade もいらない」)。スキルはルールの側で切る (MODES.TA の skills)
+  hotel: { mode: 'TA', stages: only('bb'), unlisted: true, primaries: ['m4'], secondary: null, supports: [] },
 }
 
 /**
@@ -334,7 +345,7 @@ export function secondariesOf(room: RoomName, side: Side | null = null): readonl
 /** その部屋で選べる support。**側に分かれない部屋は全部** */
 export function supportsOf(room: RoomName, side: Side | null = null): readonly SupportId[] {
   const armory = side ? ROOMS[room].armory?.[side] : undefined
-  return armory?.supports ?? SUPPORTS
+  return armory?.supports ?? ROOMS[room].supports ?? SUPPORTS
 }
 
 /** その部屋の 1 試合の長さ (ms) */

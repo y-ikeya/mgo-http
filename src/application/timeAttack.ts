@@ -17,8 +17,24 @@ import type { Spot } from '../domain/stage'
  */
 export type TimeAttack =
   | { phase: 'ready' }
-  | { phase: 'running'; startedAt: number; points: number; downed: readonly string[]; deaths: number }
-  | { phase: 'done'; time: number; points: number; downed: readonly string[]; deaths: number }
+  | ({ phase: 'running'; startedAt: number } & Tally)
+  | ({ phase: 'done'; time: number } & Tally)
+
+/** 走っている間に数える物。ゴールした後もそのまま持つ */
+interface Tally {
+  points: number
+  /** 倒した的の id (1 体 1 回) */
+  downed: readonly string[]
+  deaths: number
+  /** 撃った弾 */
+  shots: number
+  /** 的に当たった弾 (頭も含む) */
+  hits: number
+  /** 的の頭に当たった弾 */
+  heads: number
+}
+
+const EMPTY_TALLY: Tally = { points: 0, downed: [], deaths: 0, shots: 0, hits: 0, heads: 0 }
 
 /** 的 1 つの点 */
 export const TAKEDOWN_POINTS = 100
@@ -40,10 +56,11 @@ export function stepTimeAttack(
 ): TimeAttack {
   if (state.phase === 'ready') {
     if (atBase(at.x, at.y, at.z, bases.start)) return state
-    return { phase: 'running', startedAt: now, points: 0, downed: [], deaths: 0 }
+    return { phase: 'running', startedAt: now, ...EMPTY_TALLY }
   }
   if (state.phase === 'running' && atBase(at.x, at.y, at.z, bases.goal)) {
-    return { phase: 'done', time: now - state.startedAt, points: state.points, downed: state.downed, deaths: state.deaths }
+    const { phase: _, startedAt, ...tally } = state
+    return { phase: 'done', time: now - startedAt, ...tally }
   }
   return state
 }
@@ -67,6 +84,26 @@ export function scoreTakedown(state: TimeAttack, target: string, headshot: boole
 export function scoreDeath(state: TimeAttack): TimeAttack {
   if (state.phase !== 'running') return state
   return { ...state, points: state.points - DEATH_PENALTY, deaths: state.deaths + 1 }
+}
+
+/**
+ * 1 発撃った。**的の体に当たったか・頭に当たったか**を数える (命中率、2026-12-28 本人)。
+ * 味方や壁に当たった弾は外れとして数える。走っている間だけ
+ */
+export function scoreShot(state: TimeAttack, hit: 'miss' | 'body' | 'head'): TimeAttack {
+  if (state.phase !== 'running') return state
+  return {
+    ...state,
+    shots: state.shots + 1,
+    hits: state.hits + (hit === 'miss' ? 0 : 1),
+    heads: state.heads + (hit === 'head' ? 1 : 0),
+  }
+}
+
+/** 命中率 (0..1)。体 (頭も含む) と頭。撃っていなければ 0 */
+export function accuracyOf(state: TimeAttack): { hit: number; head: number } {
+  if (state.phase === 'ready' || state.shots === 0) return { hit: 0, head: 0 }
+  return { hit: state.hits / state.shots, head: state.heads / state.shots }
 }
 
 /** 倒された回数。ready は 0 */

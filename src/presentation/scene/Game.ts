@@ -1,4 +1,4 @@
-import { deathsOf, elapsedOf, newTimeAttack, scoreDeath, scoreTakedown, stepTimeAttack, takedownsOf, type TimeAttack } from "../../application/timeAttack";
+import { accuracyOf, deathsOf, elapsedOf, newTimeAttack, scoreDeath, scoreShot, scoreTakedown, stepTimeAttack, takedownsOf, type TimeAttack } from "../../application/timeAttack";
 import { courseOf, rivalOf } from "../../domain/match/course";
 import { openSkyAt, skyAt, SKY_PROBE_HEIGHT } from "./world/skylight";
 import { skyTableAt } from "./world/skyTable";
@@ -4297,6 +4297,11 @@ export class Game {
     // 金属に当たった音。**材質は当たった面の名前から引く** (地形と同じ決めごと)
     if (!hitPlayer && !splashed && hitTerrain) this.playImpact(hitTerrain, this.hitPoint);
     this.shotCount++;
+    // タイムアタックの命中率。的 (target-) の頭か体に当たったか。味方や壁は外れ
+    if (this.replica.match?.mode === "TA") {
+      const onTarget = hitPlayer?.player.id.startsWith("target-") ? hitPlayer : null;
+      this.timeAttack = scoreShot(this.timeAttack, !onTarget ? "miss" : onTarget.zone === "HEAD" ? "head" : "body");
+    }
     this.inv.spend();
     this.countRoundForDecoy();
 
@@ -5444,6 +5449,7 @@ export class Game {
               points: this.timeAttack.phase === "ready" ? 0 : this.timeAttack.points,
               takedowns: takedownsOf(this.timeAttack),
               deaths: deathsOf(this.timeAttack),
+              accuracy: accuracyOf(this.timeAttack),
               // 倒す的の数。味方の色の的 (ALLY) は数えない
               total: courseOf(MODES.TA, this.stageName).targets.filter((t) => (t.team ?? rivalOf(MODES.TA)) === rivalOf(MODES.TA)).length,
             }

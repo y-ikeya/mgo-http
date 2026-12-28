@@ -10,6 +10,9 @@ import './TimeAttack.css'
  * ゴールしたら真ん中に時間と点と再挑戦の釦を出す。**記録は残さない** (2026-12-27 本人)。
  * やり直すのは再挑戦の釦だけ (2026-12-28 本人)。倒されても時計は止まらない
  */
+/** 0..1 を「42%」の形に */
+const percent = (rate: number) => `${Math.round(rate * 100)}%`
+
 export default function TimeAttack(props: { run: NonNullable<GameStats['timeAttack']>; onRetry: () => void }) {
   return (
     <>
@@ -32,6 +35,10 @@ export default function TimeAttack(props: { run: NonNullable<GameStats['timeAtta
           <div class="ta-result-time">{formatRunTime(props.run.elapsed)}</div>
           <div class="ta-result-points">
             {props.run.points} PTS · {props.run.takedowns} / {props.run.total} TARGETS · {props.run.deaths} DEATHS
+          </div>
+          {/* 命中率。撃った弾のうち、的の体 (頭も含む) と頭に当たった割合 */}
+          <div class="ta-result-accuracy">
+            HIT {percent(props.run.accuracy.hit)} · HEADSHOT {percent(props.run.accuracy.head)}
           </div>
           <button class="ta-retry" onClick={() => props.onRetry()}>
             {t('ta.retry')}

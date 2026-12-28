@@ -16,7 +16,7 @@ const runs = {
   ready: { phase: 'ready', elapsed: 0, points: 0, takedowns: 0, total: 11, deaths: 0 },
   running: { phase: 'running', elapsed: 42_380, points: 350, takedowns: 3, total: 11, deaths: 0 },
   stick: { phase: 'running', elapsed: 42_380, points: 350, takedowns: 3, total: 11, deaths: 0 },
-  done: { phase: 'done', elapsed: 83_450, points: 850, takedowns: 9, total: 11, deaths: 1 },
+  done: { phase: 'done', elapsed: 83_450, points: 850, takedowns: 9, total: 11, deaths: 1, accuracy: { hit: 0.42, head: 0.13 } },
 } as const
 const stats = {
   stage: 'BB', backend: 'webgpu', fps: 60, locked: true, ammo: 24, magazine: 30, reserve: 60,

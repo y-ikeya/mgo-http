@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import {
   DEATH_PENALTY,
+  accuracyOf,
+  scoreShot,
   HEADSHOT_BONUS,
   deathsOf,
   scoreDeath,
@@ -26,7 +28,7 @@ describe('タイムアタック', () => {
     expect(s.phase).toBe('running')
     expect(elapsedOf(s, 5000)).toBe(3000)
     s = stepTimeAttack(s, inGoal, bases, 9500)
-    expect(s).toEqual({ phase: 'done', time: 7500, points: 0, downed: [], deaths: 0 })
+    expect(s).toEqual({ phase: 'done', time: 7500, points: 0, downed: [], deaths: 0, shots: 0, hits: 0, heads: 0 })
     // 止まった後は動かない
     expect(elapsedOf(stepTimeAttack(s, out, bases, 20000), 20000)).toBe(7500)
   })
@@ -39,6 +41,19 @@ describe('タイムアタック', () => {
     s = scoreTakedown(s, 'target-1', true)
     expect(s.phase === 'running' && s.points).toBe(TAKEDOWN_POINTS * 2 + HEADSHOT_BONUS)
     expect(takedownsOf(s)).toBe(2)
+  })
+
+  test('命中率: 体 (頭も含む) と頭を、撃った弾で割る', () => {
+    let s = stepTimeAttack(newTimeAttack(), out, bases, 0)
+    s = scoreShot(s, 'miss')
+    s = scoreShot(s, 'body')
+    s = scoreShot(s, 'head')
+    s = scoreShot(s, 'miss')
+    expect(accuracyOf(s)).toEqual({ hit: 0.5, head: 0.25 })
+    // ゴールした後も持つ
+    s = stepTimeAttack(s, inGoal, bases, 100)
+    expect(accuracyOf(s)).toEqual({ hit: 0.5, head: 0.25 })
+    expect(accuracyOf(newTimeAttack())).toEqual({ hit: 0, head: 0 })
   })
 
   test('倒されると点を引く (走っている間だけ、0 を下回ってもよい)', () => {

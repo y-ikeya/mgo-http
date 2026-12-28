@@ -94,6 +94,12 @@
   outline: none;
 }
 
+.ta-result-accuracy {
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  color: rgba(200, 212, 192, 0.85);
+}
+
 .ta-result-points {
   font-size: 18px;
   letter-spacing: 0.18em;

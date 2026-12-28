@@ -747,6 +747,8 @@ export function spawn(room: RoomWorld, player: MatchPlayer, now = Date.now()): v
    */
   if (!canRespawn(player, livesOf(room.name))) return
   refill(player)
+  // support を持たない部屋 (タイムアタック) は 0 個で湧く。refill は選んだ種類の数で満たすので、ここで消す
+  if (supportsOf(room.name).length === 0) player.grenades = 0
   // スタンナイフは満ちた状態で湧く
   player.stunReadyAt = now
   // **眠りも醒める。** 知らせないと、湧いた本人の画面が暗いまま
