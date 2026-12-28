@@ -53,10 +53,13 @@ const M4_AIM: Table = {
   prone: { still: 'rifle_prone_aim', walk: standIn('rifle_prone_aim'), run: standIn('rifle_prone_aim') },
 }
 
-/** 素手の時 */
+/**
+ * 素手の時。**素手で止まる型は無い** — idle・crouch_idle はライフルを構えた腕の全身の型 (mgo は脚にだけ使っていた)。
+ * 代わりに、腕が一番下がっている relaxed_idle (腰の高さで銃を持つ形) と crouch_idle を流す (2026-12-28 本人「構えてない?」)
+ */
 const UNARMED: Table = {
-  stand: { still: 'idle', walk: 'walk_unarmed', run: 'run_unarmed' },
-  crouch: { still: 'crouch_idle', walk: 'crouch_unarmed', run: 'crouch_unarmed' },
+  stand: { still: standIn('relaxed_idle'), walk: 'walk_unarmed', run: 'run_unarmed' },
+  crouch: { still: standIn('crouch_idle'), walk: 'crouch_unarmed', run: 'crouch_unarmed' },
   prone: { still: 'crawl_f', walk: 'crawl_f', run: 'crawl_f' },
 }
 
