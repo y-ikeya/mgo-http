@@ -1,4 +1,5 @@
-import { elapsedOf, newTimeAttack, scoreTakedown, stepTimeAttack, type TimeAttack } from "../../application/timeAttack";
+import { elapsedOf, newTimeAttack, scoreTakedown, stepTimeAttack, takedownsOf, type TimeAttack } from "../../application/timeAttack";
+import { courseOf, rivalOf } from "../../domain/match/course";
 import { openSkyAt, skyAt, SKY_PROBE_HEIGHT } from "./world/skylight";
 import { skyTableAt } from "./world/skyTable";
 import { Weapon, WEAPON_CONFIGS as SIGHT_CONFIGS, cutSightGlass } from "./arms/weapon";
@@ -2320,9 +2321,9 @@ export class Game {
     // タイムアタック: 自分が的を倒した・眠らせた。的の id は target- で始まる (server/world.ts の placeTargets)
     if (this.replica.match?.mode === "TA") {
       if (message.type === "kill" && message.killer === this.net.id && message.victim.startsWith("target-")) {
-        this.timeAttack = scoreTakedown(this.timeAttack, message.headshot);
+        this.timeAttack = scoreTakedown(this.timeAttack, message.victim, message.headshot);
       } else if (message.type === "stun" && message.by === this.net.id && message.target.startsWith("target-")) {
-        this.timeAttack = scoreTakedown(this.timeAttack, message.head);
+        this.timeAttack = scoreTakedown(this.timeAttack, message.target, message.head);
       }
     }
     for (const effect of applyRoster(this.roster, message, this.net.id)) {
@@ -5386,7 +5387,9 @@ export class Game {
               phase: this.timeAttack.phase,
               elapsed: elapsedOf(this.timeAttack, now),
               points: this.timeAttack.phase === "ready" ? 0 : this.timeAttack.points,
-              takedowns: this.timeAttack.phase === "ready" ? 0 : this.timeAttack.takedowns,
+              takedowns: takedownsOf(this.timeAttack),
+              // 倒す的の数。味方の色の的 (ALLY) は数えない
+              total: courseOf(MODES.TA, this.stageName).targets.filter((t) => (t.team ?? rivalOf(MODES.TA)) === rivalOf(MODES.TA)).length,
             }
           : null,
       points: this.replica.pointFeed.filter(

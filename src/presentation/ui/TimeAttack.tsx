@@ -17,6 +17,10 @@ export default function TimeAttack(props: { run: NonNullable<GameStats['timeAtta
         <div class="ta-time">{formatRunTime(props.run.elapsed)}</div>
         <div class="ta-points">
           {props.run.points} <span class="ta-unit">PTS</span>
+          {/* 残りの的。全部倒したかどうかがゴールの前に分かる */}
+          <span class="ta-left">
+            {props.run.total - props.run.takedowns} <span class="ta-unit">/ {props.run.total} LEFT</span>
+          </span>
         </div>
         <Show when={props.run.phase === 'ready'}>
           <div class="ta-hint">{t('ta.ready')}</div>
@@ -27,7 +31,7 @@ export default function TimeAttack(props: { run: NonNullable<GameStats['timeAtta
           <div class="ta-result-title">{t('ta.goal')}</div>
           <div class="ta-result-time">{formatRunTime(props.run.elapsed)}</div>
           <div class="ta-result-points">
-            {props.run.points} PTS · {props.run.takedowns} TARGETS
+            {props.run.points} PTS · {props.run.takedowns} / {props.run.total} TARGETS
           </div>
           <div class="ta-hint">{t('ta.again')}</div>
         </div>

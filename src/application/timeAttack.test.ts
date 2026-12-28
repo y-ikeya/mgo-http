@@ -7,6 +7,7 @@ import {
   newTimeAttack,
   scoreTakedown,
   stepTimeAttack,
+  takedownsOf,
 } from './timeAttack'
 
 const bases = { start: { x: 0, z: 0, y: 0 }, goal: { x: 50, z: 0, y: 0 } }
@@ -22,19 +23,27 @@ describe('タイムアタック', () => {
     expect(s.phase).toBe('running')
     expect(elapsedOf(s, 5000)).toBe(3000)
     s = stepTimeAttack(s, inGoal, bases, 9500)
-    expect(s).toEqual({ phase: 'done', time: 7500, points: 0, takedowns: 0 })
+    expect(s).toEqual({ phase: 'done', time: 7500, points: 0, downed: [] })
     // 止まった後は動かない
     expect(elapsedOf(stepTimeAttack(s, out, bases, 20000), 20000)).toBe(7500)
   })
 
   test('倒した的は走っている間だけ点になる。頭は上乗せ', () => {
-    let s = scoreTakedown(newTimeAttack(), false)
+    let s = scoreTakedown(newTimeAttack(), 'target-0', false)
     expect(s.phase).toBe('ready')
     s = stepTimeAttack(s, out, bases, 0)
-    s = scoreTakedown(s, false)
-    s = scoreTakedown(s, true)
+    s = scoreTakedown(s, 'target-0', false)
+    s = scoreTakedown(s, 'target-1', true)
     expect(s.phase === 'running' && s.points).toBe(TAKEDOWN_POINTS * 2 + HEADSHOT_BONUS)
-    expect(s.phase === 'running' && s.takedowns).toBe(2)
+    expect(takedownsOf(s)).toBe(2)
+  })
+
+  test('眠らせてから仕留めても、同じ的は 1 回だけ', () => {
+    let s = stepTimeAttack(newTimeAttack(), out, bases, 0)
+    s = scoreTakedown(s, 'target-3', false)
+    s = scoreTakedown(s, 'target-3', true)
+    expect(takedownsOf(s)).toBe(1)
+    expect(s.phase === 'running' && s.points).toBe(TAKEDOWN_POINTS)
   })
 
   test('赤のトーチカへ戻るとやり直し (ゴールの後も)', () => {

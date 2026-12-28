@@ -16,8 +16,8 @@ import type { Spot } from '../domain/stage'
  */
 export type TimeAttack =
   | { phase: 'ready' }
-  | { phase: 'running'; startedAt: number; points: number; takedowns: number }
-  | { phase: 'done'; time: number; points: number; takedowns: number }
+  | { phase: 'running'; startedAt: number; points: number; downed: readonly string[] }
+  | { phase: 'done'; time: number; points: number; downed: readonly string[] }
 
 /** 的 1 つの点 */
 export const TAKEDOWN_POINTS = 100
@@ -37,21 +37,29 @@ export function stepTimeAttack(
 ): TimeAttack {
   const home = atBase(at.x, at.y, at.z, bases.start)
   if (home) return state.phase === 'ready' ? state : { phase: 'ready' }
-  if (state.phase === 'ready') return { phase: 'running', startedAt: now, points: 0, takedowns: 0 }
+  if (state.phase === 'ready') return { phase: 'running', startedAt: now, points: 0, downed: [] }
   if (state.phase === 'running' && atBase(at.x, at.y, at.z, bases.goal)) {
-    return { phase: 'done', time: now - state.startedAt, points: state.points, takedowns: state.takedowns }
+    return { phase: 'done', time: now - state.startedAt, points: state.points, downed: state.downed }
   }
   return state
 }
 
-/** 的を倒した (撃ち倒した・眠らせた)。**走っている間だけ数える** */
-export function scoreTakedown(state: TimeAttack, headshot: boolean): TimeAttack {
-  if (state.phase !== 'running') return state
+/**
+ * 的を倒した (撃ち倒した・眠らせた)。**走っている間だけ、1 体 1 回だけ数える** — 眠らせてから
+ * ナイフで仕留めると知らせが 2 回来るが、的は 1 体
+ */
+export function scoreTakedown(state: TimeAttack, target: string, headshot: boolean): TimeAttack {
+  if (state.phase !== 'running' || state.downed.includes(target)) return state
   return {
     ...state,
     points: state.points + TAKEDOWN_POINTS + (headshot ? HEADSHOT_BONUS : 0),
-    takedowns: state.takedowns + 1,
+    downed: [...state.downed, target],
   }
+}
+
+/** 倒した的の数。ready は 0 */
+export function takedownsOf(state: TimeAttack): number {
+  return state.phase === 'ready' ? 0 : state.downed.length
 }
 
 /** 走った時間。ready は 0、done は止まった時間 */
