@@ -160,7 +160,7 @@ export const MODES: Record<Mode, ModeSpec> = {
    * タイムアタック (ミニゲーム、2026-12-27 本人)。**赤のトーチカを出たら時計が動き、青のトーチカに
    * 入ったら止まる。** 道中の的 (人形) を倒すと点が上がり、猫は罠として置いてある。
    *
-   * 時計と点は画面が数える (application/timeAttack.ts)。記録は残さないので、サーバーが確かめる物が無い
+   * 時計と点は画面が数える (domain/match/timeAttack.ts)。記録は残さないので、サーバーが確かめる物が無い
    */
   TA: { id: 'TA', label: 'タイムアタック', hostility: 'team', tickets: false, records: false, active: true, solo: true, teams: true, leaderGlows: false, sides: false, sleepSeconds: SLEEP_SECONDS, capture: false, downGrows: false, halves: false, selfTeam: 'red', skills: false },
 }

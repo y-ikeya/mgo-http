@@ -1,5 +1,8 @@
 import { createSignal, onCleanup, Show } from 'solid-js'
-import type { Game } from '../scene/Game'
+import type { Input } from '../../infra/input'
+
+/** 操作板が触る入力の口 (Game.touch が渡す) */
+export type TouchInput = Pick<Input, 'touchMove' | 'touchLook' | 'touchFire' | 'touchAim' | 'touchKey'>
 import { t } from '../../i18n'
 import './TouchControls.css'
 
@@ -14,7 +17,7 @@ import './TouchControls.css'
  * 短押し・長押しの決まりはキーボードと同じ。使える動作は移動・視点・撃つ・構える・しゃがむ・装填に絞る
  * (CQC・ダンボール・持ち替え・投げ物は出さない)
  */
-export default function TouchControls(props: { touch: Game['touch'] }) {
+export default function TouchControls(props: { touch: TouchInput }) {
   /** スティックの半径 (画素)。ここまで倒すと最高速 */
   const STICK_RADIUS = 56
   const [stick, setStick] = createSignal<{ ox: number; oy: number; x: number; y: number } | null>(null)

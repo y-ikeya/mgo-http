@@ -1,5 +1,5 @@
-import { atBase } from '../domain/rule/resupply'
-import type { Spot } from '../domain/stage'
+import { atBase } from '../rule/resupply'
+import type { Spot } from '../stage'
 
 /**
  * タイムアタック (ミニゲーム) の時計と点。**画面が数える。**

@@ -1,6 +1,6 @@
 import { Show } from 'solid-js'
 import { t } from '../../i18n'
-import { formatRunTime } from '../../application/timeAttack'
+import { formatRunTime } from '../../domain/match/timeAttack'
 import type { GameStats } from '../scene/stats'
 import './TimeAttack.css'
 

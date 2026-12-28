@@ -1,4 +1,4 @@
-import { accuracyOf, deathsOf, elapsedOf, newTimeAttack, scoreDeath, scoreShot, scoreTakedown, stepTimeAttack, takedownsOf, type TimeAttack } from "../../application/timeAttack";
+import { accuracyOf, deathsOf, elapsedOf, newTimeAttack, scoreDeath, scoreShot, scoreTakedown, stepTimeAttack, takedownsOf, type TimeAttack } from "../../domain/match/timeAttack";
 import { courseOf, rivalOf } from "../../domain/match/course";
 import { openSkyAt, skyAt, SKY_PROBE_HEIGHT } from "./world/skylight";
 import { skyTableAt } from "./world/skyTable";
@@ -1058,7 +1058,7 @@ export class Game {
   private readonly impactFacing = new THREE.Vector3();
   private fps = 0;
   private onStats: ((stats: GameStats) => void) | null = null;
-  /** タイムアタック (ミニゲーム) の時計と点。**その部屋に居る間だけ動かす** (application/timeAttack.ts) */
+  /** タイムアタック (ミニゲーム) の時計と点。**その部屋に居る間だけ動かす** (domain/match/timeAttack.ts) */
   private timeAttack: TimeAttack = newTimeAttack();
   /** タイムアタックのゴールの光 (青のトーチカを囲う)。その部屋だと分かった時に 1 度だけ置く */
   private goalZone: THREE.Object3D | null = null;
