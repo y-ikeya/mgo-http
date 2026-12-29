@@ -136,6 +136,15 @@ export function logLineOf(entry: Entry): LogLine {
   }
 }
 
+/**
+ * 記録に出すか。**時間が進んだ・型が流れ終わっただけで、何も起きず理由も無いものは出さない** (毎コマ・型ごとに来るので)。
+ * 画面は型の終わりと時間を全部そのまま渡すので、ここで省く
+ */
+export function logged(entry: Entry): boolean {
+  const passive = entry.command.type === 'tick' || entry.command.type === 'actDone'
+  return !passive || entry.outcome !== 'same' || entry.events.length > 0 || entry.reasons.length > 0
+}
+
 /** 今の体を 1 行で (記録の欄のいちばん下) */
 export function stateLineOf(body: Body): string {
   return Object.entries(facts(body))

@@ -6,7 +6,7 @@
  */
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { handle, start as startControl, type Command, type Control } from '../../application/control'
-import { logLineOf, stateLineOf, type LogLine } from '../viewmodel/log'
+import { logLineOf, logged, stateLineOf, type LogLine } from '../viewmodel/log'
 import { SHOT, poseOf } from '../viewmodel/pose'
 import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
@@ -86,21 +86,20 @@ export default function CharacterPreview() {
     const result = handle(current, cmd)
     current = result.control
     setControl(current)
-    // 時間が進んだだけで何も起きなければ記録しない (毎コマ来る)
-    if (cmd.type !== 'tick' || result.events.length > 0) {
+    // 時間・型の終わりで何も起きなければ記録しない (毎コマ・型ごとに来る。log.ts の logged)
+    if (logged(result.entry)) {
       const time = new Date().toLocaleTimeString('ja-JP', { hour12: false })
       setLog((lines) => [{ id: ++logId, time, line: logLineOf(result.entry) }, ...lines].slice(0, LOG_MAX))
     }
     if (result.events.includes('shot')) stage?.character.shoot(SHOT)
   }
-  /** 最中の動作の型が流れ終わったら知らせる */
+  /**
+   * 型の終わりと時間を、**そのまま** application に渡す。画面は何も判断しない — どの動作が型の終わりで終わり、
+   * どれが時間で進むか (リロード) は domain と application が決める (2026-12-29 本人「presentation はただ表示するだけ」)
+   */
   onSettled(() => {
-    // 1 回だけ流す型は振りかぶりにもある。最中の動作 (転がる・投げる) の型が終わった時だけ知らせる
-    // リロードの終わりは domain が時間で決める (tick) ので、型の終わりは知らせない
-    // リロードの終わりは domain が時間で決める (tick)。ほかの動作は型の終わりで終わる
-    if (stage) stage.character.onFinished = () => current.body.act !== null && current.body.act !== 'reload' && send({ type: 'actDone' })
-    // リロードは domain が時間で進める
-    if (stage) stage.onFrame = (dt) => current.body.act === 'reload' && send({ type: 'tick', dt })
+    if (stage) stage.character.onFinished = () => send({ type: 'actDone' })
+    if (stage) stage.onFrame = (dt) => send({ type: 'tick', dt })
   })
 
   createEffect(view, (next) => {

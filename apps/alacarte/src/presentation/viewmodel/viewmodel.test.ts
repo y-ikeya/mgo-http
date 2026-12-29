@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { Body, GAITS, STANCES } from '../../domain/player'
 import { HELDS } from '../../domain/item'
 import { poseOf } from './pose'
-import { logLineOf, stateLineOf } from './log'
+import { logged, logLineOf, stateLineOf } from './log'
 import { handle, start } from '../../application/control'
 import type { Outcome } from '../../domain/player'
 
@@ -195,5 +195,21 @@ describe('リロード', () => {
 
   test('残りの表示に予備が出る', () => {
     expect(previewOf(Body.spawn(), false)).toMatchObject({ left: '残り 30 / 予備 90', reload: { off: true } })
+  })
+})
+
+describe('画面は判断しない', () => {
+  test('型の終わり・時間で何も起きなければ記録しない。何か起きたら記録する', () => {
+    const c = start(Body.spawn(), false)
+    expect(logged(handle(c, { type: 'actDone' }).entry)).toBe(false)
+    expect(logged(handle(c, { type: 'tick', dt: 0.1 }).entry)).toBe(false)
+    const rolling = handle(c, { type: 'motion', motion: 'roll' }).control
+    expect(logged(handle(rolling, { type: 'actDone' }).entry)).toBe(true)
+  })
+
+  test('ボタンの押せる・押せないは domain の答えを 1 つずつ写す (倒れていても死ぬは押せる)', () => {
+    const downed = handle(start(Body.spawn(), false), { type: 'blast' }).control.body
+    const hits = previewOf(downed, false).hits
+    expect(hits.map((h) => `${h.id}:${h.off}`)).toEqual(['blast:true', 'die:false', 'standUp:false'])
   })
 })

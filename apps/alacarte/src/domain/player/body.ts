@@ -72,11 +72,15 @@ export interface Options {
   readonly roll: boolean
   readonly reload: boolean
   readonly vault: boolean
+  readonly vaultUp: boolean
   readonly hang: boolean
   readonly climb: boolean
+  readonly drop: boolean
   readonly standUp: boolean
   /** 吹き飛ばされ得るか (倒れていなければ、何をしていても) */
   readonly blast: boolean
+  /** 死に得るか (死んでいなければ、何をしていても。倒れていても) */
+  readonly die: boolean
 }
 
 /** 時間を進めた答え。その間に起きた出来事 (弾が移った・リロードが終わった) */
@@ -180,10 +184,13 @@ export class Body {
       roll: this.roll().ok,
       reload: this.reload().ok,
       vault: this.vault(false).ok,
+      vaultUp: this.vault(true).ok,
       hang: this.hang().ok,
       climb: this.climb().ok,
+      drop: this.drop().ok,
       standUp: this.standUp().ok,
       blast: this.blast().ok,
+      die: this.die().ok,
     }
   }
 

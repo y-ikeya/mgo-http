@@ -200,8 +200,9 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
           ? '手を掛ける'
           : GAIT_LABEL[motion],
   ].join(' · ')
-  const moveCan: Record<Move, boolean> = { vault: can.vault, vaultUp: can.vault, hang: can.hang, climb: can.climb, drop: can.climb }
-  const hitCan: Record<Hit, boolean> = { blast: can.blast, die: can.blast, standUp: can.standUp }
+  // ボタンと domain の「できること」は 1 対 1 (使い回さない。決まりが同じとは限らない)
+  const moveCan: Record<Move, boolean> = { vault: can.vault, vaultUp: can.vaultUp, hang: can.hang, climb: can.climb, drop: can.drop }
+  const hitCan: Record<Hit, boolean> = { blast: can.blast, die: can.die, standUp: can.standUp }
   return {
     gaits: MOTIONS.map((id) => ({
       id,
