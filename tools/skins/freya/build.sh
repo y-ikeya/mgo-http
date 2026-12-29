@@ -18,7 +18,7 @@
 #   4. cull.py            シャツの袖の下に隠れる体の面を消す (服から肌が抜けるのを減らす)
 #   5. rebody.py          Mixamo の骨に入れ直す (--nohead --bust)
 #   6. merge_all_clips    soldier.glb の型を全部写す (回転だけ)。Blender の見本の型 (tools/raw/clips/) は世界の曲がりで写し直す
-#   7. fit_height --hips   背丈と足の裏を宿主に揃える (足の裏で測る)
+#   7. fit_height --hips --sink 0.016   背丈を宿主に揃える (裸足で足裏が浮くぶん沈める)
 #   8. strip_bone_moves → prune → dedup → pack
 #   9. 眉のくり抜きの境を 0.2 に (書き出しは 0.5 で、毛のほとんどが抜けて眉が薄く見えた)
 set -euo pipefail
@@ -55,7 +55,7 @@ for pair in rifle_relaxed_idle:smg_relaxed_idle rifle_aim:smg_aim rifle_crouch_r
 done
 # AK のしゃがみ走り: 体は P90 のしゃがみ走り、腕は AK のしゃがみ止まり (animation.ts の rifle)
 bun tools/compose_clip.js "$WORK/freya_m.glb" rifle_crouch_run smg_crouch_run rifle_crouch_relaxed >/dev/null
-bun tools/fit_height.js "$WORK/soldier_u.glb" "$WORK/freya_m.glb" --hips 2>&1 | grep 合わせた
+bun tools/fit_height.js "$WORK/soldier_u.glb" "$WORK/freya_m.glb" --hips --sink 0.016 2>&1 | grep 合わせた
 bun tools/strip_bone_moves.js "$WORK/freya_m.glb" >/dev/null
 npx @gltf-transform/cli prune "$WORK/freya_m.glb" "$WORK/freya_p.glb" --keep-solid-textures >/dev/null
 npx @gltf-transform/cli dedup "$WORK/freya_p.glb" "$WORK/freya_d.glb" >/dev/null

@@ -31,16 +31,13 @@ const args = process.argv.slice(2)
 // 持ち上げずに、型の腰の高さを伸ばして足を着ける (下の「--hips」)
 const HIPS = args.includes('--hips')
 /*
- * 足元は**爪先の骨ではなく足の裏** (idle で一番低い頂点) で合わせる。骨から足の裏までの厚み (靴の底) は
- * 体ごとに違うので、骨を揃えても足の裏は揃わない — 裸足の Freya が 1.7cm 浮いて --sink で手当てし
- * (2026-11-19)、靴の名無しも 1cm 余計に浮いていた (2026-12-29 本人「front から見るとちょっと宙に浮いてる」)。
- * 足の裏で測るようにして --sink は外した
+ * --sink <m> … 爪先の骨を宿主より m だけ低く合わせる (--hips と組む)。**裸足の体に。**
+ * 合わせているのは爪先の骨の高さで、宿主は靴の底が骨のすぐ下にある。裸足の Freya は骨から
+ * 足裏までが薄く、骨を揃えると足裏が 1.7cm 浮いた (2026-11-19 本人「ちょっと地面から浮いてる？」)
  */
-if (args.includes('--sink')) {
-  console.error('--sink は外した (足の裏で合わせるようになったので要らない)')
-  process.exit(1)
-}
-const [hostPath, targetPath] = args.filter((a) => a !== '--hips')
+const sinkAt = args.indexOf('--sink')
+const SINK = sinkAt >= 0 ? Number(args[sinkAt + 1]) : 0
+const [hostPath, targetPath] = args.filter((a, i) => a !== '--hips' && !(sinkAt >= 0 && (i === sinkAt || i === sinkAt + 1)))
 if (!targetPath) {
   console.error('引数: <宿主.glb> <合わせる.glb> [--hips]')
   process.exit(1)
@@ -117,21 +114,8 @@ async function measure(path) {
     if (found === null) throw new Error(`${path} に ${suffix} の骨が無い`)
     return found
   }
-  // 足の裏 = 皮の頂点を骨で動かした後の、一番低い所
-  let sole = Infinity
-  const v = new THREE.Vector3()
-  gltf.scene.traverse((o) => {
-    if (!o.isSkinnedMesh) return
-    const position = o.geometry.attributes.position
-    for (let i = 0; i < position.count; i++) {
-      v.fromBufferAttribute(position, i)
-      o.applyBoneTransform(i, v)
-      v.applyMatrix4(o.matrixWorld)
-      if (v.y < sole) sole = v.y
-    }
-  })
-  if (sole === Infinity) throw new Error(`${path} に皮 (SkinnedMesh) が無い`)
-  return { head: at('mixamorigHead'), sole, hips: at('mixamorigHips') }
+  const toe = Math.min(at('LeftToeBase'), at('RightToeBase'))
+  return { head: at('mixamorigHead'), toe, hips: at('mixamorigHips') }
 }
 
 /*
@@ -217,15 +201,15 @@ const have = (node.scale ?? [1, 1, 1])[0]
  * 持ち上げる。足が地面に着いて、頭も揃う。腰の高さは体つきのぶんだけずれるが、
  * そこは見た目の話で、判定はどれも頭と足から決まる。
  */
-const want = have * ((host_.head - host_.sole) / (mine.head - mine.sole))
+const want = have * ((host_.head - host_.toe) / (mine.head - mine.toe))
 node.scale = [want, want, want]
 
-console.log(`宿主 頭 ${host_.head.toFixed(4)} 足の裏 ${host_.sole.toFixed(4)}`)
-console.log(`こちら 頭 ${mine.head.toFixed(4)} 足の裏 ${mine.sole.toFixed(4)}`)
+console.log(`宿主 頭 ${host_.head.toFixed(4)} 爪先 ${host_.toe.toFixed(4)}`)
+console.log(`こちら 頭 ${mine.head.toFixed(4)} 爪先 ${mine.toe.toFixed(4)}`)
 
 if (!HIPS) {
   // 縮めたぶん爪先も動くので、そのあとで持ち上げる量を出す
-  const lift = host_.sole - mine.sole * (want / have)
+  const lift = host_.toe - mine.toe * (want / have)
   node.translation = [
     (node.translation?.[0] ?? 0),
     (node.translation?.[1] ?? 0) + lift,
@@ -248,12 +232,12 @@ if (!HIPS) {
    */
   await Bun.write(targetPath, writeGlb(target.json, target.bin))
   const before = await measure(targetPath)
-  const f = 1 + (host_.sole - before.sole) / (before.hips - armatureLift(target.json))
+  const f = 1 + (host_.toe - SINK - before.toe) / (before.hips - armatureLift(target.json))
   const touched = scaleHipsHeight(target, f)
   await Bun.write(targetPath, writeGlb(target.json, target.bin))
   const after = await measure(targetPath)
   console.log(`scale ${have.toFixed(6)} -> ${want.toFixed(6)} / 腰の上下 ×${f.toFixed(4)} (列 ${touched})`)
-  console.log(`合わせた後 頭 ${after.head.toFixed(4)} 足の裏 ${after.sole.toFixed(4)}`)
+  console.log(`合わせた後 頭 ${after.head.toFixed(4)} 爪先 ${after.toe.toFixed(4)}`)
 }
 
 await Bun.write(targetPath, writeGlb(target.json, target.bin))
