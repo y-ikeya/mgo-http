@@ -124,7 +124,7 @@ export class Character {
    */
   onFinished: ((clip: string) => void) | null = null
 
-  /** 1 発撃つ。銃を引いて銃口を上げ、すぐ戻す (型は替えない。viewmodel の shotOf) */
+  /** 1 発撃つ。銃を引いて銃口を上げ、すぐ戻す (型は替えない。viewmodel の SHOT) */
   shoot(shot: Shot): void {
     this.recoil = { amount: 1, shot }
   }

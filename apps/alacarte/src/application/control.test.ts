@@ -26,8 +26,10 @@ describe('操作の方針', () => {
   })
 
   test('銃は弾が 0 でも構えられる (狙うだけはできる)', () => {
-    let c = start(Body.spawn(), false)
+    let c = run(start(Body.spawn(), false), { type: 'aim', held: true })
     for (let i = 0; i < 30; i++) c = run(c, { type: 'fire' })
+    c = run(c, { type: 'aim', held: false })
+    expect(c.body.left).toBe(0)
     expect(run(c, { type: 'aim', held: true }).body.aiming).toBe(true)
   })
 
@@ -81,7 +83,9 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
 
   test('撃つと残りが減る (した)。同じ姿勢を選び直しても何も変わらない', () => {
     const c = start(Body.spawn(), false)
-    expect(entryOf(c, { type: 'fire' })).toMatchObject({ outcome: 'done', events: ['shot'], reasons: [] })
+    expect(entryOf(c, { type: 'fire' })).toMatchObject({ outcome: 'refused', reasons: [{ layer: 'domain', rule: 'needs-aim' }] })
+    const aimed = run(c, { type: 'aim', held: true })
+    expect(entryOf(aimed, { type: 'fire' })).toMatchObject({ outcome: 'done', events: ['shot'], reasons: [] })
     expect(entryOf(c, { type: 'stance', stance: 'stand' }).outcome).toBe('same')
   })
 })
@@ -93,8 +97,9 @@ test('同じ理由は 1 つにまとめる (構えたまま素手に持ち替え
 
 describe('リロード', () => {
   test('リロード → 時間が進むと弾が移る。途中で転がると移らない (記録に理由が出る)', () => {
-    let c = start(Body.spawn(), false)
+    let c = run(start(Body.spawn(), false), { type: 'aim', held: true })
     for (let i = 0; i < 5; i++) c = run(c, { type: 'fire' })
+    c = run(c, { type: 'aim', held: false })
     const reloading = run(c, { type: 'reload' })
     const done = handle(reloading, { type: 'tick', dt: 2.5 })
     expect(done.events).toEqual(['loaded', 'reloaded'])
@@ -106,7 +111,7 @@ describe('リロード', () => {
 
   test('型の終わり (actDone) ではリロードは終わらない (domain が時間で決める)', () => {
     let c = start(Body.spawn(), false)
-    c = run(c, { type: 'fire' }, { type: 'reload' }, { type: 'actDone' })
+    c = run(c, { type: 'aim', held: true }, { type: 'fire' }, { type: 'reload' }, { type: 'actDone' })
     expect(c.body.act).toBe('reload')
   })
 })

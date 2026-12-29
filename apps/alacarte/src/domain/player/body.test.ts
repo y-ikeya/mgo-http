@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { Body, type Outcome } from '.'
 
 const spawn = () => Body.spawn()
+/** M4 を構えた体 (撃てる) */
+const aimed = () => Body.spawn().change({ aiming: true })
 /** 見たい所だけ取り出す */
 const look = (b: Body) => ({ gait: b.gait, stance: b.stance, held: b.held, aiming: b.aiming, act: b.act, left: b.left })
 /** できたはずの出来事の、後の体 */
@@ -57,14 +59,19 @@ describe('体の状態', () => {
 })
 
 describe('撃つ', () => {
-  test('銃は構えていなくても撃てて、弾が 1 つ減る。体の動作は変わらない', () => {
-    const shot = spawn().use()
+  test('構えないと撃てない — needs-aim', () => {
+    expect(refused(spawn().use())).toBe('needs-aim')
+    expect(spawn().options().use).toEqual({ can: false, event: 'shot' })
+  })
+
+  test('構えて撃つと弾が 1 つ減る。体の動作は変わらない', () => {
+    const shot = aimed().use()
     expect(shot.ok && shot.event).toBe('shot')
-    expect(look(after(shot))).toMatchObject({ act: null, left: 29 })
+    expect(look(after(shot))).toMatchObject({ act: null, left: 29, aiming: true })
   })
 
   test('弾が無ければ撃てない (0 未満にならない) — empty。リロードで戻る', () => {
-    let body = spawn()
+    let body = aimed()
     for (let i = 0; i < 30; i++) body = after(body.use())
     expect(body.left).toBe(0)
     expect(refused(body.use())).toBe('empty')
@@ -82,8 +89,8 @@ describe('投げる', () => {
   const grenade = () => spawn().change({ held: 'grenade' })
   const windup = () => grenade().change({ aiming: true })
 
-  test('振りかぶっている時だけ投げられる (構える → 投擲) — throw-needs-aim', () => {
-    expect(refused(grenade().use())).toBe('throw-needs-aim')
+  test('振りかぶっている時だけ投げられる (構える → 投擲) — needs-aim', () => {
+    expect(refused(grenade().use())).toBe('needs-aim')
     expect(look(after(windup().use()))).toMatchObject({ act: 'throw', left: 2, aiming: true })
   })
 
@@ -130,7 +137,7 @@ describe('転がる', () => {
 describe('リロード', () => {
   /** 5 発撃った体 (弾倉 25・予備 90) */
   const shot5 = () => {
-    let b = spawn()
+    let b = aimed()
     for (let i = 0; i < 5; i++) b = after(b.use())
     return b
   }
@@ -164,7 +171,8 @@ describe('リロード', () => {
   })
 
   test('弾が移る位置の前に転がると、リロードは止まり、弾は移らない — reload-cancelled', () => {
-    const reloading = after(shot5().reload()).tick(2.0).body
+    // 構えたままは転がれないので、構えを解いてから
+    const reloading = after(shot5().reload()).tick(2.0).body.change({ aiming: false })
     const rolled = reloading.roll()
     expect(rolled.ok && rolled.notes).toEqual([{ rule: 'reload-cancelled', effect: 'adjusted' }])
     const body = after(rolled)
@@ -182,6 +190,6 @@ describe('リロード', () => {
   test('リロードの間は撃てない (busy-reload)。姿勢・構えは変えられる', () => {
     const reloading = after(shot5().reload())
     expect(refused(reloading.use())).toBe('busy-reload')
-    expect(look(reloading.change({ stance: 'crouch', aiming: true }))).toMatchObject({ stance: 'crouch', aiming: true, act: 'reload' })
+    expect(look(reloading.change({ stance: 'crouch', aiming: false }))).toMatchObject({ stance: 'crouch', aiming: false, act: 'reload' })
   })
 })

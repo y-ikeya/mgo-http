@@ -14,7 +14,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   'busy-roll': '転がっている間は変えられない',
   'busy-throw': '投げている間は変えられない',
   'unarmed-no-use': '素手では何も使えない',
-  'throw-needs-aim': '投げる物は振りかぶってから (構える → 投擲)',
+  'needs-aim': '構えてから (構える → 撃つ・投擲)',
   empty: '残りが無い',
   'no-roll-prone': '伏せたままは転がれない',
   'no-roll-aiming': '構えたままは転がれない',

@@ -7,7 +7,7 @@
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { handle, start as startControl, type Command, type Control } from '../../application/control'
 import { logLineOf, stateLineOf, type LogLine } from '../viewmodel/log'
-import { poseOf, shotOf } from '../viewmodel/pose'
+import { SHOT, poseOf } from '../viewmodel/pose'
 import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import ViewCube from './ViewCube'
@@ -91,7 +91,7 @@ export default function CharacterPreview() {
       const time = new Date().toLocaleTimeString('ja-JP', { hour12: false })
       setLog((lines) => [{ id: ++logId, time, line: logLineOf(result.entry) }, ...lines].slice(0, LOG_MAX))
     }
-    if (result.events.includes('shot')) stage?.character.shoot(shotOf(result.control.body))
+    if (result.events.includes('shot')) stage?.character.shoot(SHOT)
   }
   /** 最中の動作の型が流れ終わったら知らせる */
   onSettled(() => {

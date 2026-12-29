@@ -146,7 +146,5 @@ export interface Shot {
   readonly recover: number
 }
 
-export function shotOf(body: Body): Shot {
-  // 構えている時は肩で受けるので跳ねが小さい
-  return body.aiming ? { back: 0.025, lift: 0.03, recover: 0.06 } : { back: 0.035, lift: 0.06, recover: 0.07 }
-}
+/** 撃つのは構えている時だけ (domain の needs-aim) なので、跳ねは構えた時の 1 つ */
+export const SHOT: Shot = { back: 0.025, lift: 0.03, recover: 0.06 }

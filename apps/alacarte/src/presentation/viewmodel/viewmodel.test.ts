@@ -167,7 +167,8 @@ describe('記録', () => {
   })
 
   test('撃つと残りの変化が出る。今の体は 1 行', () => {
-    const line = logLineOf(handle(start(Body.spawn(), false), { type: 'fire' }).entry)
+    const aimed = handle(start(Body.spawn(), false), { type: 'aim', held: true }).control
+    const line = logLineOf(handle(aimed, { type: 'fire' }).entry)
     expect(line).toMatchObject({ command: '撃つ', outcomeText: 'succ', changes: ['残り: 30 → 29'] })
     expect(stateLineOf(Body.spawn())).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし')
   })
@@ -175,7 +176,7 @@ describe('記録', () => {
 
 describe('リロード', () => {
   test('立ちは reload、伏せは prone_reload、しゃがみは代わり。長さは domain の 2.5 秒', () => {
-    const shot = done(Body.spawn().use())
+    const shot = done(Body.spawn().change({ aiming: true }).use())
     expect(poseOf(done(shot.reload()))).toMatchObject({ clip: 'reload', once: true, length: 2.5, missing: false })
     expect(poseOf(done(shot.change({ stance: 'prone' }).reload())).clip).toBe('prone_reload')
     expect(poseOf(done(shot.change({ stance: 'crouch' }).reload()))).toMatchObject({ clip: 'reload', missing: true })

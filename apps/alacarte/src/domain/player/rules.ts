@@ -23,8 +23,8 @@ export type RuleId =
   | 'busy-throw'
   /** USE: 素手では何も使えない */
   | 'unarmed-no-use'
-  /** USE.throwable.needsAim: 投げる物は振りかぶっている時だけ投げる */
-  | 'throw-needs-aim'
+  /** USE.needsAim: 構えていないと使えない (銃は撃てない、投げる物は投げられない) */
+  | 'needs-aim'
   /** 残りが無ければ使えない (0 未満にならない) */
   | 'empty'
   /** NO_ROLL_STANCES: 伏せたまま前へは転がれない */
@@ -96,11 +96,11 @@ export const INTERRUPTIBLE: readonly Act[] = ['reload']
 export const FALLBACK_GAIT: Gait = 'walk'
 
 /**
- * 物の種類ごとの「使う」。銃は撃つ (構えていなくても腰で撃てる)、投げる物は **振りかぶっている時だけ** 投げる
- * (構える → 投擲、2026-12-29 本人)
+ * 物の種類ごとの「使う」。**どちらも構えている時だけ** — 銃は構えないと撃てない (2026-12-29 本人)、
+ * 投げる物は振りかぶっている時だけ投げる (構える → 投擲、2026-12-29 本人)
  */
 export const USE: Record<Kind, { readonly event: Event; readonly needsAim: boolean; readonly act: Act | null }> = {
-  gun: { event: 'shot', needsAim: false, act: null },
+  gun: { event: 'shot', needsAim: true, act: null },
   throwable: { event: 'throw', needsAim: true, act: 'throw' },
 }
 

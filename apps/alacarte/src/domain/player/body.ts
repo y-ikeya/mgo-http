@@ -190,7 +190,7 @@ export class Body {
     return { body: new Body(settled.state), notes: [...notes, ...settled.notes] }
   }
 
-  /** 持っている物を使う (撃つ・投げる)。**最中の動作の間・残りが無い時はできない** */
+  /** 持っている物を使う (撃つ・投げる)。**構えていない時・最中の動作の間・残りが無い時はできない** */
   use(): Outcome {
     const s = this.#s
     const kind = this.kind
@@ -198,7 +198,7 @@ export class Body {
     if (s.act !== null) return { ok: false, rule: BUSY[s.act] }
     const id = s.held as ItemId
     const rule = USE[kind]
-    if (rule.needsAim && !s.aiming) return { ok: false, rule: 'throw-needs-aim' }
+    if (rule.needsAim && !s.aiming) return { ok: false, rule: 'needs-aim' }
     const ammo = s.ammo[id]
     if (ammo.inHand <= 0) return { ok: false, rule: 'empty' }
     const body = new Body({ ...s, ammo: { ...s.ammo, [id]: { ...ammo, inHand: ammo.inHand - 1 } }, act: rule.act, elapsed: 0 })
