@@ -70,8 +70,13 @@ function label(text: string, x: number, y: number, color: number, align: 'left' 
   canvas.width = Math.ceil(context.measureText(text).width) + 8 * scale
   canvas.height = 24 * scale
   context.font = font
-  context.fillStyle = `#${color.toString(16).padStart(6, '0')}`
   context.textBaseline = 'middle'
+  // 暗い縁取り。明るい背景 (明かりの「mgo の舞台」) でも読めるように
+  context.lineWidth = 4 * scale
+  context.lineJoin = 'round'
+  context.strokeStyle = 'rgba(10, 12, 16, 0.85)'
+  context.strokeText(text, 4 * scale, canvas.height / 2)
+  context.fillStyle = `#${color.toString(16).padStart(6, '0')}`
   context.fillText(text, 4 * scale, canvas.height / 2)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace

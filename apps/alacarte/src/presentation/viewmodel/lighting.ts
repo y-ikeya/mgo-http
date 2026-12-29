@@ -21,7 +21,12 @@ export interface DirectedLight {
 export interface Lighting {
   /** 全体の明るさ (トーンマッピングの露出) */
   readonly exposure: number
-  /** 空の光 (上と下で色を分けた、向きの無い光) */
+  /**
+   * 背景の色 (#rrggbb)。**光ではない** — 体の照らされ方は変わらない。空の光の色を変えても背景は変わらないので
+   * 別に持つ (2026-12-29 本人「空の色を変えてるのに preview の空の色が変わらない」)
+   */
+  readonly background: string
+  /** 空の光 (上と下で色を分けた、向きの無い光)。体に当たる色で、背景の色ではない */
   readonly sky: { readonly intensity: number; readonly color: string; readonly ground: string }
   /** 主の光 */
   readonly sun: DirectedLight
@@ -37,6 +42,7 @@ const PRESETS: Record<LightingPreset, Lighting> = {
   // 前からの明かり。体の素材が暗い色なので明るめ
   preview: {
     exposure: 2.4,
+    background: '#1d2229',
     sky: { intensity: 2.2, color: '#dfe8f2', ground: '#4a4f56' },
     sun: { intensity: 2.6, azimuth: 34, elevation: 48, color: '#ffffff' },
     rim: { intensity: 1.4, azimuth: -146, elevation: 35, color: '#bcd2ff' },
@@ -45,6 +51,8 @@ const PRESETS: Record<LightingPreset, Lighting> = {
   // 縁の光は無い。mgo は空の色を映す環境マップ (強さ 0.5) も置いているが、ここには無い
   mgo: {
     exposure: 3.0,
+    // mgo の地平の空の色 (clear の horizon)
+    background: '#bcd2e4',
     sky: { intensity: 1.2, color: '#bcd2e4', ground: '#6b6055' },
     sun: { intensity: 3.6, azimuth: 56, elevation: 54, color: '#fff4e6' },
     rim: { intensity: 0, azimuth: -146, elevation: 35, color: '#bcd2ff' },
@@ -105,5 +113,5 @@ function isLighting(v: unknown): v is Lighting {
   const l = v as Lighting
   const light = (d: DirectedLight | undefined) =>
     !!d && [d.intensity, d.azimuth, d.elevation].every(Number.isFinite) && typeof d.color === 'string'
-  return !!l && Number.isFinite(l.exposure) && !!l.sky && Number.isFinite(l.sky.intensity) && light(l.sun) && light(l.rim)
+  return !!l && Number.isFinite(l.exposure) && typeof l.background === 'string' && !!l.sky && Number.isFinite(l.sky.intensity) && light(l.sun) && light(l.rim)
 }

@@ -122,6 +122,7 @@ export class PreviewStage {
   /** 明かりを置き直す (viewmodel の Lighting の通りに) */
   setLighting(lighting: Lighting): void {
     this.renderer.toneMappingExposure = lighting.exposure
+    ;(this.scene.background as THREE.Color).set(lighting.background)
     this.sky.intensity = lighting.sky.intensity
     this.sky.color.set(lighting.sky.color)
     this.sky.groundColor.set(lighting.sky.ground)
