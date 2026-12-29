@@ -1,5 +1,5 @@
 /**
- * 体の決まりの表。**棚の外には出さない** (index.ts は出さない)。Body のメソッドだけが読む。
+ * 体の決まりの表。**棚の外には出さない** (index.ts は出さない)。Body と Player のメソッドだけが読む。
  *
  * 決まりは表に書く (入口に if を増やさない。mgo の moves.ts と同じ考え)。
  * 数字と決まりは mgo の domain/player (stance.ts・locomotion.ts・moves.ts・movesTable.ts) を読んで書いた。
@@ -9,10 +9,11 @@ import type { Kind } from '../item'
 import { GAITS, type Act, type Down, type Event, type Gait, type Stance } from './types'
 
 /**
- * 決まりの名前。**体が断った・変えた時に、どの決まりでそうしたかを返す** (試写の記録に出す、2026-12-29 本人)。
- * 下の表の行と 1 対 1。表に行を足したら、ここにも足す
+ * 体側の決まりの名前。**体が断った・変えた時に、どの決まりでそうしたかを返す** (試写の記録に出す、2026-12-29 本人)。
+ * 下の表の行と 1 対 1。表に行を足したら、ここにも足す。
+ * 物側の決まり (残り・弾倉・予備) は item.ts の ItemRuleId。合わせた名前は body.ts の RuleId
  */
-export type RuleId =
+export type BodyRuleId =
   /** GAITS_BY_STANCE: 伏せたまま走れない */
   | 'prone-no-run'
   /** GAITS_BY_STANCE: ぶら下がったまま走れない (横へ動くだけ) */
@@ -23,18 +24,10 @@ export type RuleId =
   | 'unarmed-no-use'
   /** USE.needsAim: 構えていないと使えない (銃は撃てない、投げる物は投げられない) */
   | 'needs-aim'
-  /** 残りが無ければ使えない (0 未満にならない) */
-  | 'empty'
   /** NEEDS: 伏せたまま前へは転がれない */
   | 'no-roll-prone'
   /** NEEDS: 構えたまま転がれない */
   | 'no-roll-aiming'
-  /** リロードは銃だけ */
-  | 'reload-not-gun'
-  /** 弾倉が満杯ならリロードしない (装弾数を超えない) */
-  | 'magazine-full'
-  /** 予備が無ければリロードできない */
-  | 'no-reserve'
   /** NEEDS: 跳び越えるのは立ち・しゃがみから */
   | 'vault-stance'
   /** NEEDS: 構えたまま跳び越えられない */
@@ -78,7 +71,7 @@ export type RuleId =
  * いつでも切り替えられる (立つ・しゃがむ・伏せる)。ぶら下がるは縁という物が要るので、手を掛ける動作 (hang) でだけ入る。
  * 抜けるのも動作 (登る・手を離す) で、ぶら下がっている間に姿勢は変えられない (BLOCKED_BY.hanging)
  */
-export const ENTERED_BY_ACT: Partial<Record<Stance, RuleId>> = { hang: 'hang-needs-grab' }
+export const ENTERED_BY_ACT: Partial<Record<Stance, BodyRuleId>> = { hang: 'hang-needs-grab' }
 
 /**
  * 姿勢ごとにできる動き。**伏せたまま走れない** — 伏せの動きは這うだけで、mgo でも伏せの速さは
@@ -92,7 +85,7 @@ export const GAITS_BY_STANCE: Record<Stance, readonly Gait[]> = {
   hang: ['still', 'walk'],
 }
 /** GAITS_BY_STANCE で落とした時の決まりの名前 */
-export const NO_RUN: Partial<Record<Stance, RuleId>> = { prone: 'prone-no-run', hang: 'hang-no-run' }
+export const NO_RUN: Partial<Record<Stance, BodyRuleId>> = { prone: 'prone-no-run', hang: 'hang-no-run' }
 
 /*
  * 構えたまま走れる。**構えで動きは制限しない** — mgo も、構えたままスティックを倒し切れば動けて、
@@ -130,7 +123,7 @@ const allBut = (...allowed: Doing[]) => ALL.filter((d) => !allowed.includes(d))
  * (2026-12-29 本人「grenade に当たったら、vault の途中でも hang の途中でも roll の途中でも吹っ飛ぶ」)。
  * **ただし倒れている間 (起き上がる途中も) は、もう吹き飛ばない** (mgo の knockDown と同じ。2026-12-29 本人 OK)
  */
-export const BLOCKED_BY: Record<Situation, { readonly rule: RuleId; readonly blocks: readonly Doing[] }> = {
+export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly blocks: readonly Doing[] }> = {
   roll: { rule: 'busy-roll', blocks: allBut('gait') },
   throw: { rule: 'busy-throw', blocks: allBut('gait', 'aiming') },
   reload: { rule: 'busy-reload', blocks: ['use', 'reload', 'vault', 'hang'] },
@@ -174,7 +167,7 @@ export const USE: Record<Kind, { readonly event: Event; readonly needsAim: boole
 
 /** 「それをするのに要ること」の 1 つ。書いた所だけを見る (姿勢がこのどれか・構えがこう・倒れ方がこう) */
 export interface Need {
-  readonly rule: RuleId
+  readonly rule: BodyRuleId
   readonly stances?: readonly Stance[]
   readonly aiming?: boolean
   readonly down?: Down
@@ -215,3 +208,43 @@ export const NEEDS: Partial<Record<Doing, readonly Need[]>> = {
 export const HEAD_HEIGHT: Record<Stance, number> = { stand: 1.47, crouch: 0.94, prone: 0.5, hang: 1.47 }
 /** 倒れている・死んでいる時の頭の高さ (mgo の HEAD_HEIGHT.down) */
 export const DOWN_HEAD_HEIGHT = 0.3
+
+/** 今の状況 (最中の動作・ぶら下がり・倒れている・死んでいる) */
+export function situationsOf(s: { readonly down: Down; readonly stance: Stance; readonly act: Act | null }): Situation[] {
+  const out: Situation[] = []
+  if (s.down === 'dead') out.push('dead')
+  if (s.down === 'downed') out.push('downed')
+  if (s.stance === 'hang') out.push('hanging')
+  if (s.act !== null) out.push(s.act)
+  return out
+}
+
+/** その状況でできない決まり全部。**止められる動作を止めることは、できないことにしない** */
+export function blockedRules(situations: readonly Situation[], act: Act | null, doing: Doing): BodyRuleId[] {
+  const rules: BodyRuleId[] = []
+  for (const situation of situations) {
+    if (act === situation && CANCELLED_BY[act]?.includes(doing)) continue
+    const row = BLOCKED_BY[situation]
+    if (row.blocks.includes(doing) && !rules.includes(row.rule)) rules.push(row.rule)
+  }
+  return rules
+}
+
+/** それをするのに要ること (NEEDS) で足りない決まり全部 */
+export function lackingRules(s: { readonly stance: Stance; readonly aiming: boolean; readonly down: Down }, doing: Doing): BodyRuleId[] {
+  const rules: BodyRuleId[] = []
+  for (const need of NEEDS[doing] ?? []) {
+    if (need.stances && !need.stances.includes(s.stance)) rules.push(need.rule)
+    if (need.aiming !== undefined && s.aiming !== need.aiming) rules.push(need.rule)
+    if (need.down !== undefined && s.down !== need.down) rules.push(need.rule)
+  }
+  return rules
+}
+
+/** 体側でできない決まり全部。状況 (BLOCKED_BY) を先に、要ること (NEEDS) を後に並べる (順序は表示のためだけ) */
+export function checkRules(
+  s: { readonly down: Down; readonly stance: Stance; readonly act: Act | null; readonly aiming: boolean },
+  doing: Doing,
+): BodyRuleId[] {
+  return [...blockedRules(situationsOf(s), s.act, doing), ...lackingRules(s, doing)]
+}

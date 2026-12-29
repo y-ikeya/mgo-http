@@ -20,9 +20,9 @@ export default function CharacterPreview() {
   /** 操作の状態 (体・構えのボタン・ローリングの繰り返し)。変えるのは application の handle だけ */
   // **最新は手元の変数に持つ。** Solid 2 は書き込みを後でまとめて反映するので、同じ瞬間に 2 つ押すと
   // 2 つ目が signal から古い状態を読む (構えない → M4 → ローリング が、構えたまま転がれずに終わった、2026-12-29)
-  let current: Control = startControl(start.body, start.rolling)
+  let current: Control = startControl(start.player, start.rolling)
   const [control, setControl] = createSignal<Control>(current)
-  const body = () => control().body
+  const player = () => control().player
   const [skin, setSkin] = createSignal<Skin>(start.skin)
   const [view, setView] = createSignal<View>(start.view)
   const [boneView, setBoneView] = createSignal<BoneView>(start.bones)
@@ -30,7 +30,7 @@ export default function CharacterPreview() {
   const [toast, setToast] = createSignal<string | null>(null)
   const [lighting, setLighting] = createSignal<Lighting>(lightingFrom(new URLSearchParams(location.search)))
   let toastTimer: ReturnType<typeof setTimeout> | undefined
-  const model = () => previewOf(body(), control().rolling)
+  const model = () => previewOf(player(), control().rolling)
   let host!: HTMLDivElement
   let stage: PreviewStage | null = null
 
@@ -38,8 +38,8 @@ export default function CharacterPreview() {
     stage = new PreviewStage(host)
     // 手元の開発の時だけ、コンソールから中を覗けるように
     if (import.meta.env.DEV) (window as unknown as { stage: PreviewStage }).stage = stage
-    stage.character.setPose(poseOf(body()))
-    stage.setRuler(rulerOf(body()), rulerShown(view()))
+    stage.character.setPose(poseOf(player()))
+    stage.setRuler(rulerOf(player()), rulerShown(view()))
     stage.setView(view())
     stage.setLighting(lighting())
     stage.onPick = (bone) => setPicked(bone ? boneLabel(bone.name, bone.height) : null)
@@ -48,7 +48,7 @@ export default function CharacterPreview() {
   })
   onCleanup(() => stage?.dispose())
 
-  createEffect(body, (next) => {
+  createEffect(player, (next) => {
     stage?.character.setPose(poseOf(next))
     stage?.setRuler(rulerOf(next), rulerShown(view()))
   })
@@ -218,7 +218,7 @@ export default function CharacterPreview() {
               )}
             </For>
           </div>
-          <div class="cp-console-state">{stateLineOf(body())}</div>
+          <div class="cp-console-state">{stateLineOf(player())}</div>
         </div>
         <div class="cp-verdict">{model().verdict}</div>
       </div>

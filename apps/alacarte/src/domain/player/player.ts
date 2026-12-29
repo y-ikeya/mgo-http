@@ -1,0 +1,288 @@
+/**
+ * Player。**体 (Body) と持ち物の実体 (ItemInstance) を束ねる集約** (2026-12-30 本人)。
+ *
+ * - 体力・スタミナ・何を手に持っているか・姿勢や構えは player / 体の責務 (体力とスタミナはまだ無い)
+ * - 残り (ammo) は物の実体の責務。弾切れで撃てない、弾倉が満杯でリロードできない、は物が断る
+ * - 撃てるかどうかは「その物を持っているか × 体の状態 × 残り (と将来のロック)」のかけ算で、
+ *   駄目な因子は全部返す。最終の答え (use・reload・options) はここが出す
+ * - リロードの忙しさ (act) は体、長さと弾が移る位置は銃、進めるのはここ (tick)。
+ *   進み具合 (経過と、弾が移ったか) は、体でも物でもないリロードという過程の状態なのでここが持つ
+ *
+ * 中身は外から触れない (# の欄)。メソッドは**新しい Player を返す** (元は変えない)。
+ * 外では作れない (constructor は内側だけ)。湧く時は Player.spawn()。
+ */
+import { HELDS, fullItems, type Held, type ItemInstance, type Items, type Kind } from '../item'
+import { Body, type BodyOutcome, type Change, type Note, type RuleId } from './body'
+import { AIMABLE, ENTERED_BY_ACT, GAITS_BY_STANCE, USE, blockedRules, situationsOf, type Doing } from './rules'
+import { STANCES, type Act, type Down, type Event, type Gait, type Stance } from './types'
+
+/** 出来事を試した答え。**できたら後の Player、できなければ駄目だった決まり全部** (体側と物側の両方) */
+export type Outcome =
+  | { readonly ok: true; readonly player: Player; readonly event: Event; readonly notes: readonly Note[] }
+  | { readonly ok: false; readonly rules: readonly RuleId[] }
+
+/** 自分で変えた答え */
+export interface Changed {
+  readonly player: Player
+  readonly notes: readonly Note[]
+}
+
+/** 今できること。**画面はこれを写すだけ** (押せる・押せないを自分で組み立てない) */
+export interface Options {
+  /** 選べる動き */
+  readonly gaits: readonly Gait[]
+  /** 選べる姿勢 (変えられなければ空) */
+  readonly stances: readonly Stance[]
+  /** 持ち替えられる物 (同上) */
+  readonly helds: readonly Held[]
+  /** 構えられるか */
+  readonly aim: boolean
+  /** 構えを解けるか */
+  readonly unaim: boolean
+  /** 持っている物を使えるか (撃つ・投げる)。使うと何が起きるか (素手なら null) */
+  readonly use: { readonly can: boolean; readonly event: Event } | null
+  readonly roll: boolean
+  readonly reload: boolean
+  readonly vault: boolean
+  readonly vaultUp: boolean
+  readonly hang: boolean
+  readonly climb: boolean
+  readonly drop: boolean
+  readonly standUp: boolean
+  /** 吹き飛ばされ得るか (倒れていなければ、何をしていても) */
+  readonly blast: boolean
+  /** 死に得るか (死んでいなければ、何をしていても。倒れていても) */
+  readonly die: boolean
+}
+
+/** 時間を進めた答え。その間に起きた出来事 (弾が移った・リロードが終わった) */
+export interface Ticked {
+  readonly player: Player
+  readonly events: readonly Event[]
+}
+
+/** リロードの進み具合。体がリロードの最中の時だけある */
+interface Reloading {
+  /** 始まってからの時間 (秒) */
+  readonly elapsed: number
+  /** このリロードで弾が移ったか */
+  readonly loaded: boolean
+}
+
+export class Player {
+  readonly #body: Body
+  readonly #items: Items
+  readonly #reloading: Reloading | null
+
+  private constructor(body: Body, items: Items, reloading: Reloading | null = null) {
+    this.#body = body
+    this.#items = items
+    // 進み具合は、体がリロードの最中の時だけある。最中でなければ捨てる
+    this.#reloading = body.act === 'reload' ? (reloading ?? { elapsed: 0, loaded: false }) : null
+  }
+
+  /** 湧いた時。立って止まり、M4 を持ち、物は満杯 */
+  static spawn(): Player {
+    return new Player(Body.spawn(), fullItems())
+  }
+
+  // ── 読む ──
+
+  /** 体。姿勢・動き・構え・最中の動作はここから読む */
+  get body(): Body {
+    return this.#body
+  }
+  get gait(): Gait {
+    return this.#body.gait
+  }
+  get stance(): Stance {
+    return this.#body.stance
+  }
+  /** 何を手に持っているか */
+  get held(): Held {
+    return this.#body.held
+  }
+  /** 持っている物の種類 (素手なら null) */
+  get kind(): Kind | null {
+    return this.#body.kind
+  }
+  get aiming(): boolean {
+    return this.#body.aiming
+  }
+  get act(): Act | null {
+    return this.#body.act
+  }
+  get down(): Down {
+    return this.#body.down
+  }
+  get headHeight(): number {
+    return this.#body.headHeight
+  }
+  /** 手に持っている物の実体 (素手なら null) */
+  get heldItem(): ItemInstance | null {
+    return this.#body.held === 'none' ? null : this.#items[this.#body.held]
+  }
+  /** 持っている物の残り (手元。銃は弾倉の中。素手なら null) */
+  get left(): number | null {
+    return this.heldItem?.left ?? null
+  }
+  /** 持っている銃の予備 (銃でなければ null) */
+  get reserve(): number | null {
+    return this.heldItem?.reserve ?? null
+  }
+  /** 最中の動作の長さ (秒)。銃の決まりで決まるリロードだけ。ほかは見た目の型の長さで決まるので null */
+  get actLength(): number | null {
+    return this.#body.act === 'reload' ? (this.heldItem?.reloadLength ?? null) : null
+  }
+
+  /** 今できること。**できない所の理由は、試せば分かる** (explain の notes・各出来事の rules) */
+  options(): Options {
+    const body = this.#body
+    const free = (d: Doing) => blockedRules(situationsOf(body), body.act, d).length === 0
+    const kind = this.kind
+    return {
+      gaits: free('gait') ? GAITS_BY_STANCE[body.stance] : [],
+      stances: free('stance') ? STANCES.filter((st) => !ENTERED_BY_ACT[st]) : [],
+      helds: free('held') ? HELDS : [],
+      // 構えられるかは、素手でないことと状況。体の settle と同じ問いを、試さずに答える
+      aim: free('aiming') && kind !== null && AIMABLE.includes(kind),
+      unaim: free('aiming'),
+      use: kind === null ? null : { can: this.use().ok, event: USE[kind].event },
+      roll: this.roll().ok,
+      reload: this.reload().ok,
+      vault: this.vault(false).ok,
+      vaultUp: this.vault(true).ok,
+      hang: this.hang().ok,
+      climb: this.climb().ok,
+      drop: this.drop().ok,
+      standUp: this.standUp().ok,
+      blast: this.blast().ok,
+      die: this.die().ok,
+    }
+  }
+
+  // ── 変える (新しい Player を返す) ──
+
+  /** 自分で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす** */
+  change(change: Change): Player {
+    return this.explain(change).player
+  }
+
+  /** change と同じ。断った・変えた所を、決まりの名前付きで返す */
+  explain(change: Change): Changed {
+    const changed = this.#body.explain(change)
+    return { player: new Player(changed.body, this.#items, this.#reloading), notes: changed.notes }
+  }
+
+  /**
+   * 持っている物を使う (撃つ・投げる)。
+   * **持っていること × 体の状態 × 残り** の積で、駄目な因子は全部返す。
+   * 素手なら残りの因子は無い (持っていない物の残りは見ない)。
+   * 将来、銃のロックも物の実体の因子としてここに足す (操作が未定なので今は無い)
+   */
+  use(): Outcome {
+    const body = this.#body.useBody()
+    const item = this.heldItem
+    const rules: RuleId[] = [...(body.ok ? [] : body.rules), ...(item?.useRules() ?? [])]
+    if (!body.ok || rules.length > 0) return refuse(rules)
+    const items = item === null ? this.#items : { ...this.#items, [item.id]: item.spent() }
+    return done(new Player(body.body, items, this.#reloading), body.event, body.notes)
+  }
+
+  /**
+   * リロードを始める。**銃であること × 体の状態 × 弾倉と予備** の積で、駄目な因子は全部返す。
+   * 素手・投げる物なら弾倉と予備の因子は無い (reload-not-gun だけ)
+   */
+  reload(): Outcome {
+    const body = this.#body.reloadBody()
+    const item = this.heldItem
+    const itemRules = item === null ? (['reload-not-gun'] as const) : item.reloadRules()
+    // 記録の並びは今まで通り。銃でないことが先、次に状況、次に弾倉と予備
+    const rules: RuleId[] = itemRules.includes('reload-not-gun')
+      ? [...itemRules, ...(body.ok ? [] : body.rules)]
+      : [...(body.ok ? [] : body.rules), ...itemRules]
+    if (!body.ok || rules.length > 0) return refuse(rules)
+    return done(new Player(body.body, this.#items, { elapsed: 0, loaded: false }), body.event, body.notes)
+  }
+
+  /**
+   * 時間を進める (秒)。**リロードは、弾が移る位置を過ぎたら弾倉へ移し、長さに届いたら終わる。**
+   * 長さと移る位置は銃の決まり (物の実体)、忙しさは体の act、合わせるのはここ
+   */
+  tick(dt: number): Ticked {
+    const item = this.heldItem
+    const length = item?.reloadLength ?? null
+    const loadsAt = item?.loadsAt ?? null
+    if (this.#body.act !== 'reload' || this.#reloading === null || item === null || length === null || loadsAt === null) {
+      return { player: this, events: [] }
+    }
+    const events: Event[] = []
+    const elapsed = this.#reloading.elapsed + dt
+    let items = this.#items
+    let loaded = this.#reloading.loaded
+    if (!loaded && elapsed >= loadsAt * length) {
+      items = { ...items, [item.id]: item.loaded() }
+      loaded = true
+      events.push('loaded')
+    }
+    if (elapsed >= length) {
+      events.push('reloaded')
+      return { player: new Player(this.#body.reloaded(), items), events }
+    }
+    return { player: new Player(this.#body, items, { elapsed, loaded }), events }
+  }
+
+  /** 転がる。リロードの間なら、リロードは止まる (弾が移る位置の前なら移らない) */
+  roll(): Outcome {
+    return this.wrap(this.#body.roll())
+  }
+
+  /** 跳び越える (up: 上へ乗り越える) */
+  vault(up: boolean): Outcome {
+    return this.wrap(this.#body.vault(up))
+  }
+
+  /** 縁にぶら下がる */
+  hang(): Outcome {
+    return this.wrap(this.#body.hang())
+  }
+
+  /** (ぶら下がりから) 登る */
+  climb(): Outcome {
+    return this.wrap(this.#body.climb())
+  }
+
+  /** (ぶら下がりから) 手を離す */
+  drop(): Outcome {
+    return this.wrap(this.#body.drop())
+  }
+
+  /** 吹き飛ばされて倒れる (爆風など) */
+  blast(): Outcome {
+    return this.wrap(this.#body.blast())
+  }
+
+  /** 死ぬ */
+  die(): Outcome {
+    return this.wrap(this.#body.die())
+  }
+
+  /** 起き上がる (倒れている時だけ) */
+  standUp(): Outcome {
+    return this.wrap(this.#body.standUp())
+  }
+
+  /** 最中の動作が終わった (型が流れ終わった)。リロードは終えない (tick が進める) */
+  finish(): Player {
+    return new Player(this.#body.finish(), this.#items, this.#reloading)
+  }
+
+  /** 体だけの出来事を、持ち物をそのままに Player の答えにする */
+  private wrap(outcome: BodyOutcome): Outcome {
+    if (!outcome.ok) return refuse(outcome.rules)
+    return done(new Player(outcome.body, this.#items, this.#reloading), outcome.event, outcome.notes)
+  }
+}
+
+const done = (player: Player, event: Event, notes: readonly Note[] = []): Outcome => ({ ok: true, player, event, notes })
+const refuse = (rules: readonly RuleId[]): Outcome => ({ ok: false, rules: [...new Set(rules)] })

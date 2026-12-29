@@ -2,9 +2,9 @@
  * キャラの試写の画面に出す物。**ボタンの並び・押せるか・今の判断の一行。**
  *
  * 画面 (screens) はここの答えを並べるだけで、押せるかどうかを自分で決めない。
- * 押せるかは domain (Body.options()) が答える。ここは写すだけで、決まりを組み立てない
+ * 押せるかは domain (Player.options()) が答える。ここは写すだけで、決まりを組み立てない
  */
-import { Body, GAITS, STANCES, type Down, type Gait, type Stance } from '../../domain/player'
+import { Player, GAITS, STANCES, type Down, type Gait, type Stance } from '../../domain/player'
 import { HELDS, type Held } from '../../domain/item'
 import { poseOf } from './pose'
 
@@ -83,13 +83,13 @@ export interface Ruler {
 const RULER_TOP = 2
 const RULER_STEP = 0.1
 
-export function rulerOf(body: Body): Ruler {
+export function rulerOf(player: Player): Ruler {
   const ticks: Tick[] = []
   for (let i = 0; i * RULER_STEP <= RULER_TOP + 1e-9; i++) {
     const height = Math.round(i * RULER_STEP * 100) / 100
     ticks.push({ height, label: i % 5 === 0 ? `${height.toFixed(1)}m` : null })
   }
-  const head = body.headHeight
+  const head = player.headHeight
   return { ticks, head: { height: head, label: `頭 ${head.toFixed(2)}m (判定)` } }
 }
 
@@ -160,7 +160,7 @@ export interface PreviewModel {
  * URL の後ろ (?skin=soldier_xbot&gait=run&stance=crouch&held=none&view=front) から始めの状態を読む。
  * 試写を撮る時と、人に状態ごと渡す時のため。**決まりは domain を通す** (伏せて走る、は這うに落ちる)
  */
-export function startFrom(query: URLSearchParams): { body: Body; rolling: boolean; skin: Skin; view: View; bones: BoneView } {
+export function startFrom(query: URLSearchParams): { player: Player; rolling: boolean; skin: Skin; view: View; bones: BoneView } {
   const pick = <T extends string>(key: string, from: readonly T[]): T | undefined => {
     const value = query.get(key)
     return from.find((v) => v === value)
@@ -170,11 +170,11 @@ export function startFrom(query: URLSearchParams): { body: Body; rolling: boolea
   const held = pick('held', HELDS)
   const aiming = query.get('aim') === '1'
   const patch = { ...(stance && { stance }), ...(gait && { gait }), ...(held && { held }), aiming }
-  const body = Body.spawn().change(patch)
+  const player = Player.spawn().change(patch)
   // ?gait=roll はローリングの繰り返し (domain では動きではなく動作)
-  const rolled = query.get('gait') === 'roll' ? body.roll() : null
+  const rolled = query.get('gait') === 'roll' ? player.roll() : null
   return {
-    body: rolled?.ok ? rolled.body : body,
+    player: rolled?.ok ? rolled.player : player,
     rolling: rolled?.ok === true,
     skin: pick('skin', SKINS.map((s) => s.id)) ?? 'soldier',
     view: pick('view', VIEWS) ?? 'perspective',
@@ -183,20 +183,20 @@ export function startFrom(query: URLSearchParams): { body: Body; rolling: boolea
 }
 
 /** rolling: 試写がローリングを繰り返しているか */
-export function previewOf(body: Body, rolling: boolean): PreviewModel {
-  const can = body.options()
-  const pose = poseOf(body)
-  const motion: Motion = body.act === 'roll' || rolling ? 'roll' : body.gait
+export function previewOf(player: Player, rolling: boolean): PreviewModel {
+  const can = player.options()
+  const pose = poseOf(player)
+  const motion: Motion = player.act === 'roll' || rolling ? 'roll' : player.gait
   const condition = [
-    HELD_LABEL[body.held],
-    ...(body.aiming ? ['構える'] : []),
-    STANCE_LABEL[body.stance],
-    ...(body.down === 'none' ? [] : [DOWN_LABEL[body.down]]),
-    body.act !== null && body.act in MOVE_LABEL
-      ? MOVE_LABEL[body.act as Move]
-      : body.act === 'standUp'
+    HELD_LABEL[player.held],
+    ...(player.aiming ? ['構える'] : []),
+    STANCE_LABEL[player.stance],
+    ...(player.down === 'none' ? [] : [DOWN_LABEL[player.down]]),
+    player.act !== null && player.act in MOVE_LABEL
+      ? MOVE_LABEL[player.act as Move]
+      : player.act === 'standUp'
         ? '起き上がる'
-        : body.act === 'grab'
+        : player.act === 'grab'
           ? '手を掛ける'
           : GAIT_LABEL[motion],
   ].join(' · ')
@@ -210,28 +210,28 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
       on: motion === id,
       off: id === 'roll' ? !rolling && !can.roll : !can.gaits.includes(id),
     })),
-    stances: STANCE_BUTTONS.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: !can.stances.includes(id) })),
-    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? body.stance === 'hang' && body.act !== 'climb' && body.act !== 'drop' : body.act === id, off: !moveCan[id] })),
+    stances: STANCE_BUTTONS.map((id) => ({ id, label: STANCE_LABEL[id], on: player.stance === id, off: !can.stances.includes(id) })),
+    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? player.stance === 'hang' && player.act !== 'climb' && player.act !== 'drop' : player.act === id, off: !moveCan[id] })),
     hits: HITS.map((id) => ({
       id,
       label: HIT_LABEL[id],
-      on: id === 'standUp' ? body.act === 'standUp' : id === 'die' ? body.down === 'dead' : body.down === 'downed',
+      on: id === 'standUp' ? player.act === 'standUp' : id === 'die' ? player.down === 'dead' : player.down === 'downed',
       off: !hitCan[id],
     })),
-    helds: HELDS.map((id) => ({ id, label: HELD_LABEL[id], on: body.held === id, off: !can.helds.includes(id) })),
+    helds: HELDS.map((id) => ({ id, label: HELD_LABEL[id], on: player.held === id, off: !can.helds.includes(id) })),
     aims: [false, true].map((id) => ({
       id,
       label: id ? '構える' : '構えない',
-      on: body.aiming === id,
+      on: player.aiming === id,
       off: id ? !can.aim : !can.unaim,
     })),
     fire: { label: can.use?.event === 'throw' ? '投擲' : '撃つ', off: !can.use?.can },
-    left: body.left === null ? null : `残り ${body.left}${body.reserve === null ? '' : ` / 予備 ${body.reserve}`}`,
-    reload: body.kind === 'gun' ? { off: !can.reload } : null,
+    left: player.left === null ? null : `残り ${player.left}${player.reserve === null ? '' : ` / 予備 ${player.reserve}`}`,
+    reload: player.kind === 'gun' ? { off: !can.reload } : null,
     missing:
       [
         ...(pose.missing ? [`「${condition}」の型が glb にありません。Blender で作ってください (今は ${pose.clip} を代わりに流しています)`] : []),
-        ...(pose.holdMissing ? [`${HELD_LABEL[body.held]}の持ち方が holds にありません。Blender で作ってください (手には出していません)`] : []),
+        ...(pose.holdMissing ? [`${HELD_LABEL[player.held]}の持ち方が holds にありません。Blender で作ってください (手には出していません)`] : []),
       ].join('\n') || null,
     verdict: `${condition} → ${pose.clip}${pose.missing ? ' (代わり)' : ''}${pose.paused === 'start' ? ' (1 コマ目で止める)' : pose.paused === 'end' ? ' (最後のコマで止める)' : ''}`,
   }

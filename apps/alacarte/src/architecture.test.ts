@@ -4,12 +4,13 @@
  * 1. 層の向き: domain は domain しか読まない。application は domain だけ。viewmodel は scene・screens を読まない (application の答えは読む)。
  *    scene は screens を読まない。screens → application → domain
  * 2. 棚の扉: index.ts を置いた棚は、棚の外から中のファイルを名指しさせない (扉の index だけ)
- * 3. 体は domain の外で作れない (Body は # の欄を持つので、ただのオブジェクトは Body にならない)
+ * 3. 体・Player・物の実体は domain の外で作れない (# の欄を持つので、ただのオブジェクトはならない)
  */
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { Body } from './domain/player'
+import { Body, Player } from './domain/player'
+import { ItemInstance } from './domain/item'
 
 const SRC = import.meta.dir
 
@@ -83,13 +84,25 @@ describe('置き場の決まり', () => {
     expect(existsSync(join(SRC, 'domain/player/rules.ts'))).toBe(true)
   })
 
-  test('体は domain の外で作れない', () => {
+  test('体・Player・物の実体は domain の外で作れない', () => {
     const body = Body.spawn()
     // @ts-expect-error — ただのオブジェクトは Body にならない (# の欄が無い)。型が通ったらこの行で止まる
-    const fake: Body = { ...body }
-    expect(fake instanceof Body).toBe(false)
+    const fakeBody: Body = { ...body }
+    expect(fakeBody instanceof Body).toBe(false)
+    const player = Player.spawn()
+    // @ts-expect-error — ただのオブジェクトは Player にならない
+    const fakePlayer: Player = { ...player }
+    expect(fakePlayer instanceof Player).toBe(false)
+    const item = ItemInstance.spawn('m4')
+    // @ts-expect-error — ただのオブジェクトは ItemInstance にならない
+    const fakeItem: ItemInstance = { ...item }
+    expect(fakeItem instanceof ItemInstance).toBe(false)
     // @ts-expect-error — constructor は内側だけ (呼ばない。型で止まることだけを見る)
     const make = () => new Body({})
-    expect(typeof make).toBe('function')
+    // @ts-expect-error — 同上
+    const makePlayer = () => new Player()
+    // @ts-expect-error — 同上
+    const makeItem = () => new ItemInstance()
+    expect([typeof make, typeof makePlayer, typeof makeItem]).toEqual(['function', 'function', 'function'])
   })
 })

@@ -5,7 +5,7 @@
  * 決まりの名前 → 文の対応はここ。Record にしているので、決まりを足して文を書き忘れると型で止まる
  */
 import type { Entry, PolicyId, Reason } from '../../application/control'
-import type { Act, Body, RuleId } from '../../domain/player'
+import type { Act, Player, RuleId } from '../../domain/player'
 import { DOWN_LABEL, GAIT_LABEL, HELD_LABEL, HIT_LABEL, MOVE_LABEL, STANCE_LABEL } from './preview'
 
 const RULE_TEXT: Record<RuleId, string> = {
@@ -106,7 +106,7 @@ const ACT_TEXT: Record<Act, string> = {
 }
 
 /** 体の見える所を、名前と文の組にする */
-function facts(b: Body): Record<string, string> {
+function facts(b: Player): Record<string, string> {
   return {
     姿勢: STANCE_LABEL[b.stance],
     動き: GAIT_LABEL[b.gait],
@@ -146,8 +146,8 @@ export function logged(entry: Entry): boolean {
 }
 
 /** 今の体を 1 行で (記録の欄のいちばん下) */
-export function stateLineOf(body: Body): string {
-  return Object.entries(facts(body))
+export function stateLineOf(player: Player): string {
+  return Object.entries(facts(player))
     .map(([k, v]) => `${k} ${v}`)
     .join(' · ')
 }
