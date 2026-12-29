@@ -35,11 +35,16 @@ export interface Pose {
 type Entry = string | { readonly standIn: string }
 type Table = Record<Stance, Record<Gait, Entry>>
 
-/** 転がる型。立って転がり、立ち上がって終わる (1.6 秒)。繰り返すと「立っては転がる」になる。持ち物によらず同じ */
-const ROLL = 'roll'
 
 /** 本物の型が無い所。代わりにこの型を流して、無いことを知らせる */
 const standIn = (clip: string): Entry => ({ standIn: clip })
+
+/**
+ * 転がる型。**素のローリングの型は無い** — 今ある roll は起き上がりで M4 を目の高さに構える作りで、
+ * 「転がって構える」はおかしい (2026-12-29 本人「シンプルなローリングだけが欲しい」)。Blender で、構えずに転がって
+ * 立つ型を作ってもらうまで roll を代わりに流す。繰り返すと「立っては転がる」になる。持ち物によらず同じ
+ */
+const ROLL = standIn('roll')
 
 /**
  * M4 を持っている時。rifle_*_relaxed は 1 コマだけの構えの型 (止まっている時)。

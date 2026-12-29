@@ -122,7 +122,7 @@ describe('明かり', () => {
 describe('ローリング・手榴弾', () => {
   test('ローリングは転がる型を繰り返す。伏せては転がれない', () => {
     const rolling = change(NEW_BODY, { gait: 'roll' })
-    expect(poseOf(rolling)).toMatchObject({ clip: 'roll', once: false, missing: false })
+    expect(poseOf(rolling)).toMatchObject({ clip: 'roll', once: false, missing: true })
     expect(change(rolling, { stance: 'prone' }).gait).toBe('walk')
   })
 
