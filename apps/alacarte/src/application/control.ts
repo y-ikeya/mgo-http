@@ -7,7 +7,7 @@
  *
  * 画面 (screens) はボタンを Command にして handle に渡し、返ってきた体を描くだけ
  */
-import type { Body, Event, Gait, GroundStance, Note, Outcome, RuleId } from '../domain/player'
+import type { Body, Event, Gait, Note, Outcome, RuleId, Stance } from '../domain/player'
 import type { Held } from '../domain/item'
 
 export interface Control {
@@ -22,7 +22,7 @@ export type Command =
   | { readonly type: 'aim'; readonly held: boolean }
   | { readonly type: 'fire' }
   | { readonly type: 'motion'; readonly motion: Gait | 'roll' }
-  | { readonly type: 'stance'; readonly stance: GroundStance }
+  | { readonly type: 'stance'; readonly stance: Stance }
   | { readonly type: 'held'; readonly held: Held }
   | { readonly type: 'reload' }
   /** 跳び越える (up: 上へ乗り越える)。目の前に物があるかは舞台が決める (試写では、あるものとする) */

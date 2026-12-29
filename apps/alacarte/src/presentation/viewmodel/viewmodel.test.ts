@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { directionOf, lightingFrom, lightingQuery, presetLighting, presetOf } from './lighting'
 import { readFileSync } from 'node:fs'
-import { Body, GAITS, GROUND_STANCES } from '../../domain/player'
+import { Body, GAITS, STANCES } from '../../domain/player'
 import { HELDS } from '../../domain/item'
 import { poseOf } from './pose'
 import { logLineOf, stateLineOf } from './log'
@@ -43,7 +43,7 @@ describe('状態 → 流す型', () => {
       const clips = clipsIn(skin)
       const has = (b: Body) => expect([skin, poseOf(b).clip, clips.has(poseOf(b).clip)]).toEqual([skin, poseOf(b).clip, true])
       const then = (b: Body, o: Outcome) => (o.ok ? o.body : b)
-      for (const held of HELDS) for (const stance of GROUND_STANCES) for (const gait of GAITS) {
+      for (const held of HELDS) for (const stance of STANCES) for (const gait of GAITS) {
         for (const aiming of [false, true]) {
           const body = Body.spawn().change({ held, stance, gait, aiming })
           has(body)

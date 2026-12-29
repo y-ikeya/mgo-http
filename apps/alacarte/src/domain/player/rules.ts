@@ -39,6 +39,8 @@ export type RuleId =
   | 'vault-stance'
   /** NEEDS: 構えたまま跳び越えられない */
   | 'no-vault-aiming'
+  /** ENTERED_BY_ACT: 姿勢を変えるだけではぶら下がれない (縁に手を掛ける動作でだけ入る) */
+  | 'hang-needs-grab'
   /** NEEDS: ぶら下がるのは立ち・しゃがみから */
   | 'hang-stance'
   /** NEEDS: 登る・手を離すのはぶら下がっている時だけ */
@@ -72,8 +74,13 @@ export type RuleId =
 
 export const GAITS = ['still', 'walk', 'run'] as const
 export const STANCES = ['stand', 'crouch', 'prone', 'hang'] as const
-/** 入力で選べる姿勢。ぶら下がるのは hang()、抜けるのは climb() / drop() */
-export const GROUND_STANCES = ['stand', 'crouch', 'prone'] as const
+
+/**
+ * **動作でだけ入る姿勢** (と、姿勢を変えるだけで入ろうとした時の決まりの名前)。ここに無い姿勢は、体が自分で
+ * いつでも切り替えられる (立つ・しゃがむ・伏せる)。ぶら下がるは縁という物が要るので、手を掛ける動作 (hang) でだけ入る。
+ * 抜けるのも動作 (登る・手を離す) で、ぶら下がっている間に姿勢は変えられない (BLOCKED_BY.hanging)
+ */
+export const ENTERED_BY_ACT: Partial<Record<Stance, RuleId>> = { hang: 'hang-needs-grab' }
 
 /**
  * 姿勢ごとにできる動き。**伏せたまま走れない** — 伏せの動きは這うだけで、mgo でも伏せの速さは
@@ -99,11 +106,11 @@ export const NO_RUN: Partial<Record<Stance, RuleId>> = { prone: 'prone-no-run', 
 /** 構えられる物の種類。**素手では構えない** */
 export const AIMABLE: readonly Kind[] = ['gun', 'throwable']
 
-/** 入力で変えられる所 */
-export type InputKey = 'gait' | 'stance' | 'held' | 'aiming'
+/** 体が自分で変えられる所 (動き・姿勢・持ち物・構え) */
+export type ChangeKey = 'gait' | 'stance' | 'held' | 'aiming'
 
-/** 体がすること (入力と出来事)。表の列 */
-export type Doing = InputKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp'
+/** 体がすること (自分で変える所と、出来事)。表の列 */
+export type Doing = ChangeKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp'
 
 /** 体の状況。表の行。最中の動作と、ぶら下がり・倒れている・死んでいる */
 export type Situation = Act | 'hanging' | 'downed' | 'dead'

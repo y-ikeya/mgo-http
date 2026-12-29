@@ -4,7 +4,7 @@
  * 画面 (screens) はここの答えを並べるだけで、押せるかどうかを自分で決めない。
  * 押せるかは domain (Body.options()) が答える。ここは写すだけで、決まりを組み立てない
  */
-import { Body, GAITS, GROUND_STANCES, type Down, type Gait, type GroundStance, type Stance } from '../../domain/player'
+import { Body, GAITS, STANCES, type Down, type Gait, type Stance } from '../../domain/player'
 import { HELDS, type Held } from '../../domain/item'
 import { poseOf } from './pose'
 
@@ -127,7 +127,7 @@ export interface Choice<T> {
 
 export interface PreviewModel {
   readonly gaits: readonly Choice<Motion>[]
-  readonly stances: readonly Choice<GroundStance>[]
+  readonly stances: readonly Choice<Stance>[]
   readonly moves: readonly Choice<Move>[]
   readonly hits: readonly Choice<Hit>[]
   readonly helds: readonly Choice<Held>[]
@@ -161,7 +161,7 @@ export function startFrom(query: URLSearchParams): { body: Body; rolling: boolea
     return from.find((v) => v === value)
   }
   const gait = pick('gait', GAITS)
-  const stance = pick('stance', GROUND_STANCES)
+  const stance = pick('stance', STANCES)
   const held = pick('held', HELDS)
   const aiming = query.get('aim') === '1'
   const patch = { ...(stance && { stance }), ...(gait && { gait }), ...(held && { held }), aiming }
@@ -204,7 +204,7 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
       on: motion === id,
       off: id === 'roll' ? !rolling && !can.roll : !can.gaits.includes(id),
     })),
-    stances: GROUND_STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: !can.stances.includes(id) })),
+    stances: STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: !can.stances.includes(id) })),
     moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? body.stance === 'hang' && body.act !== 'climb' && body.act !== 'drop' : body.act === id, off: !moveCan[id] })),
     hits: HITS.map((id) => ({
       id,

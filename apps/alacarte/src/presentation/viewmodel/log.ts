@@ -25,6 +25,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   'reload-cancelled': 'リロードが止まった (弾が移る前なら移らない)',
   'hang-no-run': 'ぶら下がったまま走れない → 横へ動く',
   'vault-stance': '跳び越えるのは立ち・しゃがみから',
+  'hang-needs-grab': 'ぶら下がるのは縁に手を掛けてから (物の段の「ぶら下がる」)',
   'no-vault-aiming': '構えたままは跳び越えられない',
   'hang-stance': 'ぶら下がるのは立ち・しゃがみから',
   'not-hanging': 'ぶら下がっていない',

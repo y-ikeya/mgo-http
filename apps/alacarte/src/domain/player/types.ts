@@ -1,13 +1,11 @@
 /** 体の言葉 (型だけ)。表 (rules.ts) と Body (body.ts) の両方が読む */
-import type { GAITS, GROUND_STANCES, STANCES } from './rules'
+import type { GAITS, STANCES } from './rules'
 
 /** 動き。止まる・歩く・走る。**続く状態だけ** — 転がる・跳び越えるは一度きりの動作 (Act) */
 export type Gait = (typeof GAITS)[number]
 
 /** 姿勢。立つ・しゃがむ・伏せる・ぶら下がる */
 export type Stance = (typeof STANCES)[number]
-/** 入力で選べる姿勢 (ぶら下がるは Body.hang) */
-export type GroundStance = (typeof GROUND_STANCES)[number]
 
 /**
  * 最中の動作。**始まって、終わる** (終わりは Body.finish)。長さはここで決めない —

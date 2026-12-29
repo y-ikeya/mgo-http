@@ -221,6 +221,12 @@ describe('ぶら下がる', () => {
     expect(fromAim.ok && look(fromAim.body).aiming).toBe(false)
   })
 
+  test('姿勢を変えるだけではぶら下がれない — hang-needs-grab。選べる姿勢にも出ない', () => {
+    expect(spawn().explain({ stance: 'hang' }).notes.map((n) => `${n.rule}:${n.effect}`)).toEqual(['hang-needs-grab:refused'])
+    expect(spawn().change({ stance: 'hang' }).stance).toBe('stand')
+    expect(spawn().options().stances).toEqual(['stand', 'crouch', 'prone'])
+  })
+
   test('歩いていてもぶら下がると止まる。構えも解ける (記録に出す) — hanging', () => {
     const o = aimed().change({ gait: 'walk' }).hang()
     expect(o.ok && o.notes.map((n) => `${n.rule}:${n.key}`)).toEqual(['hanging:aiming', 'hanging:gait'])

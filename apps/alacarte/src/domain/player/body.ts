@@ -19,20 +19,21 @@ import {
   DOWN_HEAD_HEIGHT,
   FALLBACK_GAIT,
   GAITS_BY_STANCE,
-  GROUND_STANCES,
+  ENTERED_BY_ACT,
+  STANCES,
   HEAD_HEIGHT,
   NEEDS,
   NO_RUN,
   USE,
   type Doing,
-  type InputKey,
+  type ChangeKey,
   type RuleId,
   type Situation,
 } from './rules'
-import type { Act, Down, Event, Gait, GroundStance, Stance } from './types'
+import type { Act, Down, Event, Gait, Stance } from './types'
 
-/** 入力で変えられる所 (スティック・姿勢・持ち替え・構えのボタン)。姿勢は地面の 3 つだけ */
-export type Input = Partial<{ gait: Gait; stance: GroundStance; held: Held; aiming: boolean }>
+/** 体が自分で変える所 (動き・姿勢・持ち物・構え)。ぶら下がるへは変えられない (動作でだけ入る、ENTERED_BY_ACT) */
+export type Change = Partial<{ gait: Gait; stance: Stance; held: Held; aiming: boolean }>
 
 /** 出来事を試した答え。**できたら後の体、できなければどの決まりで断ったか** */
 export type Outcome =
@@ -45,11 +46,11 @@ export type Outcome =
 export interface Note {
   readonly rule: RuleId
   readonly effect: 'refused' | 'adjusted'
-  /** どの所の話か (入力の所でなければ無い。例: リロードが止まった) */
-  readonly key?: InputKey
+  /** どの所の話か (自分で変える所の話でなければ無い。例: リロードが止まった) */
+  readonly key?: ChangeKey
 }
 
-/** 入力で変えた答え */
+/** 自分で変えた答え */
 export interface Changed {
   readonly body: Body
   readonly notes: readonly Note[]
@@ -60,7 +61,7 @@ export interface Options {
   /** 選べる動き */
   readonly gaits: readonly Gait[]
   /** 選べる姿勢 (変えられなければ空) */
-  readonly stances: readonly GroundStance[]
+  readonly stances: readonly Stance[]
   /** 持ち替えられる物 (同上) */
   readonly helds: readonly Held[]
   /** 構えられるか */
@@ -172,7 +173,7 @@ export class Body {
     const kind = this.kind
     return {
       gaits: free('gait') ? GAITS_BY_STANCE[s.stance] : [],
-      stances: free('stance') ? GROUND_STANCES : [],
+      stances: free('stance') ? STANCES.filter((st) => !ENTERED_BY_ACT[st]) : [],
       helds: free('held') ? HELDS : [],
       aim: free('aiming') && canAim(s.held),
       unaim: free('aiming'),
@@ -189,19 +190,19 @@ export class Body {
 
   // ── 変える (新しい体を返す) ──
 
-  /** 入力で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす** */
-  change(input: Input): Body {
-    return this.explain(input).body
+  /** 自分で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす** */
+  change(change: Change): Body {
+    return this.explain(change).body
   }
 
   /** change と同じ。断った・変えた所を、決まりの名前付きで返す */
-  explain(input: Input): Changed {
+  explain(change: Change): Changed {
     const s = this.#s
     const notes: Note[] = []
     let next: State = s
-    for (const [key, value] of Object.entries(input) as [InputKey, unknown][]) {
+    for (const [key, value] of Object.entries(change) as [ChangeKey, unknown][]) {
       if (value === undefined || s[key] === value) continue
-      const rule = blockedBy(s, key)
+      const rule = blockedBy(s, key) ?? (key === 'stance' ? (ENTERED_BY_ACT[value as Stance] ?? null) : null)
       if (rule !== null) {
         notes.push({ rule, effect: 'refused', key })
         continue
@@ -441,4 +442,4 @@ function settleExplained(s: State): { state: State; notes: Note[] } {
   return { state: { ...s, aiming, gait }, notes }
 }
 
-export { GAITS, STANCES, GROUND_STANCES } from './rules'
+export { GAITS, STANCES } from './rules'
