@@ -40,6 +40,11 @@ export class PreviewStage {
   private readonly scene = new THREE.Scene()
   readonly ruler = new Ruler()
   private readonly sky = new THREE.HemisphereLight()
+  /** 床。足が埋まっていないか・浮いていないかを見るのに要る。**色は明かりの地面の色** (setLighting) */
+  private readonly floor = new THREE.Mesh(
+    new THREE.CircleGeometry(3, 48),
+    new THREE.MeshStandardMaterial({ color: 0x4a525d, roughness: 0.95 }),
+  )
   private readonly sun = new THREE.DirectionalLight()
   private readonly rim = new THREE.DirectionalLight()
   readonly bones = new Bones()
@@ -67,13 +72,8 @@ export class PreviewStage {
     // 明かりの値は viewmodel (lighting.ts) が持つ。ここは置くだけ (setLighting)
     this.scene.add(this.sky, this.sun, this.rim)
 
-    // 床。足が埋まっていないか・浮いていないかを見るのに要る
-    const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(3, 48),
-      new THREE.MeshStandardMaterial({ color: 0x4a525d, roughness: 0.95 }),
-    )
-    floor.rotation.x = -Math.PI / 2
-    this.scene.add(floor)
+    this.floor.rotation.x = -Math.PI / 2
+    this.scene.add(this.floor)
     this.scene.add(this.character.object)
     this.scene.add(this.ruler.object)
     this.scene.add(this.bones.object)
@@ -127,6 +127,8 @@ export class PreviewStage {
     this.sky.intensity = lighting.sky.intensity
     this.sky.color.set(lighting.sky.color)
     this.sky.groundColor.set(lighting.sky.ground)
+    // 地面の色は床の色にもなる (空の色が背景になるのと同じ、2026-12-29 本人「地面の色を変えても床が変わらない」)
+    ;(this.floor.material as THREE.MeshStandardMaterial).color.set(lighting.sky.ground)
     // 太陽の色は空と同じ
     const lights = [
       [this.sun, lighting.sun, lighting.sky.color],
