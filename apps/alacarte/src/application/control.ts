@@ -53,6 +53,8 @@ export type PolicyId =
   | 'aim-after-act'
   /** ローリングを繰り返している時は、転がり終わったらまた転がる (試写の見せ方) */
   | 'roll-again'
+  /** 倒れたら、構えのボタンは押し直すまで効かない (押しっぱなしを引き継がない。mgo の knockDown と同じ) */
+  | 'aim-repress-after-down'
 
 /** 断った・変えた・足した理由。**どの層の、どの決まりか** */
 export type Reason =
@@ -108,6 +110,13 @@ export function handle(c: Control, cmd: Command): Result {
   return { control, events, entry: { command: cmd, outcome, reasons, before: c.body, after: step.body, events } }
 }
 
+/** 倒れた答え。構えのボタンを押していたら、押し直すまで効かないことを記録に出す */
+function downed(c: Control, o: Outcome): Step {
+  const step = tried(c, o)
+  if (!o.ok || !c.aimHeld) return step
+  return { ...step, reasons: [...step.reasons, { layer: 'application', rule: 'aim-repress-after-down', effect: 'applied' }] }
+}
+
 /** domain の出来事の答えを、体の変化と理由にする */
 function tried(c: Control, o: Outcome): Step {
   return o.ok
@@ -120,9 +129,9 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
   switch (cmd.type) {
     case 'aim': {
       const aimed = followAim(c.body, cmd.held)
-      // 動作の間で今は構えられない — 動作が終わってから効く (記録に出す)
-      // 手を掛け終わってもぶら下がったままで構えられないので、手を掛ける間は数えない
-      const later = cmd.held && !aimed.body.aiming && c.body.act !== null && !['throw', 'reload', 'grab'].includes(c.body.act)
+      // 今は構えられないが、動作が終わった後の体なら構えられる — 動作が終わってから効く (記録に出す)。
+      // 動作の名前で決めない (動作を足しても直さなくて済むように)。終わった後の体を domain に聞く
+      const later = cmd.held && !aimed.body.aiming && c.body.act !== null && followAim(c.body.finish(), true).body.aiming
       const reasons: Reason[] = later ? [...aimed.reasons, { layer: 'application', rule: 'aim-after-act', effect: 'applied' }] : [...aimed.reasons]
       return to({ body: aimed.body, reasons }, { aimHeld: cmd.held })
     }
@@ -138,11 +147,11 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       return to(tried(c, c.body.climb()))
     case 'drop':
       return to(tried(c, c.body.drop()))
-    // 吹き飛ばされたら、繰り返しの転がりも止まる
+    // 吹き飛ばされたら、繰り返しの転がりも止まる。構えのボタンは押し直すまで効かない
     case 'blast':
-      return to(tried(c, c.body.blast()), { rolling: false })
+      return to(downed(c, c.body.blast()), { rolling: false, ...(c.body.blast().ok && { aimHeld: false }) })
     case 'die':
-      return to(tried(c, c.body.die()), { rolling: false })
+      return to(downed(c, c.body.die()), { rolling: false, ...(c.body.die().ok && { aimHeld: false }) })
     case 'standUp':
       return to(tried(c, c.body.standUp()))
     case 'tick': {

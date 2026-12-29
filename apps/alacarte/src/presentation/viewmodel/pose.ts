@@ -136,9 +136,9 @@ const DOWNED = 'sweep'
 
 /**
  * 死んだ時の型 (1 回流して最後で止める)。姿勢ごと。倒れている所から死ぬと伏せの prone_death (うつ伏せ) になる —
- * 仰向けから死ぬ型は無い。ぶら下がりから死ぬ型も無い (立ちの death を代わりに流す)
+ * 仰向けから死ぬ型は無い。ぶら下がったまま死ぬことは domain で起きない (落ちて伏せになる)。表を埋めるためだけの値
  */
-const DEATH: Record<Stance, Entry> = { stand: 'death', crouch: 'crouch_death', prone: 'prone_death', hang: standIn('death') }
+const DEATH: Record<Stance, Entry> = { stand: 'death', crouch: 'crouch_death', prone: 'prone_death', hang: 'prone_death' }
 
 
 /** 投げる物を構えていない時は、手の空いた型 (手榴弾は小さく、腕の形は素手と同じ) */

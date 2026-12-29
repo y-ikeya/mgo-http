@@ -4,7 +4,8 @@
  * - 中身は外から触れない (# の欄)。読むのは getter、変えるのはメソッドだけ。メソッドは**新しい体を返す** (元は変えない)
  * - 外では作れない (constructor は内側だけ)。湧く時は Body.spawn()。`{ ...body, act: null }` と書いても Body にならない
  * - 「今できること」は options() の 1 つの答え。外で canAim などを組み合わせて決まりを作らせない
- * - できるかどうかは rules.ts の表 (BLOCKED_BY・NEEDS の各表) を引くだけ。メソッドに if で決まりを書き足さない
+ * - できるかどうかは rules.ts の表を引くだけ — 状況でできないこと (BLOCKED_BY)、それをするのに要ること (NEEDS)、
+ *   物の決まり (USE・item.ts)。メソッドに if で決まりを書き足さない
  *
  * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
  * 決まりの表は rules.ts (棚の外に出さない)
@@ -19,12 +20,10 @@ import {
   FALLBACK_GAIT,
   GAITS_BY_STANCE,
   GROUND_STANCES,
-  HANG_STANCES,
   HEAD_HEIGHT,
-  NO_ROLL_STANCES,
+  NEEDS,
   NO_RUN,
   USE,
-  VAULT_STANCES,
   type Doing,
   type InputKey,
   type RuleId,
@@ -76,7 +75,7 @@ export interface Options {
   readonly hang: boolean
   readonly climb: boolean
   readonly standUp: boolean
-  /** 吹き飛ばされ得るか (死んでいなければ、何をしていても) */
+  /** 吹き飛ばされ得るか (倒れていなければ、何をしていても) */
   readonly blast: boolean
 }
 
@@ -184,7 +183,7 @@ export class Body {
       hang: this.hang().ok,
       climb: this.climb().ok,
       standUp: this.standUp().ok,
-      blast: s.down !== 'dead',
+      blast: this.blast().ok,
     }
   }
 
@@ -276,10 +275,8 @@ export class Body {
   /** 転がる。**伏せたまま・構えたまま・できない状況では転がれない。リロードの間なら、リロードは止まる** */
   roll(): Outcome {
     const s = this.#s
-    const blocked = blockedBy(s, 'roll')
-    if (blocked) return refuse(blocked)
-    if (NO_ROLL_STANCES.includes(s.stance)) return refuse('no-roll-prone')
-    if (s.aiming) return refuse('no-roll-aiming')
+    const rule = check(s, 'roll')
+    if (rule) return refuse(rule)
     const cancelled = cancels(s, 'roll')
     return Body.#done({ ...(cancelled?.state ?? s), act: 'roll', ...QUIET }, 'roll', cancelled ? [cancelled.note] : [])
   }
@@ -287,10 +284,8 @@ export class Body {
   /** 跳び越える (up: 上へ乗り越える)。**立ち・しゃがみから、構えていない時だけ** (mgo の movesTable と同じ) */
   vault(up: boolean): Outcome {
     const s = this.#s
-    const blocked = blockedBy(s, 'vault')
-    if (blocked) return refuse(blocked)
-    if (!VAULT_STANCES.includes(s.stance)) return refuse('vault-stance')
-    if (s.aiming) return refuse('no-vault-aiming')
+    const rule = check(s, 'vault')
+    if (rule) return refuse(rule)
     return Body.#done({ ...s, act: up ? 'vaultUp' : 'vault', ...QUIET }, up ? 'vaultUp' : 'vault')
   }
 
@@ -301,10 +296,13 @@ export class Body {
    */
   hang(): Outcome {
     const s = this.#s
-    const blocked = blockedBy(s, 'hang')
-    if (blocked) return refuse(blocked)
-    if (!HANG_STANCES.includes(s.stance)) return refuse('hang-stance')
-    const notes: Note[] = s.aiming ? [{ rule: 'hanging', effect: 'adjusted', key: 'aiming' }] : []
+    const rule = check(s, 'hang')
+    if (rule) return refuse(rule)
+    // 構えは解け、動きは止まる (両手は縁に掛かる。動くのは横へだけ)
+    const notes: Note[] = [
+      ...(s.aiming ? [{ rule: 'hanging', effect: 'adjusted', key: 'aiming' } as const] : []),
+      ...(s.gait !== 'still' ? [{ rule: 'hanging', effect: 'adjusted', key: 'gait' } as const] : []),
+    ]
     return Body.#done({ ...s, stance: 'hang', aiming: false, gait: 'still', act: 'grab', ...QUIET }, 'hang', notes)
   }
 
@@ -320,46 +318,50 @@ export class Body {
 
   private leaveHang(act: 'climb' | 'drop'): Outcome {
     const s = this.#s
-    const blocked = blockedBy(s, 'climb')
-    if (blocked) return refuse(blocked)
-    if (s.stance !== 'hang') return refuse('not-hanging')
+    const rule = check(s, 'climb')
+    if (rule) return refuse(rule)
     return Body.#done({ ...s, act, ...QUIET }, act)
   }
 
   /**
    * 吹き飛ばされて倒れる (爆風など)。**何をしていても、途中でも倒れる** — 外からの出来事なので表を引かない
-   * (2026-12-29 本人)。死んでいたら何も起きない。倒れると伏せと同じ低さ・止まる・構えは解ける
+   * (2026-12-29 本人)。**倒れている間 (起き上がる途中も) と死んでいる時は何も起きない** (mgo の knockDown と同じ)。
+   * 倒れると伏せと同じ低さ・止まる・構えは解ける
    */
   blast(): Outcome {
     const s = this.#s
-    if (s.down === 'dead') return refuse('dead')
+    if (s.down !== 'none') return refuse(s.down)
     return Body.#done({ ...s, down: 'downed', stance: 'prone', gait: 'still', aiming: false, act: null, ...QUIET }, 'knocked', interrupted(s))
   }
 
-  /** 死ぬ。**何をしていても、途中でも**。死んだ時の姿勢はそのまま (見た目が倒れ方を選ぶ) */
+  /**
+   * 死ぬ。**何をしていても、途中でも**。死んだ時の姿勢はそのまま (見た目が倒れ方を選ぶ)。
+   * **ぶら下がっていたら落ちて伏せ** (縁に掛かったまま死んでいることはない)
+   */
   die(): Outcome {
     const s = this.#s
     if (s.down === 'dead') return refuse('dead')
-    return Body.#done({ ...s, down: 'dead', gait: 'still', aiming: false, act: null, ...QUIET }, 'died', interrupted(s))
+    const stance: Stance = s.stance === 'hang' ? 'prone' : s.stance
+    return Body.#done({ ...s, stance, down: 'dead', gait: 'still', aiming: false, act: null, ...QUIET }, 'died', interrupted(s))
   }
 
   /** 起き上がる (倒れている時だけ)。途中では止められず、終わると立つ */
   standUp(): Outcome {
     const s = this.#s
-    const blocked = blockedBy(s, 'standUp')
-    if (blocked) return refuse(blocked)
-    if (s.down !== 'downed') return refuse('not-downed')
+    const rule = check(s, 'standUp')
+    if (rule) return refuse(rule)
     return Body.#done({ ...s, act: 'standUp', ...QUIET }, 'standUp')
   }
 
   /**
-   * 最中の動作が終わった。動作ごとの後の姿勢 (AFTER) になる。起き上がりが終われば倒れていない。
+   * 最中の動作が終わった (型が流れ終わった)。動作ごとの後の姿勢 (AFTER) になる。起き上がりが終われば倒れていない。
+   * **リロードは終えない** — リロードの長さと弾が移る時は domain が持つ (tick)。型の終わりで終えると弾が移らないまま終わる。
    * **構えはそのまま** — 投げ終わりに構え直すか (ボタンを押したままか・残りがあるか) は
    * 操作の方針なので application が決める (2026-12-29 本人「残弾 0 なら振りかぶらない、は domain じゃない」)
    */
   finish(): Body {
     const s = this.#s
-    if (s.act === null) return this
+    if (s.act === null || s.act === 'reload') return this
     const stance = AFTER[s.act] ?? s.stance
     const down: Down = s.act === 'standUp' ? 'none' : s.down
     return new Body({ ...s, stance, down, act: null, ...QUIET })
@@ -369,7 +371,6 @@ export class Body {
 // ── 内側の問い (棚の外に出さない) ──
 
 const refuse = (rule: RuleId): Outcome => ({ ok: false, rule })
-
 
 /** 今の状況 (最中の動作・ぶら下がり・倒れている・死んでいる) */
 function situationsOf(s: State): Situation[] {
@@ -389,6 +390,21 @@ function blockedBy(s: State, doing: Doing): RuleId | null {
     if (row.blocks.includes(doing)) return row.rule
   }
   return null
+}
+
+/** それをするのに要ること (NEEDS) が足りなければ、その決まりの名前 */
+function lacks(s: State, doing: Doing): RuleId | null {
+  for (const need of NEEDS[doing] ?? []) {
+    if (need.stances && !need.stances.includes(s.stance)) return need.rule
+    if (need.aiming !== undefined && s.aiming !== need.aiming) return need.rule
+    if (need.down !== undefined && s.down !== need.down) return need.rule
+  }
+  return null
+}
+
+/** できないなら、その決まりの名前。状況 (BLOCKED_BY) を先に、要ること (NEEDS) を後に見る */
+function check(s: State, doing: Doing): RuleId | null {
+  return blockedBy(s, doing) ?? lacks(s, doing)
 }
 
 /** そのことで止まる動作があれば止める (リロード) */

@@ -6,7 +6,7 @@
  * 写してはいない (apps ごとに domain を持つ、2026-12-28 本人)。統合の時に突き合わせる (PORTED.md)
  */
 import type { Kind } from '../item'
-import type { Act, Event, Gait, Stance } from './types'
+import type { Act, Down, Event, Gait, Stance } from './types'
 
 /**
  * 決まりの名前。**体が断った・変えた時に、どの決まりでそうしたかを返す** (試写の記録に出す、2026-12-29 本人)。
@@ -122,7 +122,8 @@ const allBut = (...allowed: Doing[]) => ALL.filter((d) => !allowed.includes(d))
  * - 死んでいる: 何もできない
  *
  * 吹き飛ばされる (倒れる・死ぬ) のは外からの出来事なので、この表を引かない — **何をしていても吹き飛ぶ**
- * (2026-12-29 本人「grenade に当たったら、vault の途中でも hang の途中でも roll の途中でも吹っ飛ぶ」)
+ * (2026-12-29 本人「grenade に当たったら、vault の途中でも hang の途中でも roll の途中でも吹っ飛ぶ」)。
+ * **ただし倒れている間 (起き上がる途中も) は、もう吹き飛ばない** (mgo の knockDown と同じ。2026-12-29 本人 OK)
  */
 export const BLOCKED_BY: Record<Situation, { readonly rule: RuleId; readonly blocks: readonly Doing[] }> = {
   roll: { rule: 'busy-roll', blocks: allBut('gait') },
@@ -166,12 +167,37 @@ export const USE: Record<Kind, { readonly event: Event; readonly needsAim: boole
   throwable: { event: 'throw', needsAim: true, act: 'throw' },
 }
 
-/** 跳び越える・ぶら下がるのができる姿勢 (mgo の movesTable と同じ) */
-export const VAULT_STANCES: readonly Stance[] = ['stand', 'crouch']
-export const HANG_STANCES: readonly Stance[] = ['stand', 'crouch']
+/** 「それをするのに要ること」の 1 つ。書いた所だけを見る (姿勢がこのどれか・構えがこう・倒れ方がこう) */
+export interface Need {
+  readonly rule: RuleId
+  readonly stances?: readonly Stance[]
+  readonly aiming?: boolean
+  readonly down?: Down
+}
 
-/** 転がれない姿勢。**伏せたまま前へは転がれない** (伏せの転がりは横への寝返りで、別の動き) */
-export const NO_ROLL_STANCES: readonly Stance[] = ['prone']
+/**
+ * **することごとの、それをするのに要ること** (と、足りない時の決まりの名前)。上から順に見て、最初に足りない所で断る。
+ * 状況でできないこと (BLOCKED_BY) を先に見て、通ったらここを見る。
+ * 物の決まり (構えないと使えない・残り・弾倉・予備) は物の表 (USE・item.ts の ITEMS) を引く
+ *
+ * - 転がる: 立ち・しゃがみから (**伏せたまま前へは転がれない**。伏せの転がりは横への寝返りで、別の動き)。構えていない時
+ * - 跳び越える・ぶら下がる: 立ち・しゃがみから (mgo の movesTable と同じ)。跳び越えるは構えていない時
+ * - 登る・手を離す: ぶら下がっている時
+ * - 起き上がる: 倒れている時 (死んでいたら BLOCKED_BY.dead で先に断る)
+ */
+export const NEEDS: Partial<Record<Doing, readonly Need[]>> = {
+  roll: [
+    { rule: 'no-roll-prone', stances: ['stand', 'crouch'] },
+    { rule: 'no-roll-aiming', aiming: false },
+  ],
+  vault: [
+    { rule: 'vault-stance', stances: ['stand', 'crouch'] },
+    { rule: 'no-vault-aiming', aiming: false },
+  ],
+  hang: [{ rule: 'hang-stance', stances: ['stand', 'crouch'] }],
+  climb: [{ rule: 'not-hanging', stances: ['hang'] }],
+  standUp: [{ rule: 'not-downed', down: 'downed' }],
+}
 
 /**
  * 姿勢ごとの**判定の頭の高さ** (m、床から)。遮蔽越しに見えるか・頭に当たったかはこの高さで決まる。

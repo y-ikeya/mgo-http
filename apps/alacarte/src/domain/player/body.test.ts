@@ -221,6 +221,11 @@ describe('ぶら下がる', () => {
     expect(fromAim.ok && look(fromAim.body).aiming).toBe(false)
   })
 
+  test('歩いていてもぶら下がると止まる。構えも解ける (記録に出す) — hanging', () => {
+    const o = aimed().change({ gait: 'walk' }).hang()
+    expect(o.ok && o.notes.map((n) => `${n.rule}:${n.key}`)).toEqual(['hanging:aiming', 'hanging:gait'])
+  })
+
   test('ぶら下がっている間は横へ動く (歩く) だけ。走れない・構えられない・撃てない・姿勢を変えられない — hanging', () => {
     expect(hanging().options().gaits).toEqual(['still', 'walk'])
     expect(hanging().explain({ gait: 'run' }).notes.map((n) => n.rule)).toEqual(['hang-no-run'])
@@ -276,9 +281,16 @@ describe('吹き飛ぶ (倒れる・死ぬ)', () => {
     expect(up.down).toBe('none')
   })
 
-  test('起き上がっている途中でも、また吹き飛ぶ', () => {
-    const rising = after(after(spawn().blast()).standUp())
-    expect(after(rising.blast()).act).toBeNull()
+  test('倒れている間・起き上がる途中は、もう吹き飛ばない — downed (mgo と同じ)', () => {
+    const downed = after(spawn().blast())
+    expect(refused(downed.blast())).toBe('downed')
+    expect(refused(after(downed.standUp()).blast())).toBe('downed')
+    expect(downed.options().blast).toBe(false)
+  })
+
+  test('ぶら下がったまま死ぬと、落ちて伏せ', () => {
+    const dead = after(after(spawn().hang()).finish().die())
+    expect([dead.stance, dead.down]).toEqual(['prone', 'dead'])
   })
 
   test('死ぬと何もできない — dead。死んだ時の姿勢はそのまま', () => {
@@ -289,5 +301,14 @@ describe('吹き飛ぶ (倒れる・死ぬ)', () => {
     expect(refused(dead.standUp())).toBe('dead')
     expect(dead.explain({ aiming: true }).notes.map((n) => n.rule)).toEqual(['dead'])
     expect(dead.options()).toMatchObject({ gaits: [], stances: [], helds: [], aim: false, blast: false })
+  })
+})
+
+describe('型の終わり (finish)', () => {
+  test('リロードは型の終わりでは終わらない (弾が移らないまま終わらせない)', () => {
+    let body = aimed()
+    for (let i = 0; i < 5; i++) body = after(body.use())
+    const reloading = after(body.reload())
+    expect(reloading.finish().act).toBe('reload')
   })
 })

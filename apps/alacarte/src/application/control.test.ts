@@ -155,3 +155,18 @@ describe('跳び越える・ぶら下がる・吹き飛ぶ', () => {
     expect(handle(c, { type: 'standUp' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'dead' }] })
   })
 })
+
+describe('倒れた時の構え', () => {
+  test('構えのボタンを押したまま倒れたら、押し直すまで構えない (aim-repress-after-down)', () => {
+    let c = run(start(Body.spawn(), false), { type: 'aim', held: true })
+    expect(handle(c, { type: 'blast' }).entry.reasons.map((r) => `${r.layer}:${r.rule}`)).toEqual(['application:aim-repress-after-down'])
+    c = run(c, { type: 'blast' }, { type: 'standUp' }, { type: 'actDone' })
+    expect(c.body.aiming).toBe(false)
+    expect(run(c, { type: 'aim', held: true }).body.aiming).toBe(true)
+  })
+
+  test('手を掛けている間に押した構えは、後で効くとは言わない (ぶら下がったままは構えられない)', () => {
+    const c = run(start(Body.spawn(), false), { type: 'hang' })
+    expect(handle(c, { type: 'aim', held: true }).entry.reasons.map((r) => r.rule)).toEqual(['hanging'])
+  })
+})
