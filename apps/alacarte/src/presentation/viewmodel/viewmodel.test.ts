@@ -16,7 +16,8 @@ import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown, SKINS } from './pre
 
 /** 素材の体が持っている型の名前 (glb の中の animations) */
 function clipsIn(skin: string): Set<string> {
-  const bytes = readFileSync(new URL(`../../../../../packages/assets/models/${skin}.glb`, import.meta.url))
+  // 試写が読むのは alacarte の写し (その場の型、tools/in_place.ts)
+  const bytes = readFileSync(new URL(`../../../public/models/${skin}.glb`, import.meta.url))
   const length = bytes.readUInt32LE(12)
   const json = JSON.parse(bytes.subarray(20, 20 + length).toString('utf8')) as { animations: { name: string }[] }
   return new Set(json.animations.map((a) => a.name))

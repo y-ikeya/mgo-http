@@ -12,16 +12,21 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Pose, Shot } from '../viewmodel/pose'
 import { M4_HOLDS } from './holds'
 
-/** 素材は根元の /models/... (mgo と同じ道。vite.config.ts) */
+/** 銃などの共有の素材は根元の /models/... (mgo と同じ道。vite.config.ts) */
 const MODELS = '/models/'
+/**
+ * 体は alacarte の写し (/alacarte/models/...)。**全部の型がその場の型** (tools/in_place.ts で共有の glb から書き出す)。
+ * 共有の glb は mgo が前への移動を読むので、移動を消した写しを alacarte に持つ (2026-12-29 本人)
+ */
+const SKIN_MODELS = `${import.meta.env.BASE_URL}models/`
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const cache = new Map<string, Promise<GLTF>>()
-function load(name: string): Promise<GLTF> {
-  let hit = cache.get(name)
+function load(url: string): Promise<GLTF> {
+  let hit = cache.get(url)
   if (!hit) {
-    hit = loader.loadAsync(`${MODELS}${name}.glb`)
-    cache.set(name, hit)
+    hit = loader.loadAsync(url)
+    cache.set(url, hit)
   }
   return hit
 }
@@ -57,7 +62,7 @@ export class Character {
   async setSkin(skin: string): Promise<void> {
     if (skin === this.skin) return
     this.skin = skin
-    const [gltf, gun] = await Promise.all([load(skin), load('m4')])
+    const [gltf, gun] = await Promise.all([load(`${SKIN_MODELS}${skin}.glb`), load(`${MODELS}m4.glb`)])
     if (skin !== this.skin) return
     this.object.clear()
     // 骨と皮の結び付きごと写す (mgo と同じ SkeletonUtils.clone)。素の clone + 自前の結び直しは、
@@ -75,7 +80,7 @@ export class Character {
     this.onModel?.(model)
     this.mixer = new THREE.AnimationMixer(model)
     this.mixer.addEventListener('finished', (e) => this.onFinished?.(e.action.getClip().name))
-    this.clips = inPlaceClips(gltf.animations, upOfHips(model))
+    this.clips = new Map(gltf.animations.map((clip) => [clip.name, clip]))
     this.ledgeDrop = ledgeDropOf(model, this.clips)
     this.hand = model.getObjectByName('mixamorigRightHand') ?? null
     this.gun = gun.scene.clone(true)
@@ -232,66 +237,3 @@ function ledgeDropOf(model: THREE.Object3D, clips: Map<string, THREE.AnimationCl
   return Math.max(0, height)
 }
 
-/** 型を全部その場で流す形にする (inPlace) */
-function inPlaceClips(source: readonly THREE.AnimationClip[], up: THREE.Vector3): Map<string, THREE.AnimationClip> {
-  const out = new Map<string, THREE.AnimationClip>()
-  const base = hipsAt(source.find((c) => c.name === REST_CLIP))
-  for (const clip of source) {
-    out.set(clip.name, new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.map((t) => inPlace(t, up, base))))
-  }
-  return out
-}
-
-/**
- * 前後左右をそろえる先の型。**どの型も、立って待つ型の 1 コマ目の腰の前後左右に止める** (mgo の stripRootMotion と同じ、
- * idle の先頭にそろえる)。型ごとの 1 コマ目に止めると、1 コマ目が原点から離れている型 (跳び越える vault は 1.55m 前、
- * 乗り越える vault_up は 1.13m 前) で、押した瞬間に体が前へ跳んでいた (2026-12-29 本人「その場になってない」)
- */
-const REST_CLIP = 'rifle_relaxed_idle'
-
-function hipsAt(clip: THREE.AnimationClip | undefined): THREE.Vector3 | null {
-  const track = clip?.tracks.find((t) => /Hips\.position$/.test(t.name))
-  return track ? new THREE.Vector3(track.values[0], track.values[1], track.values[2]) : null
-}
-
-/**
- * **その場で流す (in-place)。** 腰 (Hips) の動きのうち、上下だけを残して前後左右を止める (止める所は REST_CLIP の腰)。
- *
- * 歩く・走る型は腰ごと前へ進む作り (Mixamo の root motion) なので、そのまま流すと体が画面の外へ
- * 歩いて行き、型の頭でぱっと戻る (2026-12-28 本人「run したら画面外 go してる」)。ゲームでは体の位置は
- * 動きの規則が決めるので、型の移動は使わない。
- *
- * **どの成分が「上」かは骨格による。** 骨格は Blender の向き (Z が上) のまま入っていて、腰の位置は親 (Armature)
- * の空間の数字。三つの数字のどれかを決め打ちにせず、世界の上 (+Y) を親の空間へ移した向き (up) で分ける
- */
-function inPlace(track: THREE.KeyframeTrack, up: THREE.Vector3, base: THREE.Vector3 | null): THREE.KeyframeTrack {
-  if (!/Hips\.position$/.test(track.name)) return track
-  const values = Float32Array.from(track.values)
-  const first = new THREE.Vector3(values[0], values[1], values[2])
-  // 1 コマ目の前後左右を、そろえる先 (立って待つ型の腰) へ移す。上下は型の 1 コマ目のまま
-  const anchor = base ? base.clone().addScaledVector(up, first.dot(up) - base.dot(up)) : first
-  const v = new THREE.Vector3()
-  for (let i = 0; i < values.length; i += 3) {
-    v.set(values[i]!, values[i + 1]!, values[i + 2]!).sub(first)
-    // 最初のコマからのずれのうち、上向きの分だけ残す。**内積を先に取る** — v.copy(up).multiplyScalar(v.dot(up)) と
-    // 1 行で書くと、copy が先に v を up で上書きして内積が常に 1 になり、上下の動きまで消えていた (2026-12-29、
-    // ローリングが宙で回っていた)
-    const height = v.dot(up)
-    v.copy(up).multiplyScalar(height).add(anchor)
-    values[i] = v.x
-    values[i + 1] = v.y
-    values[i + 2] = v.z
-  }
-  return new THREE.VectorKeyframeTrack(track.name, Array.from(track.times), Array.from(values))
-}
-
-/** 世界の上 (+Y) を、腰の親 (Armature) の空間の向きにする */
-function upOfHips(model: THREE.Object3D): THREE.Vector3 {
-  const hips = model.getObjectByName('mixamorigHips')
-  const up = new THREE.Vector3(0, 1, 0)
-  if (!hips?.parent) return up
-  model.updateWorldMatrix(true, true)
-  const rotation = new THREE.Quaternion()
-  hips.parent.matrixWorld.decompose(new THREE.Vector3(), rotation, new THREE.Vector3())
-  return up.applyQuaternion(rotation.invert()).normalize()
-}

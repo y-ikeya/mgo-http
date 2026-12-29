@@ -5,11 +5,13 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * 素材の置き場。**mgo と同じ物を、同じ道 (/models/...) で読む** (packages/assets)。
+ * 素材の置き場。**共有の物は mgo と同じ物を、同じ道 (/models/...) で読む** (packages/assets)。
  *
- * 本番は mgo の出力に /alacarte/ として同居するので、素材は根元の /models/... に既にある。
- * alacarte の出力に素材を写すと同じ 120MB を 2 回送ることになるので、publicDir は使わない
- * (使うと /alacarte/models/... に写される)。手元の vite だけ、根元の道で素材を配る口を足す
+ * 本番は mgo の出力に /alacarte/ として同居するので、共有の素材は根元の /models/... に既にある。
+ * 手元の vite だけ、根元の道で共有の素材を配る口を足す。
+ *
+ * **alacarte だけの素材は public/ に置く** (/alacarte/models/... で配られ、出力にも写される)。今は体の
+ * その場の型の写し (tools/in_place.ts、2 体で 6MB)。共有の glb は mgo が前への移動を読むので変えない (2026-12-29 本人)
  */
 const ASSETS = fileURLToPath(new URL('../../packages/assets', import.meta.url))
 const ASSET_ROOTS = ['/models/', '/audio/', '/textures/', '/basis/', '/icons/', '/favicon.svg']
@@ -43,7 +45,7 @@ function serveSharedAssets(): Plugin {
 export default defineConfig({
   base: '/alacarte/',
   plugins: [solid(), serveSharedAssets()],
-  publicDir: false,
+  publicDir: 'public',
   resolve: {
     // three/examples/jsm/* が three をもう一つ取り込むのを防ぐ (mgo と同じ)
     dedupe: ['three'],
