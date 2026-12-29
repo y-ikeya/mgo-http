@@ -127,9 +127,14 @@ export class PreviewStage {
     this.sky.intensity = lighting.sky.intensity
     this.sky.color.set(lighting.sky.color)
     this.sky.groundColor.set(lighting.sky.ground)
-    for (const [light, value] of [[this.sun, lighting.sun], [this.rim, lighting.rim]] as const) {
+    // 太陽の色は空と同じ
+    const lights = [
+      [this.sun, lighting.sun, lighting.sky.color],
+      [this.rim, lighting.rim, lighting.rim.color],
+    ] as const
+    for (const [light, value, color] of lights) {
       light.intensity = value.intensity
-      light.color.set(value.color)
+      light.color.set(color)
       const d = directionOf(value)
       // 平行光なので、向きだけが効く (距離は何でもよい)
       light.position.set(d.x * 5, d.y * 5, d.z * 5)

@@ -6,14 +6,18 @@
  * three は読まない。描く側 (scene) はここの値の通りに光を置くだけ
  */
 
-/** 向きのある光 (太陽・縁) */
-export interface DirectedLight {
+/** 向きのある光の、強さと向き */
+export interface Aim {
   /** 強さ (three の intensity) */
   readonly intensity: number
   /** 横の角度 (°)。体の正面が 0、右回り */
   readonly azimuth: number
   /** 高さ (°)。水平が 0、真上が 90 */
   readonly elevation: number
+}
+
+/** 向きと色のある光 (縁) */
+export interface DirectedLight extends Aim {
   /** 色 (#rrggbb) */
   readonly color: string
 }
@@ -26,8 +30,8 @@ export interface Lighting {
    * 下の色は地面から照り返す光の色。背景と空の光を分けていたら「一緒じゃない?」(2026-12-29 本人)
    */
   readonly sky: { readonly intensity: number; readonly color: string; readonly ground: string }
-  /** 主の光 */
-  readonly sun: DirectedLight
+  /** 主の光。**色は空と同じ** (2026-12-29 本人「空の色と太陽の色は一緒でいい」) */
+  readonly sun: Aim
   /** 背中からの縁の光 (暗い服の輪郭を背景から浮かせる) */
   readonly rim: DirectedLight
 }
@@ -41,7 +45,7 @@ const PRESETS: Record<LightingPreset, Lighting> = {
   preview: {
     exposure: 2.4,
     sky: { intensity: 2.2, color: '#dfe8f2', ground: '#4a4f56' },
-    sun: { intensity: 2.6, azimuth: 34, elevation: 48, color: '#ffffff' },
+    sun: { intensity: 2.6, azimuth: 34, elevation: 48 },
     rim: { intensity: 1.4, azimuth: -146, elevation: 35, color: '#bcd2ff' },
   },
   // mgo の晴れの舞台 (world/stage.ts の buildLights・clear、calibration.ts の露出 3.0)。
@@ -49,7 +53,7 @@ const PRESETS: Record<LightingPreset, Lighting> = {
   mgo: {
     exposure: 3.0,
     sky: { intensity: 1.2, color: '#bcd2e4', ground: '#6b6055' },
-    sun: { intensity: 3.6, azimuth: 56, elevation: 54, color: '#fff4e6' },
+    sun: { intensity: 3.6, azimuth: 56, elevation: 54 },
     rim: { intensity: 0, azimuth: -146, elevation: 35, color: '#bcd2ff' },
   },
 }
@@ -106,7 +110,8 @@ export function lightingQuery(lighting: Lighting): string {
 
 function isLighting(v: unknown): v is Lighting {
   const l = v as Lighting
-  const light = (d: DirectedLight | undefined) =>
-    !!d && [d.intensity, d.azimuth, d.elevation].every(Number.isFinite) && typeof d.color === 'string'
-  return !!l && Number.isFinite(l.exposure) && !!l.sky && Number.isFinite(l.sky.intensity) && light(l.sun) && light(l.rim)
+  const aim = (d: Aim | undefined) => !!d && [d.intensity, d.azimuth, d.elevation].every(Number.isFinite)
+  return (
+    !!l && Number.isFinite(l.exposure) && !!l.sky && Number.isFinite(l.sky.intensity) && aim(l.sun) && aim(l.rim) && typeof l.rim.color === 'string'
+  )
 }

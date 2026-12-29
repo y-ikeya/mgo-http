@@ -6,7 +6,7 @@
  * つまみごと作り直され、ドラッグが途切れてクリックになり、色の選び皿も閉じた (2026-12-29 本人)
  */
 import { For } from 'solid-js'
-import { LIGHT_RANGES, presetLighting, presetsOf, type DirectedLight, type Lighting } from '../viewmodel/lighting'
+import { LIGHT_RANGES, presetLighting, presetsOf, type Aim, type DirectedLight, type Lighting } from '../viewmodel/lighting'
 import './LightingPanel.css'
 
 type Range = { readonly min: number; readonly max: number; readonly step: number }
@@ -35,12 +35,14 @@ function Color(props: { value: string; set: (v: string) => void }) {
   return <input class="lp-color" type="color" value={props.value} onInput={(e) => props.set(e.currentTarget.value)} />
 }
 
-function Directed(props: { title: string; light: DirectedLight; set: (patch: Partial<DirectedLight>) => void }) {
+/** 向きのある光のつまみ。色 (color) を渡した時だけ色の選び皿も出す (太陽は空と同じ色なので出さない) */
+function Directed(props: { title: string; light: Aim; color?: string; set: (patch: Partial<DirectedLight>) => void }) {
   return (
     <div class="lp-group">
       <div class="lp-head">
         {props.title}
-        <Color value={props.light.color} set={(color) => props.set({ color })} />
+        {props.color !== undefined && <Color value={props.color} set={(color) => props.set({ color })} />}
+        {props.color === undefined && <span class="lp-sub">色は空と同じ</span>}
       </div>
       <Slider label="強さ" value={props.light.intensity} range={LIGHT_RANGES.intensity} set={(intensity) => props.set({ intensity })} />
       <Slider label="横" value={props.light.azimuth} range={LIGHT_RANGES.azimuth} unit="°" set={(azimuth) => props.set({ azimuth })} />
@@ -78,7 +80,7 @@ export default function LightingPanel(props: { lighting: Lighting; change: (next
           <Slider label="強さ" value={props.lighting.sky.intensity} range={LIGHT_RANGES.intensity} set={(intensity) => sky({ intensity })} />
         </div>
         <Directed title="太陽" light={props.lighting.sun} set={light('sun')} />
-        <Directed title="縁" light={props.lighting.rim} set={light('rim')} />
+        <Directed title="縁" light={props.lighting.rim} color={props.lighting.rim.color} set={light('rim')} />
       </details>
     </div>
   )
