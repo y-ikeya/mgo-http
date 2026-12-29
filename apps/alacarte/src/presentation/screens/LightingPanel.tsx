@@ -69,7 +69,6 @@ export default function LightingPanel(props: { lighting: Lighting; change: (next
       </div>
       <details class="lp-details">
         <summary>詳細</summary>
-        <Slider label="露出" value={props.lighting.exposure} range={LIGHT_RANGES.exposure} set={(exposure) => props.change({ ...props.lighting, exposure })} />
         <div class="lp-group">
           <div class="lp-head">
             空
