@@ -1,33 +1,39 @@
 /**
- * 体。**状態 (動き・姿勢・持ち物・構え・残り・最中の動作) と、振る舞いを 1 つにまとめる** (Go の struct とメソッドの形)。
+ * 体。**状態 (動き・姿勢・持ち物・構え・残り・最中の動作・倒れているか) と、振る舞いを 1 つにまとめる** (Go の struct とメソッドの形)。
  *
  * - 中身は外から触れない (# の欄)。読むのは getter、変えるのはメソッドだけ。メソッドは**新しい体を返す** (元は変えない)
  * - 外では作れない (constructor は内側だけ)。湧く時は Body.spawn()。`{ ...body, act: null }` と書いても Body にならない
  * - 「今できること」は options() の 1 つの答え。外で canAim などを組み合わせて決まりを作らせない
+ * - できるかどうかは rules.ts の表 (BLOCKED_BY・NEEDS の各表) を引くだけ。メソッドに if で決まりを書き足さない
  *
  * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
  * 決まりの表は rules.ts (棚の外に出さない)
  */
 import { HELDS, fullAmmo, gunOf, kindOf, type Ammo, type Held, type ItemId, type Kind } from '../item'
 import {
+  AFTER,
   AIMABLE,
-  BUSY,
+  BLOCKED_BY,
+  CANCELLED_BY,
+  DOWN_HEAD_HEIGHT,
   FALLBACK_GAIT,
-  GAITS,
   GAITS_BY_STANCE,
+  GROUND_STANCES,
+  HANG_STANCES,
   HEAD_HEIGHT,
-  INTERRUPTIBLE,
-  LOCKED_WHILE,
   NO_ROLL_STANCES,
-  STANCES,
+  NO_RUN,
   USE,
+  VAULT_STANCES,
+  type Doing,
   type InputKey,
   type RuleId,
+  type Situation,
 } from './rules'
-import type { Act, Event, Gait, Stance } from './types'
+import type { Act, Down, Event, Gait, GroundStance, Stance } from './types'
 
-/** 入力で変えられる所 (スティック・姿勢・持ち替え・構えのボタン) */
-export type Input = Partial<{ gait: Gait; stance: Stance; held: Held; aiming: boolean }>
+/** 入力で変えられる所 (スティック・姿勢・持ち替え・構えのボタン)。姿勢は地面の 3 つだけ */
+export type Input = Partial<{ gait: Gait; stance: GroundStance; held: Held; aiming: boolean }>
 
 /** 出来事を試した答え。**できたら後の体、できなければどの決まりで断ったか** */
 export type Outcome =
@@ -35,7 +41,7 @@ export type Outcome =
   | { readonly ok: false; readonly rule: RuleId }
 
 /**
- * 入力で体を変えた時の注記。**断った (頼んだ所を変えなかった)** か、**変えた (決まりに合わせて別の値にした)** か
+ * 体を変えた時の注記。**断った (頼んだ所を変えなかった)** か、**変えた (決まりに合わせて別の値にした)** か
  */
 export interface Note {
   readonly rule: RuleId
@@ -54,8 +60,8 @@ export interface Changed {
 export interface Options {
   /** 選べる動き */
   readonly gaits: readonly Gait[]
-  /** 選べる姿勢 (最中の動作で変えられなければ空) */
-  readonly stances: readonly Stance[]
+  /** 選べる姿勢 (変えられなければ空) */
+  readonly stances: readonly GroundStance[]
   /** 持ち替えられる物 (同上) */
   readonly helds: readonly Held[]
   /** 構えられるか */
@@ -64,10 +70,14 @@ export interface Options {
   readonly unaim: boolean
   /** 持っている物を使えるか (撃つ・投げる)。使うと何が起きるか (素手なら null) */
   readonly use: { readonly can: boolean; readonly event: Event } | null
-  /** 転がれるか */
   readonly roll: boolean
-  /** リロードできるか */
   readonly reload: boolean
+  readonly vault: boolean
+  readonly hang: boolean
+  readonly climb: boolean
+  readonly standUp: boolean
+  /** 吹き飛ばされ得るか (死んでいなければ、何をしていても) */
+  readonly blast: boolean
 }
 
 /** 時間を進めた答え。その間に起きた出来事 (弾が移った・リロードが終わった) */
@@ -83,11 +93,14 @@ interface State {
   readonly aiming: boolean
   readonly ammo: Ammo
   readonly act: Act | null
+  readonly down: Down
   /** 最中の動作が始まってからの時間 (秒)。リロードだけが数える (tick) */
   readonly elapsed: number
   /** このリロードで弾が移ったか */
   readonly loaded: boolean
 }
+
+const QUIET = { elapsed: 0, loaded: false } as const
 
 export class Body {
   readonly #s: State
@@ -96,9 +109,14 @@ export class Body {
     this.#s = settle(state)
   }
 
+  /** できた出来事の答え (constructor は内側だけなので、ここで作る) */
+  static #done(state: State, event: Event, notes: readonly Note[] = []): Outcome {
+    return { ok: true, body: new Body(state), event, notes }
+  }
+
   /** 湧いた時の体。立って止まり、M4 を持ち、物は満杯 */
   static spawn(): Body {
-    return new Body({ gait: 'still', stance: 'stand', held: 'm4', aiming: false, ammo: fullAmmo(), act: null, elapsed: 0, loaded: false })
+    return new Body({ gait: 'still', stance: 'stand', held: 'm4', aiming: false, ammo: fullAmmo(), act: null, down: 'none', ...QUIET })
   }
 
   // ── 読む ──
@@ -127,6 +145,10 @@ export class Body {
   get act(): Act | null {
     return this.#s.act
   }
+  /** 倒れているか */
+  get down(): Down {
+    return this.#s.down
+  }
   /** 持っている物の残り (手元。銃は弾倉の中。素手なら null) */
   get left(): number | null {
     return this.#s.held === 'none' ? null : this.#s.ammo[this.#s.held].inHand
@@ -139,31 +161,36 @@ export class Body {
   get actLength(): number | null {
     return this.#s.act === 'reload' ? (gunOf(this.#s.held)?.reload ?? null) : null
   }
-  /** 判定の頭の高さ (m)。姿勢だけで決まり、構えでは変わらない */
+  /** 判定の頭の高さ (m)。姿勢 (と倒れているか) だけで決まり、構えでは変わらない */
   get headHeight(): number {
-    return HEAD_HEIGHT[this.#s.stance]
+    return this.#s.down === 'none' ? HEAD_HEIGHT[this.#s.stance] : DOWN_HEAD_HEIGHT
   }
 
-  /** 今できること。**できない所の理由は、試せば分かる** (change の notes・use / roll の rule) */
+  /** 今できること。**できない所の理由は、試せば分かる** (explain の notes・各出来事の rule) */
   options(): Options {
     const s = this.#s
-    const locked = (key: InputKey) => s.act !== null && LOCKED_WHILE[s.act].includes(key)
+    const free = (d: Doing) => blockedBy(s, d) === null
     const kind = this.kind
     return {
-      gaits: gaitsOf(s),
-      stances: locked('stance') ? [] : STANCES,
-      helds: locked('held') ? [] : HELDS,
-      aim: !locked('aiming') && canAim(s.held),
-      unaim: !locked('aiming'),
+      gaits: free('gait') ? GAITS_BY_STANCE[s.stance] : [],
+      stances: free('stance') ? GROUND_STANCES : [],
+      helds: free('held') ? HELDS : [],
+      aim: free('aiming') && canAim(s.held),
+      unaim: free('aiming'),
       use: kind === null ? null : { can: this.use().ok, event: USE[kind].event },
       roll: this.roll().ok,
       reload: this.reload().ok,
+      vault: this.vault(false).ok,
+      hang: this.hang().ok,
+      climb: this.climb().ok,
+      standUp: this.standUp().ok,
+      blast: s.down !== 'dead',
     }
   }
 
   // ── 変える (新しい体を返す) ──
 
-  /** 入力で変える。**最中の動作で変えられない所は無視する。できない組み合わせになったら、動きの方を落とす** */
+  /** 入力で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす** */
   change(input: Input): Body {
     return this.explain(input).body
   }
@@ -172,49 +199,52 @@ export class Body {
   explain(input: Input): Changed {
     const s = this.#s
     const notes: Note[] = []
-    const allowed: Record<string, unknown> = {}
+    let next: State = s
     for (const [key, value] of Object.entries(input) as [InputKey, unknown][]) {
-      if (value === undefined) continue
-      if (s.act !== null && LOCKED_WHILE[s.act].includes(key)) {
-        // 同じ値を頼んだだけなら断ったことにしない
-        if (s[key] !== value) notes.push({ rule: BUSY[s.act], effect: 'refused', key })
-      } else allowed[key] = value
-    }
-    // 持ち替えるとリロードは止まる (弾が移る位置の前なら移らない)
-    let next = { ...s, ...allowed } as State
-    if (s.act === 'reload' && next.held !== s.held) {
-      notes.push({ rule: 'reload-cancelled', effect: 'adjusted' })
-      next = { ...next, act: null, elapsed: 0, loaded: false }
+      if (value === undefined || s[key] === value) continue
+      const rule = blockedBy(s, key)
+      if (rule !== null) {
+        notes.push({ rule, effect: 'refused', key })
+        continue
+      }
+      next = { ...next, [key]: value }
+      // 持ち替えるとリロードは止まる (弾が移る位置の前なら移らない)
+      const cancelled = cancels(next, key)
+      if (cancelled) {
+        notes.push(cancelled.note)
+        next = cancelled.state
+      }
     }
     const settled = settleExplained(next)
     return { body: new Body(settled.state), notes: [...notes, ...settled.notes] }
   }
 
-  /** 持っている物を使う (撃つ・投げる)。**構えていない時・最中の動作の間・残りが無い時はできない** */
+  /** 持っている物を使う (撃つ・投げる)。**構えていない時・できない状況・残りが無い時はできない** */
   use(): Outcome {
     const s = this.#s
     const kind = this.kind
-    if (kind === null) return { ok: false, rule: 'unarmed-no-use' }
-    if (s.act !== null) return { ok: false, rule: BUSY[s.act] }
+    if (kind === null) return refuse('unarmed-no-use')
+    const blocked = blockedBy(s, 'use')
+    if (blocked) return refuse(blocked)
     const id = s.held as ItemId
     const rule = USE[kind]
-    if (rule.needsAim && !s.aiming) return { ok: false, rule: 'needs-aim' }
+    if (rule.needsAim && !s.aiming) return refuse('needs-aim')
     const ammo = s.ammo[id]
-    if (ammo.inHand <= 0) return { ok: false, rule: 'empty' }
-    const body = new Body({ ...s, ammo: { ...s.ammo, [id]: { ...ammo, inHand: ammo.inHand - 1 } }, act: rule.act, elapsed: 0 })
-    return { ok: true, body, event: rule.event, notes: [] }
+    if (ammo.inHand <= 0) return refuse('empty')
+    return Body.#done({ ...s, ammo: { ...s.ammo, [id]: { ...ammo, inHand: ammo.inHand - 1 } }, act: rule.act, ...QUIET }, rule.event)
   }
 
-  /** リロードを始める。**銃だけ・弾倉が満杯でない・予備がある・最中の動作の間でない時** */
+  /** リロードを始める。**銃だけ・弾倉が満杯でない・予備がある・できる状況の時** */
   reload(): Outcome {
     const s = this.#s
     const gun = gunOf(s.held)
-    if (gun === null) return { ok: false, rule: 'reload-not-gun' }
-    if (s.act !== null) return { ok: false, rule: BUSY[s.act] }
+    if (gun === null) return refuse('reload-not-gun')
+    const blocked = blockedBy(s, 'reload')
+    if (blocked) return refuse(blocked)
     const ammo = s.ammo[s.held as ItemId]
-    if (ammo.inHand >= gun.magazine) return { ok: false, rule: 'magazine-full' }
-    if (ammo.reserve <= 0) return { ok: false, rule: 'no-reserve' }
-    return { ok: true, body: new Body({ ...s, act: 'reload', elapsed: 0, loaded: false }), event: 'reload', notes: [] }
+    if (ammo.inHand >= gun.magazine) return refuse('magazine-full')
+    if (ammo.reserve <= 0) return refuse('no-reserve')
+    return Body.#done({ ...s, act: 'reload', ...QUIET }, 'reload')
   }
 
   /**
@@ -238,42 +268,139 @@ export class Body {
     }
     if (elapsed >= gun.reload) {
       events.push('reloaded')
-      return { body: new Body({ ...s, ammo, act: null, elapsed: 0, loaded: false }), events }
+      return { body: new Body({ ...s, ammo, act: null, ...QUIET }), events }
     }
     return { body: new Body({ ...s, ammo, elapsed, loaded }), events }
   }
 
-  /** 転がる。**構えたまま・伏せたまま・最中の動作の間は転がれない** */
+  /** 転がる。**伏せたまま・構えたまま・できない状況では転がれない。リロードの間なら、リロードは止まる** */
   roll(): Outcome {
     const s = this.#s
-    // 止められる動作 (リロード) の間は転がれる。リロードは止まる
-    const interrupts = s.act !== null && INTERRUPTIBLE.includes(s.act)
-    if (s.act !== null && !interrupts) return { ok: false, rule: BUSY[s.act] }
-    if (NO_ROLL_STANCES.includes(s.stance)) return { ok: false, rule: 'no-roll-prone' }
-    if (s.aiming) return { ok: false, rule: 'no-roll-aiming' }
-    const notes: Note[] = interrupts ? [{ rule: 'reload-cancelled', effect: 'adjusted' }] : []
-    return { ok: true, body: new Body({ ...s, act: 'roll', elapsed: 0, loaded: false }), event: 'roll', notes }
+    const blocked = blockedBy(s, 'roll')
+    if (blocked) return refuse(blocked)
+    if (NO_ROLL_STANCES.includes(s.stance)) return refuse('no-roll-prone')
+    if (s.aiming) return refuse('no-roll-aiming')
+    const cancelled = cancels(s, 'roll')
+    return Body.#done({ ...(cancelled?.state ?? s), act: 'roll', ...QUIET }, 'roll', cancelled ? [cancelled.note] : [])
+  }
+
+  /** 跳び越える (up: 上へ乗り越える)。**立ち・しゃがみから、構えていない時だけ** (mgo の movesTable と同じ) */
+  vault(up: boolean): Outcome {
+    const s = this.#s
+    const blocked = blockedBy(s, 'vault')
+    if (blocked) return refuse(blocked)
+    if (!VAULT_STANCES.includes(s.stance)) return refuse('vault-stance')
+    if (s.aiming) return refuse('no-vault-aiming')
+    return Body.#done({ ...s, act: up ? 'vaultUp' : 'vault', ...QUIET }, up ? 'vaultUp' : 'vault')
+  }
+
+  /** 縁にぶら下がる。**立ち・しゃがみから**。構えは解ける (手は縁に掛かる) */
+  hang(): Outcome {
+    const s = this.#s
+    const blocked = blockedBy(s, 'hang')
+    if (blocked) return refuse(blocked)
+    if (!HANG_STANCES.includes(s.stance)) return refuse('hang-stance')
+    const notes: Note[] = s.aiming ? [{ rule: 'hanging', effect: 'adjusted', key: 'aiming' }] : []
+    return Body.#done({ ...s, stance: 'hang', aiming: false, gait: 'still' }, 'hang', notes)
+  }
+
+  /** (ぶら下がりから) 登る。終わるとしゃがむ */
+  climb(): Outcome {
+    return this.leaveHang('climb')
+  }
+
+  /** (ぶら下がりから) 手を離す。終わると立つ */
+  drop(): Outcome {
+    return this.leaveHang('drop')
+  }
+
+  private leaveHang(act: 'climb' | 'drop'): Outcome {
+    const s = this.#s
+    const blocked = blockedBy(s, 'climb')
+    if (blocked) return refuse(blocked)
+    if (s.stance !== 'hang') return refuse('not-hanging')
+    return Body.#done({ ...s, act, ...QUIET }, act)
   }
 
   /**
-   * 最中の動作が終わった。**構えはそのまま** — 投げ終わりに構え直すか (ボタンを押したままか・残りがあるか) は
+   * 吹き飛ばされて倒れる (爆風など)。**何をしていても、途中でも倒れる** — 外からの出来事なので表を引かない
+   * (2026-12-29 本人)。死んでいたら何も起きない。倒れると伏せと同じ低さ・止まる・構えは解ける
+   */
+  blast(): Outcome {
+    const s = this.#s
+    if (s.down === 'dead') return refuse('dead')
+    return Body.#done({ ...s, down: 'downed', stance: 'prone', gait: 'still', aiming: false, act: null, ...QUIET }, 'knocked', interrupted(s))
+  }
+
+  /** 死ぬ。**何をしていても、途中でも**。死んだ時の姿勢はそのまま (見た目が倒れ方を選ぶ) */
+  die(): Outcome {
+    const s = this.#s
+    if (s.down === 'dead') return refuse('dead')
+    return Body.#done({ ...s, down: 'dead', gait: 'still', aiming: false, act: null, ...QUIET }, 'died', interrupted(s))
+  }
+
+  /** 起き上がる (倒れている時だけ)。途中では止められず、終わると立つ */
+  standUp(): Outcome {
+    const s = this.#s
+    const blocked = blockedBy(s, 'standUp')
+    if (blocked) return refuse(blocked)
+    if (s.down !== 'downed') return refuse('not-downed')
+    return Body.#done({ ...s, act: 'standUp', ...QUIET }, 'standUp')
+  }
+
+  /**
+   * 最中の動作が終わった。動作ごとの後の姿勢 (AFTER) になる。起き上がりが終われば倒れていない。
+   * **構えはそのまま** — 投げ終わりに構え直すか (ボタンを押したままか・残りがあるか) は
    * 操作の方針なので application が決める (2026-12-29 本人「残弾 0 なら振りかぶらない、は domain じゃない」)
    */
   finish(): Body {
-    if (this.#s.act === null) return this
-    return new Body({ ...this.#s, act: null, elapsed: 0, loaded: false })
+    const s = this.#s
+    if (s.act === null) return this
+    const stance = AFTER[s.act] ?? s.stance
+    const down: Down = s.act === 'standUp' ? 'none' : s.down
+    return new Body({ ...s, stance, down, act: null, ...QUIET })
   }
 }
 
 // ── 内側の問い (棚の外に出さない) ──
 
+const refuse = (rule: RuleId): Outcome => ({ ok: false, rule })
+
+
+/** 今の状況 (最中の動作・ぶら下がり・倒れている・死んでいる) */
+function situationsOf(s: State): Situation[] {
+  const out: Situation[] = []
+  if (s.down === 'dead') out.push('dead')
+  if (s.down === 'downed') out.push('downed')
+  if (s.stance === 'hang') out.push('hanging')
+  if (s.act !== null) out.push(s.act)
+  return out
+}
+
+/** その状況でできないなら、その決まりの名前。**止められる動作を止めることは、できないことにしない** */
+function blockedBy(s: State, doing: Doing): RuleId | null {
+  for (const situation of situationsOf(s)) {
+    if (s.act === situation && CANCELLED_BY[s.act]?.includes(doing)) continue
+    const row = BLOCKED_BY[situation]
+    if (row.blocks.includes(doing)) return row.rule
+  }
+  return null
+}
+
+/** そのことで止まる動作があれば止める (リロード) */
+function cancels(s: State, doing: Doing): { state: State; note: Note } | null {
+  if (s.act === null || !CANCELLED_BY[s.act]?.includes(doing)) return null
+  return { state: { ...s, act: null, ...QUIET }, note: { rule: 'reload-cancelled', effect: 'adjusted' } }
+}
+
+/** 吹き飛ばされて途中で終わったこと */
+function interrupted(s: State): Note[] {
+  return s.act !== null || s.stance === 'hang' ? [{ rule: 'interrupted', effect: 'adjusted' }] : []
+}
+
 function canAim(held: Held): boolean {
   const kind = kindOf(held)
   return kind !== null && AIMABLE.includes(kind)
-}
-
-function gaitsOf(s: Pick<State, 'stance'>): readonly Gait[] {
-  return GAITS_BY_STANCE[s.stance]
 }
 
 /** 決まりに合わせる。持てない構えは解き、できない動きは落とす。**体を作る時は必ず通る** (constructor) */
@@ -288,10 +415,10 @@ function settleExplained(s: State): { state: State; notes: Note[] } {
   if (s.aiming && !aiming) notes.push({ rule: 'unarmed-no-aim', effect: 'adjusted', key: 'aiming' })
   let gait = s.gait
   if (!GAITS_BY_STANCE[s.stance].includes(gait)) {
-    notes.push({ rule: 'prone-no-run', effect: 'adjusted', key: 'gait' })
+    notes.push({ rule: NO_RUN[s.stance] ?? 'prone-no-run', effect: 'adjusted', key: 'gait' })
     gait = FALLBACK_GAIT
   }
   return { state: { ...s, aiming, gait }, notes }
 }
 
-export { GAITS, STANCES }
+export { GAITS, STANCES, GROUND_STANCES } from './rules'

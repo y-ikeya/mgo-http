@@ -193,3 +193,92 @@ describe('リロード', () => {
     expect(look(reloading.change({ stance: 'crouch', aiming: false }))).toMatchObject({ stance: 'crouch', aiming: false, act: 'reload' })
   })
 })
+
+describe('跳び越える', () => {
+  test('立ち・しゃがみから、構えていない時だけ — vault-stance / no-vault-aiming。終わると立つ', () => {
+    expect(after(spawn().change({ stance: 'crouch' }).vault(false)).act).toBe('vault')
+    expect(refused(spawn().change({ stance: 'prone' }).vault(false))).toBe('vault-stance')
+    expect(refused(aimed().vault(true))).toBe('no-vault-aiming')
+    expect(look(after(spawn().change({ stance: 'crouch' }).vault(true)).finish())).toMatchObject({ act: null, stance: 'stand' })
+  })
+
+  test('跳び越えている間は撃てない・転がれない — busy-vault', () => {
+    const vaulting = after(spawn().vault(false))
+    expect(refused(vaulting.roll())).toBe('busy-vault')
+    expect(refused(vaulting.use())).toBe('busy-vault')
+    expect(vaulting.explain({ aiming: true }).notes.map((n) => n.rule)).toEqual(['busy-vault'])
+  })
+})
+
+describe('ぶら下がる', () => {
+  const hanging = () => after(spawn().hang())
+
+  test('立ち・しゃがみからぶら下がる。伏せからはできない — hang-stance。構えは解ける', () => {
+    expect(look(hanging())).toMatchObject({ stance: 'hang', gait: 'still' })
+    expect(refused(spawn().change({ stance: 'prone' }).hang())).toBe('hang-stance')
+    const fromAim = aimed().hang()
+    expect(fromAim.ok && look(fromAim.body).aiming).toBe(false)
+  })
+
+  test('ぶら下がっている間は横へ動く (歩く) だけ。走れない・構えられない・撃てない・姿勢を変えられない — hanging', () => {
+    expect(hanging().options().gaits).toEqual(['still', 'walk'])
+    expect(hanging().explain({ gait: 'run' }).notes.map((n) => n.rule)).toEqual(['hang-no-run'])
+    expect(hanging().explain({ aiming: true, stance: 'stand' }).notes.map((n) => n.rule)).toEqual(['hanging', 'hanging'])
+    expect(refused(hanging().reload())).toBe('hanging')
+    expect(refused(hanging().roll())).toBe('hanging')
+  })
+
+  test('登る・手を離すはぶら下がっている時だけ — not-hanging。登るとしゃがみ、手を離すと立つ', () => {
+    expect(refused(spawn().climb())).toBe('not-hanging')
+    expect(look(after(hanging().climb()).finish())).toMatchObject({ stance: 'crouch', act: null })
+    expect(look(after(hanging().drop()).finish())).toMatchObject({ stance: 'stand', act: null })
+  })
+})
+
+describe('吹き飛ぶ (倒れる・死ぬ)', () => {
+  test('何をしていても、途中でも倒れる — 転がる・跳び越える・ぶら下がる・リロードの途中 (interrupted)', () => {
+    const busy = [after(spawn().roll()), after(spawn().vault(false)), after(spawn().hang()), after(after(aimed().use()).reload())]
+    for (const b of busy) {
+      const o = b.blast()
+      expect(o.ok && o.notes.map((n) => n.rule)).toEqual(['interrupted'])
+      expect(look(after(o))).toMatchObject({ act: null, stance: 'prone', aiming: false })
+      expect(after(o).down).toBe('downed')
+    }
+  })
+
+  test('倒れている間は構える・撃つ・持ち替えるはできる。動く・姿勢・転がる・リロードはできない — downed', () => {
+    const downed = after(after(aimed().use()).blast())
+    expect(downed.headHeight).toBe(0.3)
+    const aimedDown = downed.change({ aiming: true })
+    expect(aimedDown.aiming).toBe(true)
+    expect(aimedDown.use().ok).toBe(true)
+    expect(downed.change({ held: 'grenade' }).held).toBe('grenade')
+    expect(downed.explain({ gait: 'run', stance: 'stand' }).notes.map((n) => n.rule)).toEqual(['downed', 'downed'])
+    expect(refused(downed.roll())).toBe('downed')
+    expect(refused(downed.reload())).toBe('downed')
+  })
+
+  test('起き上がるのは倒れている時だけ — not-downed。途中では止められない (busy-stand-up)。終わると立つ', () => {
+    expect(refused(spawn().standUp())).toBe('not-downed')
+    const rising = after(after(spawn().blast()).standUp())
+    expect(rising.explain({ aiming: true }).notes.map((n) => n.rule)).toEqual(['busy-stand-up'])
+    const up = rising.finish()
+    expect(look(up)).toMatchObject({ stance: 'stand', act: null })
+    expect(up.down).toBe('none')
+  })
+
+  test('起き上がっている途中でも、また吹き飛ぶ', () => {
+    const rising = after(after(spawn().blast()).standUp())
+    expect(after(rising.blast()).act).toBeNull()
+  })
+
+  test('死ぬと何もできない — dead。死んだ時の姿勢はそのまま', () => {
+    const dead = after(spawn().change({ stance: 'crouch' }).die())
+    expect(dead.down).toBe('dead')
+    expect(dead.stance).toBe('crouch')
+    expect(refused(dead.blast())).toBe('dead')
+    expect(refused(dead.standUp())).toBe('dead')
+    expect(dead.explain({ aiming: true }).notes.map((n) => n.rule)).toEqual(['dead'])
+    expect(dead.options()).toMatchObject({ gaits: [], stances: [], helds: [], aim: false, blast: false })
+  })
+})

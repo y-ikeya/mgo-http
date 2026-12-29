@@ -5,8 +5,8 @@
  * 決まりの名前 → 文の対応はここ。Record にしているので、決まりを足して文を書き忘れると型で止まる
  */
 import type { Entry, PolicyId, Reason } from '../../application/control'
-import type { Body, RuleId } from '../../domain/player'
-import { GAIT_LABEL, HELD_LABEL, STANCE_LABEL } from './preview'
+import type { Act, Body, RuleId } from '../../domain/player'
+import { DOWN_LABEL, GAIT_LABEL, HELD_LABEL, HIT_LABEL, MOVE_LABEL, STANCE_LABEL } from './preview'
 
 const RULE_TEXT: Record<RuleId, string> = {
   'prone-no-run': '伏せたまま走れない → 這う',
@@ -23,12 +23,25 @@ const RULE_TEXT: Record<RuleId, string> = {
   'magazine-full': '弾倉が満杯',
   'no-reserve': '予備が無い',
   'reload-cancelled': 'リロードが止まった (弾が移る前なら移らない)',
+  'hang-no-run': 'ぶら下がったまま走れない → 横へ動く',
+  'vault-stance': '跳び越えるのは立ち・しゃがみから',
+  'no-vault-aiming': '構えたままは跳び越えられない',
+  'hang-stance': 'ぶら下がるのは立ち・しゃがみから',
+  'not-hanging': 'ぶら下がっていない',
+  'not-downed': '倒れていない',
+  'busy-vault': '跳び越えている間はできない',
+  'busy-climb': '登る・手を離す間はできない',
+  'busy-stand-up': '起き上がる間はできない (途中で止められない)',
+  hanging: 'ぶら下がっている間はできない',
+  downed: '倒れている間はできない',
+  dead: '死んでいる',
+  interrupted: '吹き飛ばされて、していたことが途中で終わった',
 }
 
 const POLICY_TEXT: Record<PolicyId, string> = {
   'empty-no-windup': '残りが 0 の投げる物は振りかぶらない',
   'reaim-after-throw': '構えを押したままなので構え直した',
-  'aim-after-roll': '転がり終わってから構える',
+  'aim-after-act': '動作が終わってから構える',
   'roll-again': '繰り返し中なので、また転がる',
 }
 
@@ -60,14 +73,33 @@ function commandText(entry: Entry): string {
       return HELD_LABEL[cmd.held]
     case 'reload':
       return 'リロード'
+    case 'vault':
+      return MOVE_LABEL[cmd.up ? 'vaultUp' : 'vault']
+    case 'hang':
+    case 'climb':
+    case 'drop':
+      return MOVE_LABEL[cmd.type]
+    case 'blast':
+    case 'die':
+    case 'standUp':
+      return HIT_LABEL[cmd.type]
     case 'tick':
       return entry.events.includes('loaded') ? '(弾が移った)' : entry.events.includes('reloaded') ? '(リロード終わり)' : '(時間)'
     case 'actDone':
-      return entry.before.act === null ? '(型の終わり)' : `(${{ roll: '転がり', throw: '投げ', reload: 'リロード' }[entry.before.act]}終わり)`
+      return entry.before.act === null ? '(型の終わり)' : `(${ACT_TEXT[entry.before.act]}の終わり)`
   }
 }
 
-const ACT_TEXT = { roll: '転がっている', throw: '投げている', reload: 'リロード中' } as const
+const ACT_TEXT: Record<Act, string> = {
+  roll: '転がる',
+  throw: '投げる',
+  reload: 'リロード',
+  vault: '跳び越える',
+  vaultUp: '乗り越える',
+  climb: '登る',
+  drop: '手を離す',
+  standUp: '起き上がる',
+}
 
 /** 体の見える所を、名前と文の組にする */
 function facts(b: Body): Record<string, string> {
@@ -79,6 +111,7 @@ function facts(b: Body): Record<string, string> {
     残り: b.left === null ? '-' : String(b.left),
     予備: b.reserve === null ? '-' : String(b.reserve),
     最中: b.act === null ? 'なし' : ACT_TEXT[b.act],
+    倒れ: DOWN_LABEL[b.down],
   }
 }
 

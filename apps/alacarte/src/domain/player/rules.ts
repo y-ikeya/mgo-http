@@ -2,7 +2,7 @@
  * 体の決まりの表。**棚の外には出さない** (index.ts は出さない)。Body のメソッドだけが読む。
  *
  * 決まりは表に書く (入口に if を増やさない。mgo の moves.ts と同じ考え)。
- * 数字と決まりは mgo の domain/player (stance.ts・locomotion.ts・moves.ts) を読んで書いた。
+ * 数字と決まりは mgo の domain/player (stance.ts・locomotion.ts・moves.ts・movesTable.ts) を読んで書いた。
  * 写してはいない (apps ごとに domain を持つ、2026-12-28 本人)。統合の時に突き合わせる (PORTED.md)
  */
 import type { Kind } from '../item'
@@ -15,48 +15,77 @@ import type { Act, Event, Gait, Stance } from './types'
 export type RuleId =
   /** GAITS_BY_STANCE: 伏せたまま走れない */
   | 'prone-no-run'
+  /** GAITS_BY_STANCE: ぶら下がったまま走れない (横へ動くだけ) */
+  | 'hang-no-run'
   /** AIMABLE: 素手では構えない */
   | 'unarmed-no-aim'
-  /** LOCKED_WHILE.roll: 転がっている間は姿勢・持ち物・構えを変えられない。ほかの動作もできない */
-  | 'busy-roll'
-  /** LOCKED_WHILE.throw: 投げている間は姿勢・持ち物を変えられない。ほかの動作もできない */
-  | 'busy-throw'
   /** USE: 素手では何も使えない */
   | 'unarmed-no-use'
   /** USE.needsAim: 構えていないと使えない (銃は撃てない、投げる物は投げられない) */
   | 'needs-aim'
   /** 残りが無ければ使えない (0 未満にならない) */
   | 'empty'
-  /** NO_ROLL_STANCES: 伏せたまま前へは転がれない */
+  /** NEEDS: 伏せたまま前へは転がれない */
   | 'no-roll-prone'
-  /** 構えたまま転がれない */
+  /** NEEDS: 構えたまま転がれない */
   | 'no-roll-aiming'
-  /** リロードの間は撃てない・ほかのリロードはできない */
-  | 'busy-reload'
   /** リロードは銃だけ */
   | 'reload-not-gun'
   /** 弾倉が満杯ならリロードしない (装弾数を超えない) */
   | 'magazine-full'
   /** 予備が無ければリロードできない */
   | 'no-reserve'
-  /** INTERRUPTIBLE: 転がる・持ち替えるとリロードは止まる。弾が移る位置の前なら弾は移らない */
+  /** NEEDS: 跳び越えるのは立ち・しゃがみから */
+  | 'vault-stance'
+  /** NEEDS: 構えたまま跳び越えられない */
+  | 'no-vault-aiming'
+  /** NEEDS: ぶら下がるのは立ち・しゃがみから */
+  | 'hang-stance'
+  /** NEEDS: 登る・手を離すのはぶら下がっている時だけ */
+  | 'not-hanging'
+  /** NEEDS: 起き上がるのは倒れている時だけ */
+  | 'not-downed'
+  /** BLOCKED_BY: 転がっている間 */
+  | 'busy-roll'
+  /** BLOCKED_BY: 投げている間 */
+  | 'busy-throw'
+  /** BLOCKED_BY: リロードの間 */
+  | 'busy-reload'
+  /** BLOCKED_BY: 跳び越えている間 */
+  | 'busy-vault'
+  /** BLOCKED_BY: 登っている・手を離している間 */
+  | 'busy-climb'
+  /** BLOCKED_BY: 起き上がっている間 (途中では止められない) */
+  | 'busy-stand-up'
+  /** BLOCKED_BY: ぶら下がっている間 (横へ動く・登る・手を離すだけ) */
+  | 'hanging'
+  /** BLOCKED_BY: 倒れている間 (構える・撃つ・持ち替える・起き上がるだけ) */
+  | 'downed'
+  /** BLOCKED_BY: 死んでいる (何もできない) */
+  | 'dead'
+  /** CANCELLED_BY: リロードが止まった。弾が移る位置の前なら弾は移らない */
   | 'reload-cancelled'
-
-/** 最中の動作の間、の決まりの名前 */
-export const BUSY: Record<Act, RuleId> = { roll: 'busy-roll', throw: 'busy-throw', reload: 'busy-reload' }
+  /** 吹き飛ばされて (倒れて・死んで)、していたことが途中で終わった */
+  | 'interrupted'
 
 export const GAITS = ['still', 'walk', 'run'] as const
-export const STANCES = ['stand', 'crouch', 'prone'] as const
+export const STANCES = ['stand', 'crouch', 'prone', 'hang'] as const
+/** 入力で選べる姿勢。ぶら下がるのは hang()、抜けるのは climb() / drop() */
+export const GROUND_STANCES = ['stand', 'crouch', 'prone'] as const
 
 /**
  * 姿勢ごとにできる動き。**伏せたまま走れない** — 伏せの動きは這うだけで、mgo でも伏せの速さは
- * 走りの 0.28 倍 (stance.ts の PRONE_SPEED_SCALE) の 1 段しかない。だから伏せの「歩く」が這うことになる
+ * 走りの 0.28 倍 (stance.ts の PRONE_SPEED_SCALE) の 1 段しかない。だから伏せの「歩く」が這うことになる。
+ * **ぶら下がりの「歩く」は横へ動く** (試写では右へ、2026-12-29 本人)
  */
 export const GAITS_BY_STANCE: Record<Stance, readonly Gait[]> = {
   stand: GAITS,
   crouch: GAITS,
   prone: ['still', 'walk'],
+  hang: ['still', 'walk'],
 }
+/** GAITS_BY_STANCE で落とした時の決まりの名前 */
+export const NO_RUN: Partial<Record<Stance, RuleId>> = { prone: 'prone-no-run', hang: 'hang-no-run' }
 
 /*
  * 構えたまま走れる。**構えで動きは制限しない** — mgo も、構えたままスティックを倒し切れば動けて、
@@ -71,23 +100,53 @@ export const AIMABLE: readonly Kind[] = ['gun', 'throwable']
 /** 入力で変えられる所 */
 export type InputKey = 'gait' | 'stance' | 'held' | 'aiming'
 
+/** 体がすること (入力と出来事)。表の列 */
+export type Doing = InputKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp'
+
+/** 体の状況。表の行。最中の動作と、ぶら下がり・倒れている・死んでいる */
+export type Situation = Act | 'hanging' | 'downed' | 'dead'
+
+const ALL: readonly Doing[] = ['gait', 'stance', 'held', 'aiming', 'use', 'reload', 'roll', 'vault', 'hang', 'climb', 'standUp']
+const allBut = (...allowed: Doing[]) => ALL.filter((d) => !allowed.includes(d))
+
 /**
- * 最中の動作の間、変えられない所。転がっている間は姿勢・持ち物・構えを変えられない。
- * 投げている間は姿勢と持ち物だけ — 構えのボタンは離せる (離したら投げ終わりに構えが解ける)。
- * 動き (スティック) はどちらでも変えられる (動作が終わった後の動きになる)
+ * **状況ごとに、できないこと** (と、その決まりの名前)。ここに無い組み合わせはできる。
+ *
+ * - 転がる・跳び越える・登る・起き上がる間: 動き (スティック) だけ変えられる (動作が終わった後の動きになる)
+ * - 投げている間: 構えのボタンは離せる (離したら投げ終わりに構えが解ける)
+ * - リロードの間: 姿勢・構えは変えられる。**転がる・持ち替えはでき、その時リロードは止まる** (CANCELLED_BY)
+ * - ぶら下がっている間: 横へ動く・登る・手を離すだけ
+ * - 倒れている間: 構える・撃つ・持ち替える・起き上がるだけ (mgo と同じく倒れたまま撃てる)
+ * - 死んでいる: 何もできない
+ *
+ * 吹き飛ばされる (倒れる・死ぬ) のは外からの出来事なので、この表を引かない — **何をしていても吹き飛ぶ**
+ * (2026-12-29 本人「grenade に当たったら、vault の途中でも hang の途中でも roll の途中でも吹っ飛ぶ」)
  */
-export const LOCKED_WHILE: Record<Act, readonly InputKey[]> = {
-  roll: ['stance', 'held', 'aiming'],
-  throw: ['stance', 'held'],
-  // リロードの間は何でも変えられる。持ち替えるとリロードは止まる (INTERRUPTIBLE)
-  reload: [],
+export const BLOCKED_BY: Record<Situation, { readonly rule: RuleId; readonly blocks: readonly Doing[] }> = {
+  roll: { rule: 'busy-roll', blocks: allBut('gait') },
+  throw: { rule: 'busy-throw', blocks: allBut('gait', 'aiming') },
+  reload: { rule: 'busy-reload', blocks: ['use', 'reload', 'vault', 'hang'] },
+  vault: { rule: 'busy-vault', blocks: allBut('gait') },
+  vaultUp: { rule: 'busy-vault', blocks: allBut('gait') },
+  climb: { rule: 'busy-climb', blocks: allBut('gait') },
+  drop: { rule: 'busy-climb', blocks: allBut('gait') },
+  standUp: { rule: 'busy-stand-up', blocks: allBut('gait') },
+  hanging: { rule: 'hanging', blocks: allBut('gait', 'climb') },
+  downed: { rule: 'downed', blocks: allBut('held', 'aiming', 'use', 'standUp') },
+  dead: { rule: 'dead', blocks: ALL },
 }
 
 /**
- * 止められる動作。**リロードの間は転がれるし、持ち替えられる** — その時リロードは止まり、弾が移る位置
+ * 止められる動作と、止めること。**リロードの間に転がる・持ち替えると、リロードは止まる** — 弾が移る位置
  * (item.ts の loadsAt) の前なら弾は移らない (2026-12-29 本人「動作の最初の部分だけでキャンセルしたら充填されない」)
  */
-export const INTERRUPTIBLE: readonly Act[] = ['reload']
+export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['roll', 'held'] }
+
+/**
+ * 動作が終わった後の姿勢 (変わらない動作は書かない)。跳び越え・手を離す・起き上がるは立って終わる。
+ * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
+ */
+export const AFTER: Partial<Record<Act, Stance>> = { vault: 'stand', vaultUp: 'stand', climb: 'crouch', drop: 'stand', standUp: 'stand' }
 
 /**
  * できない動きになった時に落とす先。走りながら伏せると、這う (伏せの歩き) に落ちる。
@@ -104,6 +163,10 @@ export const USE: Record<Kind, { readonly event: Event; readonly needsAim: boole
   throwable: { event: 'throw', needsAim: true, act: 'throw' },
 }
 
+/** 跳び越える・ぶら下がるのができる姿勢 (mgo の movesTable と同じ) */
+export const VAULT_STANCES: readonly Stance[] = ['stand', 'crouch']
+export const HANG_STANCES: readonly Stance[] = ['stand', 'crouch']
+
 /** 転がれない姿勢。**伏せたまま前へは転がれない** (伏せの転がりは横への寝返りで、別の動き) */
 export const NO_ROLL_STANCES: readonly Stance[] = ['prone']
 
@@ -112,6 +175,9 @@ export const NO_ROLL_STANCES: readonly Stance[] = ['prone']
  * **構えでは変えない** — 構えの出し入れが「頭を撃たせない技」にならないように (2026-12-29 本人)。
  *
  * mgo の domain/player/stance.ts の HEAD_HEIGHT と同じ値 (49b374a)。伏せの 0.5 は実測 (0.11) より高い —
- * 起き上がりの途中は頭が上がるので、その中間を採っている
+ * 起き上がりの途中は頭が上がるので、その中間を採っている。
+ * **ぶら下がりは mgo に値が無い** — 縁の高さで決まるので、舞台を作る時に決める (今は立ちと同じ仮の値)
  */
-export const HEAD_HEIGHT: Record<Stance, number> = { stand: 1.47, crouch: 0.94, prone: 0.5 }
+export const HEAD_HEIGHT: Record<Stance, number> = { stand: 1.47, crouch: 0.94, prone: 0.5, hang: 1.47 }
+/** 倒れている・死んでいる時の頭の高さ (mgo の HEAD_HEIGHT.down) */
+export const DOWN_HEAD_HEIGHT = 0.3

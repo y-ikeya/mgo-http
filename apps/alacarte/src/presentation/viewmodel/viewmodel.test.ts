@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { directionOf, lightingFrom, lightingQuery, presetLighting, presetOf } from './lighting'
 import { readFileSync } from 'node:fs'
-import { Body, GAITS, STANCES } from '../../domain/player'
+import { Body, GAITS, GROUND_STANCES } from '../../domain/player'
 import { HELDS } from '../../domain/item'
 import { poseOf } from './pose'
 import { logLineOf, stateLineOf } from './log'
@@ -40,12 +40,20 @@ describe('状態 → 流す型', () => {
   test('流す型はどの体の素材にもある (名前の打ち間違いが無い)', () => {
     for (const skin of SKINS.map((s) => s.id)) {
       const clips = clipsIn(skin)
-      for (const held of HELDS) for (const stance of STANCES) for (const gait of GAITS) {
+      const has = (b: Body) => expect([skin, poseOf(b).clip, clips.has(poseOf(b).clip)]).toEqual([skin, poseOf(b).clip, true])
+      const then = (b: Body, o: Outcome) => (o.ok ? o.body : b)
+      for (const held of HELDS) for (const stance of GROUND_STANCES) for (const gait of GAITS) {
         for (const aiming of [false, true]) {
           const body = Body.spawn().change({ held, stance, gait, aiming })
-          // 最中の動作 (転がる・投げる) の型も
-          for (const o of [body.roll(), body.use()]) expect(clips.has(poseOf(o.ok ? o.body : body).clip)).toBe(true)
-          expect(clips.has(poseOf(body).clip)).toBe(true)
+          has(body)
+          // 最中の動作 (転がる・投げる・跳び越える) と、吹き飛ぶ・死ぬ
+          for (const o of [body.roll(), body.use(), body.vault(false), body.vault(true), body.blast(), body.die()]) has(then(body, o))
+          // ぶら下がって待つ・横へ・登る・手を離す
+          const hanging = then(body, body.change({ aiming: false }).hang())
+          for (const b of [hanging, hanging.change({ gait: 'walk' }), then(hanging, hanging.climb()), then(hanging, hanging.drop())]) has(b)
+          // 倒れて構える・起き上がる・倒れたまま死ぬ
+          const downed = then(body, body.blast())
+          for (const b of [downed.change({ aiming: true }), then(downed, downed.standUp()), then(downed, downed.die())]) has(b)
         }
       }
     }
@@ -170,7 +178,7 @@ describe('記録', () => {
     const aimed = handle(start(Body.spawn(), false), { type: 'aim', held: true }).control
     const line = logLineOf(handle(aimed, { type: 'fire' }).entry)
     expect(line).toMatchObject({ command: '撃つ', outcomeText: 'succ', changes: ['残り: 30 → 29'] })
-    expect(stateLineOf(Body.spawn())).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし')
+    expect(stateLineOf(Body.spawn())).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし · 倒れ なし')
   })
 })
 

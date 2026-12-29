@@ -97,7 +97,8 @@ export default function CharacterPreview() {
   onSettled(() => {
     // 1 回だけ流す型は振りかぶりにもある。最中の動作 (転がる・投げる) の型が終わった時だけ知らせる
     // リロードの終わりは domain が時間で決める (tick) ので、型の終わりは知らせない
-    if (stage) stage.character.onFinished = () => (current.body.act === 'roll' || current.body.act === 'throw') && send({ type: 'actDone' })
+    // リロードの終わりは domain が時間で決める (tick)。ほかの動作は型の終わりで終わる
+    if (stage) stage.character.onFinished = () => current.body.act !== null && current.body.act !== 'reload' && send({ type: 'actDone' })
     // リロードは domain が時間で進める
     if (stage) stage.onFrame = (dt) => current.body.act === 'reload' && send({ type: 'tick', dt })
   })
@@ -159,6 +160,8 @@ export default function CharacterPreview() {
         {row('アクション', model().gaits, (motion) => send({ type: 'motion', motion }))}
         {row('姿勢', model().stances, (stance) => send({ type: 'stance', stance }))}
         {row('持ち物', model().helds, (held) => send({ type: 'held', held }))}
+        {row('物', model().moves, (move) => send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : { type: move }))}
+        {row('被弾', model().hits, (hit) => send({ type: hit }))}
         <div class="cp-row">
           <div class="cp-title">構え</div>
           <div class="cp-choices">

@@ -4,7 +4,7 @@
  * 画面 (screens) はここの答えを並べるだけで、押せるかどうかを自分で決めない。
  * 押せるかは domain (Body.options()) が答える。ここは写すだけで、決まりを組み立てない
  */
-import { Body, GAITS, STANCES, type Gait, type Stance } from '../../domain/player'
+import { Body, GAITS, GROUND_STANCES, type Down, type Gait, type GroundStance, type Stance } from '../../domain/player'
 import { HELDS, type Held } from '../../domain/item'
 import { poseOf } from './pose'
 
@@ -100,7 +100,21 @@ export function rulerOf(body: Body): Ruler {
 export type Motion = Gait | 'roll'
 const MOTIONS: readonly Motion[] = [...GAITS, 'roll']
 export const GAIT_LABEL: Record<Motion, string> = { still: '止まる', walk: '歩く', run: '走る', roll: 'ローリング' }
-export const STANCE_LABEL: Record<Stance, string> = { stand: '立つ', crouch: 'しゃがむ', prone: '伏せる' }
+export const STANCE_LABEL: Record<Stance, string> = { stand: '立つ', crouch: 'しゃがむ', prone: '伏せる', hang: 'ぶら下がる' }
+
+/**
+ * 跳び越える・ぶら下がるのボタン。**目の前に物 (窓枠・縁) があるかは見ない** — 試写には物が無いので、あるものとする。
+ * あるかどうかは舞台の話で、舞台を作る時に application で確かめる
+ */
+export type Move = 'vault' | 'vaultUp' | 'hang' | 'climb' | 'drop'
+export const MOVES: readonly Move[] = ['vault', 'vaultUp', 'hang', 'climb', 'drop']
+export const MOVE_LABEL: Record<Move, string> = { vault: '跳び越える', vaultUp: '乗り越える', hang: 'ぶら下がる', climb: '登る', drop: '手を離す' }
+
+/** 吹き飛ぶ・死ぬ (外からの出来事。試写ではボタンで起こす) と、起き上がる */
+export type Hit = 'blast' | 'die' | 'standUp'
+export const HITS: readonly Hit[] = ['blast', 'die', 'standUp']
+export const HIT_LABEL: Record<Hit, string> = { blast: '吹き飛ぶ', die: '死ぬ', standUp: '起き上がる' }
+export const DOWN_LABEL: Record<Down, string> = { none: 'なし', downed: '倒れている', dead: '死んでいる' }
 export const HELD_LABEL: Record<Held, string> = { m4: 'M4', grenade: '手榴弾', none: '素手' }
 
 export interface Choice<T> {
@@ -113,7 +127,9 @@ export interface Choice<T> {
 
 export interface PreviewModel {
   readonly gaits: readonly Choice<Motion>[]
-  readonly stances: readonly Choice<Stance>[]
+  readonly stances: readonly Choice<GroundStance>[]
+  readonly moves: readonly Choice<Move>[]
+  readonly hits: readonly Choice<Hit>[]
   readonly helds: readonly Choice<Held>[]
   /** 構えない / 構える */
   readonly aims: readonly Choice<boolean>[]
@@ -145,7 +161,7 @@ export function startFrom(query: URLSearchParams): { body: Body; rolling: boolea
     return from.find((v) => v === value)
   }
   const gait = pick('gait', GAITS)
-  const stance = pick('stance', STANCES)
+  const stance = pick('stance', GROUND_STANCES)
   const held = pick('held', HELDS)
   const aiming = query.get('aim') === '1'
   const patch = { ...(stance && { stance }), ...(gait && { gait }), ...(held && { held }), aiming }
@@ -166,7 +182,15 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
   const can = body.options()
   const pose = poseOf(body)
   const motion: Motion = body.act === 'roll' || rolling ? 'roll' : body.gait
-  const condition = [HELD_LABEL[body.held], ...(body.aiming ? ['構える'] : []), STANCE_LABEL[body.stance], GAIT_LABEL[motion]].join(' · ')
+  const condition = [
+    HELD_LABEL[body.held],
+    ...(body.aiming ? ['構える'] : []),
+    STANCE_LABEL[body.stance],
+    ...(body.down === 'none' ? [] : [DOWN_LABEL[body.down]]),
+    body.act !== null && body.act in MOVE_LABEL ? MOVE_LABEL[body.act as Move] : body.act === 'standUp' ? '起き上がる' : GAIT_LABEL[motion],
+  ].join(' · ')
+  const moveCan: Record<Move, boolean> = { vault: can.vault, vaultUp: can.vault, hang: can.hang, climb: can.climb, drop: can.climb }
+  const hitCan: Record<Hit, boolean> = { blast: can.blast, die: can.blast, standUp: can.standUp }
   return {
     gaits: MOTIONS.map((id) => ({
       id,
@@ -174,7 +198,14 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
       on: motion === id,
       off: id === 'roll' ? !rolling && !can.roll : !can.gaits.includes(id),
     })),
-    stances: STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: !can.stances.includes(id) })),
+    stances: GROUND_STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: !can.stances.includes(id) })),
+    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? body.stance === 'hang' : body.act === id, off: !moveCan[id] })),
+    hits: HITS.map((id) => ({
+      id,
+      label: HIT_LABEL[id],
+      on: id === 'standUp' ? body.act === 'standUp' : id === 'die' ? body.down === 'dead' : body.down === 'downed',
+      off: !hitCan[id],
+    })),
     helds: HELDS.map((id) => ({ id, label: HELD_LABEL[id], on: body.held === id, off: !can.helds.includes(id) })),
     aims: [false, true].map((id) => ({
       id,

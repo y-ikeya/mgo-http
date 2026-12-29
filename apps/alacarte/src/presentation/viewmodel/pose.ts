@@ -13,7 +13,7 @@ import type { Body, Gait, Stance } from '../../domain/player'
 export interface Pose {
   /** 全身に流す型 */
   readonly clip: string
-  /** 止めて流すか (伏せて止まっている時は、這う型の 1 コマ目で止める。mgo も同じ) */
+  /** 止めて流すか (1 コマ目で止める。伏せて止まる時の這う型・ぶら下がって待つ時の登る型。mgo も同じ) */
   readonly paused: boolean
   /** 1 回だけ流して最後のコマで止めるか (振りかぶり・最中の動作)。でなければ繰り返す */
   readonly once: boolean
@@ -40,6 +40,13 @@ export interface Pose {
 type Entry = string | { readonly standIn: string }
 type Table = Record<Stance, Record<Gait, Entry>>
 
+/**
+ * ぶら下がっている時。**持ち物・構えによらない** (両手は縁に掛かっている)。
+ * 待つのは登る型 (hang_climb) の 1 コマ目で止める (mgo の hang と同じ、壁向きで手が前)。
+ * 横へ動く型は hang_right (試写では「歩く = 右へ」、2026-12-29 本人)。左は hang_left
+ */
+const HANG: Record<Gait, Entry> = { still: 'hang_climb', walk: 'hang_right', run: 'hang_right' }
+
 
 /** 本物の型が無い所。代わりにこの型を流して、無いことを知らせる */
 const standIn = (clip: string): Entry => ({ standIn: clip })
@@ -60,6 +67,7 @@ const M4: Table = {
   crouch: { still: 'rifle_crouch_relaxed', walk: standIn('crouch_f'), run: 'rifle_crouch_run' },
   // 伏せて走ることはない (domain の gaitsFor)。表を埋めるためだけの値
   prone: { still: 'rifle_prone_relaxed', walk: 'crawl_f', run: 'crawl_f' },
+  hang: HANG,
 }
 
 /**
@@ -71,6 +79,7 @@ const M4_AIM: Table = {
   stand: { still: 'rifle_aim', walk: standIn('rifle_aim'), run: standIn('rifle_aim') },
   crouch: { still: 'rifle_crouch_aim', walk: standIn('rifle_crouch_aim'), run: standIn('rifle_crouch_aim') },
   prone: { still: 'rifle_prone_aim', walk: standIn('rifle_prone_aim'), run: standIn('rifle_prone_aim') },
+  hang: HANG,
 }
 
 /**
@@ -81,6 +90,7 @@ const UNARMED: Table = {
   stand: { still: standIn('relaxed_idle'), walk: 'walk_unarmed', run: 'run_unarmed' },
   crouch: { still: standIn('crouch_idle'), walk: 'crouch_unarmed', run: 'crouch_unarmed' },
   prone: { still: 'crawl_f', walk: 'crawl_f', run: 'crawl_f' },
+  hang: HANG,
 }
 
 /**
@@ -91,13 +101,32 @@ const GRENADE_AIM: Table = {
   stand: { still: 'throw_windup', walk: standIn('throw_windup'), run: standIn('throw_windup') },
   crouch: { still: standIn('throw_windup'), walk: standIn('throw_windup'), run: standIn('throw_windup') },
   prone: { still: 'prone_throw_windup', walk: standIn('prone_throw_windup'), run: standIn('prone_throw_windup') },
+  hang: HANG,
 }
 
 /** リロードの型。**しゃがんでリロードする型は無い** — 立ちの型を代わりに流す */
-const RELOAD: Record<Stance, Entry> = { stand: 'reload', crouch: standIn('reload'), prone: 'prone_reload' }
+const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch: standIn('reload'), prone: 'prone_reload' }
 
-/** 振りかぶりの型 (1 回流して止める) */
-const WINDUPS = new Set(['throw_windup', 'prone_throw_windup'])
+/**
+ * 跳び越える・登る・手を離す・起き上がるの型 (どれも 1 回流して、終わったら domain の finish)。
+ * 跳び越えるは vault、上へ乗り越えるは vault_up (mgo と同じ)。登るは hang_climb (登り切ってしゃがむ)。
+ * **手を離して降りる型は無い** — mgo の hang_drop は逆向き (縁から落ちて手を掛ける) なので、着地の landing を代わりに流す。
+ * 起き上がるは stand_front (仰向けから起きる。mgo の STAND_CLIP、2.4 秒)
+ */
+const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', climb: 'hang_climb', drop: standIn('landing'), standUp: 'stand_front' } as const
+
+/**
+ * 倒れている時。**爆風で倒れる sweep を 1 回流して、最後のコマ (仰向け) で止める** (mgo と同じ)。
+ * 倒れたまま構える型は無い — 構えても sweep のまま (代わりの印を出す)
+ */
+const DOWNED = 'sweep'
+
+/**
+ * 死んだ時の型 (1 回流して最後で止める)。姿勢ごと。倒れている所から死ぬと伏せの prone_death (うつ伏せ) になる —
+ * 仰向けから死ぬ型は無い。ぶら下がりから死ぬ型も無い (立ちの death を代わりに流す)
+ */
+const DEATH: Record<Stance, Entry> = { stand: 'death', crouch: 'crouch_death', prone: 'prone_death', hang: standIn('death') }
+
 
 /** 投げる物を構えていない時は、手の空いた型 (手榴弾は小さく、腕の形は素手と同じ) */
 const tableOf = (body: Body): Table => {
@@ -109,26 +138,45 @@ const tableOf = (body: Body): Table => {
 
 /** 最中の動作の型 (1 回流して、終わったら domain の finish)。投げるは伏せなら伏せて投げる型 */
 const actEntry = (body: Body): Entry | null => {
-  if (body.act === 'roll') return ROLL
-  if (body.act === 'throw') return body.stance === 'prone' ? 'prone_throw_release' : 'throw_release'
-  if (body.act === 'reload') return RELOAD[body.stance]
+  const act = body.act
+  if (act === null) return null
+  if (act === 'roll') return ROLL
+  if (act === 'throw') return body.stance === 'prone' ? 'prone_throw_release' : 'throw_release'
+  if (act === 'reload') return body.stance === 'hang' ? null : RELOAD[body.stance]
+  return MOVE_ACTS[act]
+}
+
+/** 倒れている・死んでいる時の型 (最中の動作より先に見ない。起き上がりは動作) */
+const downEntry = (body: Body): Entry | null => {
+  if (body.down === 'dead') return DEATH[body.stance]
+  if (body.down === 'downed' && body.act === null) return body.aiming ? standIn(DOWNED) : DOWNED
   return null
 }
-const HOLDS = { stand: 'standHold', crouch: 'crouchHold', prone: 'proneHold' } as const
+
+/** 1 コマ目で止める型 */
+const PAUSED_STILL = new Set(['crawl_f', 'hang_climb'])
+/** 1 回流して最後のコマで止める型 (振りかぶり・倒れる・死ぬ) */
+const ONCE = new Set(['throw_windup', 'prone_throw_windup', DOWNED, 'death', 'crouch_death', 'prone_death'])
+/**
+ * M4 の持ち方。**ぶら下がり・倒れている・死んでいる時の持ち方は holds に無い** — 手に何も出さない。
+ * 持ち方は Blender から書き出す (make holds)。コードで当てない
+ */
+const HOLDS: Partial<Record<Stance, 'standHold' | 'crouchHold' | 'proneHold'>> = { stand: 'standHold', crouch: 'crouchHold', prone: 'proneHold' }
 
 export function poseOf(body: Body): Pose {
-  const act = actEntry(body)
-  const entry = act ?? tableOf(body)[body.stance][body.gait]
+  const act = body.down === 'dead' ? null : actEntry(body)
+  const entry = downEntry(body) ?? act ?? tableOf(body)[body.stance][body.gait]
   const clip = typeof entry === 'string' ? entry : entry.standIn
+  const plain = body.down === 'none'
   return {
     clip,
     missing: typeof entry !== 'string',
-    // 這う型を止まっている時に流すなら 1 コマ目で止める
-    paused: clip === 'crawl_f' && body.gait === 'still',
-    once: act !== null || WINDUPS.has(clip),
+    // 這う型・登る型を止まっている時に流すなら 1 コマ目で止める
+    paused: act === null && plain && PAUSED_STILL.has(clip) && body.gait === 'still',
+    once: act !== null || ONCE.has(clip),
     length: body.actLength,
-    hold: body.kind === 'gun' ? HOLDS[body.stance] : null,
-    holdMissing: body.kind === 'throwable',
+    hold: body.kind === 'gun' && plain ? (HOLDS[body.stance] ?? null) : null,
+    holdMissing: body.kind === 'throwable' || (body.kind === 'gun' && (!plain || body.stance === 'hang')),
   }
 }
 

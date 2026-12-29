@@ -78,7 +78,7 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
 
   test('転がっている間の構えは、domain が断り、application が後で効かせる', () => {
     const c = run(start(Body.spawn(), false), { type: 'motion', motion: 'roll' })
-    expect(why(c, { type: 'aim', held: true })).toEqual(['domain:busy-roll', 'application:aim-after-roll'])
+    expect(why(c, { type: 'aim', held: true })).toEqual(['domain:busy-roll', 'application:aim-after-act'])
   })
 
   test('撃つと残りが減る (した)。同じ姿勢を選び直しても何も変わらない', () => {
@@ -113,5 +113,43 @@ describe('リロード', () => {
     let c = start(Body.spawn(), false)
     c = run(c, { type: 'aim', held: true }, { type: 'fire' }, { type: 'reload' }, { type: 'actDone' })
     expect(c.body.act).toBe('reload')
+  })
+})
+
+describe('跳び越える・ぶら下がる・吹き飛ぶ', () => {
+  const why2 = (c: Control, cmd: Command) => handle(c, cmd).entry.reasons.map((r) => `${r.layer}:${r.rule}`)
+
+  test('跳び越えている間に押した構えは、跳び越え終わってから効く (aim-after-act)', () => {
+    let c = run(start(Body.spawn(), false), { type: 'vault', up: false })
+    expect(why2(c, { type: 'aim', held: true })).toEqual(['domain:busy-vault', 'application:aim-after-act'])
+    c = run(c, { type: 'aim', held: true })
+    expect(c.body.aiming).toBe(false)
+    c = run(c, { type: 'actDone' })
+    expect(c.body.act).toBeNull()
+    expect(c.body.aiming).toBe(true)
+  })
+
+  test('転がりの繰り返しの途中でも吹き飛ぶ。吹き飛んだら繰り返しは止まる (interrupted)', () => {
+    const rolling = run(start(Body.spawn(), false), { type: 'motion', motion: 'roll' })
+    expect(rolling.rolling).toBe(true)
+    expect(why2(rolling, { type: 'blast' })).toEqual(['domain:interrupted'])
+    const c = run(rolling, { type: 'blast' })
+    expect(c.rolling).toBe(false)
+    expect(c.body.down).toBe('downed')
+    expect(run(c, { type: 'actDone' }).body.act).toBeNull()
+  })
+
+  test('ぶら下がる → 登る → 型の終わりでしゃがむ。ぶら下がっている間は撃てない', () => {
+    let c = run(start(Body.spawn(), false), { type: 'hang' })
+    expect(handle(c, { type: 'fire' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'hanging' }] })
+    c = run(c, { type: 'climb' }, { type: 'actDone' })
+    expect(c.body.stance).toBe('crouch')
+  })
+
+  test('倒れる → 起き上がる (型の終わりで立つ)。死んだら何もできない', () => {
+    let c = run(start(Body.spawn(), false), { type: 'blast' }, { type: 'standUp' }, { type: 'actDone' })
+    expect([c.body.stance, c.body.down]).toEqual(['stand', 'none'])
+    c = run(c, { type: 'die' })
+    expect(handle(c, { type: 'standUp' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'dead' }] })
   })
 })

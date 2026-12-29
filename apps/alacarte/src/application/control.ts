@@ -7,7 +7,7 @@
  *
  * 画面 (screens) はボタンを Command にして handle に渡し、返ってきた体を描くだけ
  */
-import type { Body, Event, Gait, Note, Outcome, RuleId, Stance } from '../domain/player'
+import type { Body, Event, Gait, GroundStance, Note, Outcome, RuleId } from '../domain/player'
 import type { Held } from '../domain/item'
 
 export interface Control {
@@ -22,12 +22,23 @@ export type Command =
   | { readonly type: 'aim'; readonly held: boolean }
   | { readonly type: 'fire' }
   | { readonly type: 'motion'; readonly motion: Gait | 'roll' }
-  | { readonly type: 'stance'; readonly stance: Stance }
+  | { readonly type: 'stance'; readonly stance: GroundStance }
   | { readonly type: 'held'; readonly held: Held }
   | { readonly type: 'reload' }
+  /** 跳び越える (up: 上へ乗り越える)。目の前に物があるかは舞台が決める (試写では、あるものとする) */
+  | { readonly type: 'vault'; readonly up: boolean }
+  /** 縁にぶら下がる・登る・手を離す (同上) */
+  | { readonly type: 'hang' }
+  | { readonly type: 'climb' }
+  | { readonly type: 'drop' }
+  /** 吹き飛ばされる (爆風など、外からの出来事)。何をしていても倒れる */
+  | { readonly type: 'blast' }
+  /** 死ぬ (同上) */
+  | { readonly type: 'die' }
+  | { readonly type: 'standUp' }
   /** 時間が進んだ (秒)。リロードは domain が時間で進める */
   | { readonly type: 'tick'; readonly dt: number }
-  /** 最中の動作 (転がる・投げる) の型が流れ終わった */
+  /** 最中の動作 (リロード以外) の型が流れ終わった */
   | { readonly type: 'actDone' }
 
 /**
@@ -38,8 +49,8 @@ export type PolicyId =
   | 'empty-no-windup'
   /** 投げ終わりに、構えを押したままで残りがあれば構え直す */
   | 'reaim-after-throw'
-  /** 転がっている間に押した構えは、転がり終わってから効く */
-  | 'aim-after-roll'
+  /** 動作 (転がる・跳び越える・登る・起き上がる) の間に押した構えは、動作が終わってから効く */
+  | 'aim-after-act'
   /** ローリングを繰り返している時は、転がり終わったらまた転がる (試写の見せ方) */
   | 'roll-again'
 
@@ -107,12 +118,32 @@ function tried(c: Control, o: Outcome): Step {
 function apply(c: Control, cmd: Command): { control: Control; step: Step } {
   const to = (step: Step, patch: Partial<Control> = {}) => ({ control: { ...c, ...patch, body: step.body }, step })
   switch (cmd.type) {
-    case 'aim':
-      return to(followAim(c.body, cmd.held, c.body.act === 'roll' && cmd.held), { aimHeld: cmd.held })
+    case 'aim': {
+      const aimed = followAim(c.body, cmd.held)
+      // 動作の間で今は構えられない — 動作が終わってから効く (記録に出す)
+      const later = cmd.held && !aimed.body.aiming && c.body.act !== null && c.body.act !== 'throw' && c.body.act !== 'reload'
+      const reasons: Reason[] = later ? [...aimed.reasons, { layer: 'application', rule: 'aim-after-act', effect: 'applied' }] : [...aimed.reasons]
+      return to({ body: aimed.body, reasons }, { aimHeld: cmd.held })
+    }
     case 'fire':
       return to(tried(c, c.body.use()))
     case 'reload':
       return to(tried(c, c.body.reload()))
+    case 'vault':
+      return to(tried(c, c.body.vault(cmd.up)))
+    case 'hang':
+      return to(tried(c, c.body.hang()))
+    case 'climb':
+      return to(tried(c, c.body.climb()))
+    case 'drop':
+      return to(tried(c, c.body.drop()))
+    // 吹き飛ばされたら、繰り返しの転がりも止まる
+    case 'blast':
+      return to(tried(c, c.body.blast()), { rolling: false })
+    case 'die':
+      return to(tried(c, c.body.die()), { rolling: false })
+    case 'standUp':
+      return to(tried(c, c.body.standUp()))
     case 'tick': {
       const t = c.body.tick(cmd.dt)
       return to({ body: t.body, reasons: [], events: t.events })
@@ -132,17 +163,17 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
     case 'held': {
       // 持ち替えたら、押したままの構えを新しい物で構え直す
       const changed = c.body.explain({ held: cmd.held })
-      const aimed = followAim(changed.body, c.aimHeld, false)
+      const aimed = followAim(changed.body, c.aimHeld)
       return to({ body: aimed.body, reasons: [...fromDomain(changed.notes), ...aimed.reasons] })
     }
     case 'actDone': {
       const act = c.body.act
       // リロードの終わりは domain が時間で決める (tick)。型の終わりでは終えない
       if (act === null || act === 'reload') return to({ body: c.body, reasons: [] })
-      const aimed = followAim(c.body.finish(), c.aimHeld, false)
+      const aimed = followAim(c.body.finish(), c.aimHeld)
       const reasons: Reason[] = [...aimed.reasons]
-      if (c.aimHeld && aimed.body.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-roll', effect: 'applied' })
-      if (!c.rolling) return to({ body: aimed.body, reasons })
+      if (c.aimHeld && aimed.body.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-act', effect: 'applied' })
+      if (!c.rolling || act !== 'roll') return to({ body: aimed.body, reasons })
       const again = aimed.body.roll()
       if (!again.ok) return to({ body: aimed.body, reasons: [...reasons, { layer: 'domain', rule: again.rule, effect: 'refused' }] })
       return to({ body: again.body, reasons: [...reasons, { layer: 'application', rule: 'roll-again', effect: 'applied' }], events: [again.event] })
@@ -152,15 +183,13 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
 
 /**
  * 構えのボタンに体を合わせる。**残りが 0 の投げる物は振りかぶらない** (方針)。
- * later: 転がっている間に押した — 今は断られるが、転がり終わってから効く (記録に出す)
  */
-function followAim(body: Body, held: boolean, later: boolean): Step {
+function followAim(body: Body, held: boolean): Step {
   const windupEmpty = body.kind === 'throwable' && body.left === 0
   const reasons: Reason[] = []
   if (held && windupEmpty) reasons.push({ layer: 'application', rule: 'empty-no-windup', effect: 'refused' })
   const changed = body.explain({ aiming: held && !windupEmpty })
   reasons.push(...fromDomain(changed.notes))
-  if (later) reasons.push({ layer: 'application', rule: 'aim-after-roll', effect: 'applied' })
   return { body: changed.body, reasons }
 }
 
@@ -173,6 +202,7 @@ function sameBody(a: Body, b: Body): boolean {
     a.aiming === b.aiming &&
     a.act === b.act &&
     a.left === b.left &&
-    a.reserve === b.reserve
+    a.reserve === b.reserve &&
+    a.down === b.down
   )
 }
