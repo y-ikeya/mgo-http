@@ -58,8 +58,6 @@ function commandText(entry: Entry): string {
       return STANCE_LABEL[cmd.stance]
     case 'held':
       return HELD_LABEL[cmd.held]
-    case 'restock':
-      return '補充'
     case 'reload':
       return 'リロード'
     case 'tick':

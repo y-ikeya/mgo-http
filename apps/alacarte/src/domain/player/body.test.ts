@@ -63,13 +63,13 @@ describe('撃つ', () => {
     expect(look(after(shot))).toMatchObject({ act: null, left: 29 })
   })
 
-  test('弾が無ければ撃てない (0 未満にならない) — empty。補充で戻る', () => {
+  test('弾が無ければ撃てない (0 未満にならない) — empty。リロードで戻る', () => {
     let body = spawn()
     for (let i = 0; i < 30; i++) body = after(body.use())
     expect(body.left).toBe(0)
     expect(refused(body.use())).toBe('empty')
     expect(body.options().use).toEqual({ can: false, event: 'shot' })
-    expect(body.restock().use().ok).toBe(true)
+    expect(after(after(body.reload()).tick(2.5).body.use()).left).toBe(29)
   })
 
   test('素手では何も使えない — unarmed-no-use', () => {

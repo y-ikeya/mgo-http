@@ -63,7 +63,7 @@ export function gunOf(held: Held): Gun | null {
  */
 export type Ammo = Readonly<Record<ItemId, { readonly inHand: number; readonly reserve: number }>>
 
-/** 満杯 (湧いた時・補充した時) */
+/** 満杯 (湧いた時) */
 export function fullAmmo(): Ammo {
   return Object.fromEntries(
     ITEM_IDS.map((id) => {

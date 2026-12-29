@@ -263,11 +263,6 @@ export class Body {
     if (this.#s.act === null) return this
     return new Body({ ...this.#s, act: null, elapsed: 0, loaded: false })
   }
-
-  /** 物を満杯に戻す (補充。予備も) */
-  restock(): Body {
-    return new Body({ ...this.#s, ammo: fullAmmo() })
-  }
 }
 
 // ── 内側の問い (棚の外に出さない) ──

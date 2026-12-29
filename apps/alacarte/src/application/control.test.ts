@@ -17,13 +17,12 @@ describe('操作の方針', () => {
     expect(c.body.aiming).toBe(false)
   })
 
-  test('残りが 0 の投げる物は、押したままでも振りかぶらない。補充したら押したままの構えが戻る', () => {
+  test('残りが 0 の投げる物は、押したままでも振りかぶらない', () => {
     let c = run(grenade(), { type: 'aim', held: true })
     for (let i = 0; i < 3; i++) c = run(c, { type: 'fire' }, { type: 'actDone' })
     expect(c.body.left).toBe(0)
     expect(c.body.aiming).toBe(false)
     expect(run(c, { type: 'aim', held: true }).body.aiming).toBe(false)
-    expect(run(c, { type: 'restock' }).body.aiming).toBe(true)
   })
 
   test('銃は弾が 0 でも構えられる (狙うだけはできる)', () => {

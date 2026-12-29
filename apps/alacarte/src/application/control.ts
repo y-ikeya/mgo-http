@@ -24,7 +24,6 @@ export type Command =
   | { readonly type: 'motion'; readonly motion: Gait | 'roll' }
   | { readonly type: 'stance'; readonly stance: Stance }
   | { readonly type: 'held'; readonly held: Held }
-  | { readonly type: 'restock' }
   | { readonly type: 'reload' }
   /** 時間が進んだ (秒)。リロードは domain が時間で進める */
   | { readonly type: 'tick'; readonly dt: number }
@@ -136,8 +135,6 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       const aimed = followAim(changed.body, c.aimHeld, false)
       return to({ body: aimed.body, reasons: [...fromDomain(changed.notes), ...aimed.reasons] })
     }
-    case 'restock':
-      return to(followAim(c.body.restock(), c.aimHeld, false))
     case 'actDone': {
       const act = c.body.act
       // リロードの終わりは domain が時間で決める (tick)。型の終わりでは終えない

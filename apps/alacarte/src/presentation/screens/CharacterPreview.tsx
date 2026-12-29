@@ -178,9 +178,6 @@ export default function CharacterPreview() {
                 リロード
               </button>
             )}
-            <button class="cp-choice" onClick={() => send({ type: 'restock' })}>
-              補充
-            </button>
           </div>
         </div>
         <div class="cp-row">
