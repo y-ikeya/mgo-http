@@ -56,10 +56,10 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
     expect(why(prone, { type: 'motion', motion: 'roll' })).toEqual(['domain:no-roll-prone'])
   })
 
-  test('構えたまま走るを選ぶと、domain が歩きに変える', () => {
-    const aimed = run(start(Body.spawn(), false), { type: 'aim', held: true })
-    expect(entryOf(aimed, { type: 'motion', motion: 'run' }).outcome).toBe('changed')
-    expect(why(aimed, { type: 'motion', motion: 'run' })).toEqual(['domain:aiming-no-run'])
+  test('伏せて走るを選ぶと、domain が這う (伏せの歩き) に変える', () => {
+    const prone = run(start(Body.spawn(), false), { type: 'stance', stance: 'prone' })
+    expect(entryOf(prone, { type: 'motion', motion: 'run' }).outcome).toBe('changed')
+    expect(why(prone, { type: 'motion', motion: 'run' })).toEqual(['domain:prone-no-run'])
   })
 
   test('残り 0 の手榴弾で構えると、application が断る', () => {

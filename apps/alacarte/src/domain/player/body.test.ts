@@ -29,11 +29,11 @@ describe('体の状態', () => {
     expect(look(spawn().change({ gait: 'run', stance: 'crouch' }).change({ held: 'none' }))).toMatchObject({ gait: 'run', stance: 'crouch' })
   })
 
-  test('構えたまま走れない (走りながら構えたら歩きに落ちる) — aiming-no-run', () => {
+  test('構えたまま走れる (構えで動きは制限しない。mgo も速さが落ちるだけ)', () => {
     const aimed = spawn().change({ gait: 'run' }).explain({ aiming: true })
-    expect(look(aimed.body)).toMatchObject({ gait: 'walk', aiming: true })
-    expect(aimed.notes.map((n) => n.rule)).toEqual(['aiming-no-run'])
-    expect(spawn().change({ aiming: true }).change({ gait: 'run' }).gait).toBe('walk')
+    expect(look(aimed.body)).toMatchObject({ gait: 'run', aiming: true })
+    expect(aimed.notes).toEqual([])
+    expect(spawn().change({ aiming: true }).options().gaits).toEqual(['still', 'walk', 'run'])
   })
 
   test('素手では構えられない。物を置いたら構えも解ける。手榴弾は構えられる — unarmed-no-aim', () => {

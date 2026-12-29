@@ -18,7 +18,6 @@ import {
   HEAD_HEIGHT,
   LOCKED_WHILE,
   NO_ROLL_STANCES,
-  NOT_WHILE_AIMING,
   STANCES,
   USE,
   type InputKey,
@@ -207,9 +206,8 @@ function canAim(held: Held): boolean {
   return kind !== null && AIMABLE.includes(kind)
 }
 
-function gaitsOf(s: Pick<State, 'stance' | 'aiming'>): readonly Gait[] {
-  const gaits = GAITS_BY_STANCE[s.stance]
-  return s.aiming ? gaits.filter((g) => !NOT_WHILE_AIMING.includes(g)) : gaits
+function gaitsOf(s: Pick<State, 'stance'>): readonly Gait[] {
+  return GAITS_BY_STANCE[s.stance]
 }
 
 /** 決まりに合わせる。持てない構えは解き、できない動きは落とす。**体を作る時は必ず通る** (constructor) */
@@ -225,9 +223,6 @@ function settleExplained(s: State): { state: State; notes: Note[] } {
   let gait = s.gait
   if (!GAITS_BY_STANCE[s.stance].includes(gait)) {
     notes.push({ rule: 'prone-no-run', effect: 'adjusted', key: 'gait' })
-    gait = FALLBACK_GAIT
-  } else if (aiming && NOT_WHILE_AIMING.includes(gait)) {
-    notes.push({ rule: 'aiming-no-run', effect: 'adjusted', key: 'gait' })
     gait = FALLBACK_GAIT
   }
   return { state: { ...s, aiming, gait }, notes }

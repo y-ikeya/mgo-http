@@ -15,8 +15,6 @@ import type { Act, Event, Gait, Stance } from './types'
 export type RuleId =
   /** GAITS_BY_STANCE: 伏せたまま走れない */
   | 'prone-no-run'
-  /** NOT_WHILE_AIMING: 構えたまま走れない */
-  | 'aiming-no-run'
   /** AIMABLE: 素手では構えない */
   | 'unarmed-no-aim'
   /** LOCKED_WHILE.roll: 転がっている間は姿勢・持ち物・構えを変えられない。ほかの動作もできない */
@@ -50,8 +48,12 @@ export const GAITS_BY_STANCE: Record<Stance, readonly Gait[]> = {
   prone: ['still', 'walk'],
 }
 
-/** 構えている時にできない動き。**構えたまま走れない** (構えると歩きの速さまで。MGO2 も同じ) */
-export const NOT_WHILE_AIMING: readonly Gait[] = ['run']
+/*
+ * 構えたまま走れる。**構えで動きは制限しない** — mgo も、構えたままスティックを倒し切れば動けて、
+ * 速さが武器ごとの割合 (weapons.ts の aimSpeedScale、M4 は 0.55) で落ちるだけ。
+ * 「構えたまま走れない」は確かめずに入れた誤り (2026-12-29 本人「構えたまま走れるよね？」)。
+ * 速さを持つ時は、物の一覧 (item.ts) に構えの速さの割合を足す
+ */
 
 /** 構えられる物の種類。**素手では構えない** */
 export const AIMABLE: readonly Kind[] = ['gun', 'throwable']
@@ -70,8 +72,8 @@ export const LOCKED_WHILE: Record<Act, readonly InputKey[]> = {
 }
 
 /**
- * できない動きになった時に落とす先。走りながら伏せる・構えると、歩き (伏せなら這う) に落ちる。
- * 姿勢と構えを優先するのは、伏せるのは「身を隠す」ため・構えるのは「狙う」ためで、速さを保ちたい操作ではないから
+ * できない動きになった時に落とす先。走りながら伏せると、這う (伏せの歩き) に落ちる。
+ * 姿勢を優先するのは、伏せるのは「身を隠す」ためで、速さを保ちたい操作ではないから
  */
 export const FALLBACK_GAIT: Gait = 'walk'
 

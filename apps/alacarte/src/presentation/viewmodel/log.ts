@@ -10,7 +10,6 @@ import { GAIT_LABEL, HELD_LABEL, STANCE_LABEL } from './preview'
 
 const RULE_TEXT: Record<RuleId, string> = {
   'prone-no-run': '伏せたまま走れない → 這う',
-  'aiming-no-run': '構えたまま走れない → 歩く',
   'unarmed-no-aim': '素手では構えない',
   'busy-roll': '転がっている間は変えられない',
   'busy-throw': '投げている間は変えられない',

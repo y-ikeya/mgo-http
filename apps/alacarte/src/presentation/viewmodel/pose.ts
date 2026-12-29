@@ -60,7 +60,7 @@ const M4: Table = {
 /**
  * M4 を構えている時。rifle_*_aim は 1 コマだけの構えの型。
  * **構えて歩く・這う型は無い** (mgo は上半身だけ構えの型にして脚を歩きに任せていた。全身 1 本にしたので無い)。
- * 走りは domain が許さない (構えたまま走れない)。表を埋めるためだけの値
+ * 構えたまま走る型も無い (構えたまま走れる。mgo は速さが落ちるだけ)
  */
 const M4_AIM: Table = {
   stand: { still: 'rifle_aim', walk: standIn('rifle_aim'), run: standIn('rifle_aim') },
@@ -80,7 +80,7 @@ const UNARMED: Table = {
 
 /**
  * 手榴弾を振りかぶっている時。throw_windup は振りかぶって止まる型 (1 回流して最後で止める)。
- * しゃがんで振りかぶる型・振りかぶって動く型は無い。構えたまま走る・転がるは domain が許さない (表を埋めるだけ)
+ * しゃがんで振りかぶる型・振りかぶって動く型は無い
  */
 const GRENADE_AIM: Table = {
   stand: { still: 'throw_windup', walk: standIn('throw_windup'), run: standIn('throw_windup') },
