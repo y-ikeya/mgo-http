@@ -1,41 +1,58 @@
 /**
  * 明かりのつまみ。**既定の組 (試写・mgo の舞台) を選ぶボタンと、開くと出る光ごとのつまみ。**
- * 値の形と範囲は viewmodel (lighting.ts)。ここは並べて、変えた値を返すだけ
+ * 値の形と範囲は viewmodel (lighting.ts)。ここは並べて、変えた値を返すだけ。
+ *
+ * **つまみは作り直さない。** 値は関数で渡し、属性だけを書き換える。値を直に渡すと、動かすたびに
+ * つまみごと作り直され、ドラッグが途切れてクリックになり、色の選び皿も閉じた (2026-12-29 本人)
  */
 import { For } from 'solid-js'
 import { LIGHT_RANGES, presetLighting, presetsOf, type DirectedLight, type Lighting } from '../viewmodel/lighting'
 import './LightingPanel.css'
 
-export default function LightingPanel(props: { lighting: Lighting; change: (next: Lighting) => void }) {
-  const slider = (label: string, value: number, range: { min: number; max: number; step: number }, set: (v: number) => void, unit = '') => (
+type Range = { readonly min: number; readonly max: number; readonly step: number }
+
+function Slider(props: { label: string; value: number; range: Range; unit?: string; set: (v: number) => void }) {
+  return (
     <label class="lp-slider">
-      <span class="lp-name">{label}</span>
-      <input type="range" min={range.min} max={range.max} step={range.step} value={value} onInput={(e) => set(Number(e.currentTarget.value))} />
+      <span class="lp-name">{props.label}</span>
+      <input
+        type="range"
+        min={props.range.min}
+        max={props.range.max}
+        step={props.range.step}
+        value={props.value}
+        onInput={(e) => props.set(Number(e.currentTarget.value))}
+      />
       <span class="lp-value">
-        {value}
-        {unit}
+        {props.value}
+        {props.unit ?? ''}
       </span>
     </label>
   )
-  const color = (value: string, set: (v: string) => void) => (
-    <input class="lp-color" type="color" value={value} onInput={(e) => set(e.currentTarget.value)} />
-  )
-  const directed = (title: string, key: 'sun' | 'rim') => {
-    const light = () => props.lighting[key]
-    const set = (patch: Partial<DirectedLight>) => props.change({ ...props.lighting, [key]: { ...light(), ...patch } })
-    return (
-      <div class="lp-group">
-        <div class="lp-head">
-          {title}
-          {color(light().color, (c) => set({ color: c }))}
-        </div>
-        {slider('強さ', light().intensity, LIGHT_RANGES.intensity, (v) => set({ intensity: v }))}
-        {slider('横', light().azimuth, LIGHT_RANGES.azimuth, (v) => set({ azimuth: v }), '°')}
-        {slider('高さ', light().elevation, LIGHT_RANGES.elevation, (v) => set({ elevation: v }), '°')}
+}
+
+function Color(props: { value: string; set: (v: string) => void }) {
+  return <input class="lp-color" type="color" value={props.value} onInput={(e) => props.set(e.currentTarget.value)} />
+}
+
+function Directed(props: { title: string; light: DirectedLight; set: (patch: Partial<DirectedLight>) => void }) {
+  return (
+    <div class="lp-group">
+      <div class="lp-head">
+        {props.title}
+        <Color value={props.light.color} set={(color) => props.set({ color })} />
       </div>
-    )
-  }
+      <Slider label="強さ" value={props.light.intensity} range={LIGHT_RANGES.intensity} set={(intensity) => props.set({ intensity })} />
+      <Slider label="横" value={props.light.azimuth} range={LIGHT_RANGES.azimuth} unit="°" set={(azimuth) => props.set({ azimuth })} />
+      <Slider label="高さ" value={props.light.elevation} range={LIGHT_RANGES.elevation} unit="°" set={(elevation) => props.set({ elevation })} />
+    </div>
+  )
+}
+
+export default function LightingPanel(props: { lighting: Lighting; change: (next: Lighting) => void }) {
   const sky = (patch: Partial<Lighting['sky']>) => props.change({ ...props.lighting, sky: { ...props.lighting.sky, ...patch } })
+  const light = (key: 'sun' | 'rim') => (patch: Partial<DirectedLight>) =>
+    props.change({ ...props.lighting, [key]: { ...props.lighting[key], ...patch } })
 
   return (
     <div class="lp">
@@ -50,18 +67,18 @@ export default function LightingPanel(props: { lighting: Lighting; change: (next
       </div>
       <details class="lp-details">
         <summary>つまみ</summary>
-        {slider('露出', props.lighting.exposure, LIGHT_RANGES.exposure, (v) => props.change({ ...props.lighting, exposure: v }))}
+        <Slider label="露出" value={props.lighting.exposure} range={LIGHT_RANGES.exposure} set={(exposure) => props.change({ ...props.lighting, exposure })} />
         <div class="lp-group">
           <div class="lp-head">
             空
-            {color(props.lighting.sky.color, (c) => sky({ color: c }))}
+            <Color value={props.lighting.sky.color} set={(color) => sky({ color })} />
             <span class="lp-sub">地面</span>
-            {color(props.lighting.sky.ground, (c) => sky({ ground: c }))}
+            <Color value={props.lighting.sky.ground} set={(ground) => sky({ ground })} />
           </div>
-          {slider('強さ', props.lighting.sky.intensity, LIGHT_RANGES.intensity, (v) => sky({ intensity: v }))}
+          <Slider label="強さ" value={props.lighting.sky.intensity} range={LIGHT_RANGES.intensity} set={(intensity) => sky({ intensity })} />
         </div>
-        {directed('太陽', 'sun')}
-        {directed('縁', 'rim')}
+        <Directed title="太陽" light={props.lighting.sun} set={light('sun')} />
+        <Directed title="縁" light={props.lighting.rim} set={light('rim')} />
       </details>
     </div>
   )
