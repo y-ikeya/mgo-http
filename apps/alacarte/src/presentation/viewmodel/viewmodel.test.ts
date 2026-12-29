@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { NEW_BODY, change, GAITS, HELDS, STANCES } from '../../domain/player/body'
 import { poseOf } from './pose'
-import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown } from './preview'
+import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown, SKINS } from './preview'
 
 /** 素材の体が持っている型の名前 (glb の中の animations) */
 function clipsIn(skin: string): Set<string> {
@@ -28,7 +28,7 @@ describe('状態 → 流す型', () => {
   })
 
   test('流す型はどの体の素材にもある (名前の打ち間違いが無い)', () => {
-    for (const skin of ['soldier', 'soldier_nanashi', 'soldier_freya', 'soldier_xbot']) {
+    for (const skin of SKINS.map((s) => s.id)) {
       const clips = clipsIn(skin)
       for (const held of HELDS) for (const stance of STANCES) for (const gait of GAITS) {
         for (const aiming of [false, true]) {

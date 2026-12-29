@@ -7,12 +7,14 @@
 import { GAITS, HEAD_HEIGHT, HELDS, NEW_BODY, STANCES, canAim, change, gaitsOf, type Body, type Gait, type Held, type Stance } from '../../domain/player/body'
 import { poseOf, shotOf } from './pose'
 
-/** 選べる体 (素材の名前)。**的は X Bot** (mgo の練習の的の見た目) */
-export type Skin = 'soldier' | 'soldier_nanashi' | 'soldier_freya' | 'soldier_xbot'
+/**
+ * 選べる体 (素材の名前)。**的は X Bot** (mgo の練習の的の見た目)。
+ * **soldier と的だけ。** ミニゲームにキャラの個性 (体つきの違い) は持ち込まない (2026-12-29 本人)。
+ * 名無し・pepa は mgo の体
+ */
+export type Skin = 'soldier' | 'soldier_xbot'
 export const SKINS: readonly { id: Skin; label: string }[] = [
   { id: 'soldier', label: 'soldier' },
-  { id: 'soldier_nanashi', label: 'nanashi' },
-  { id: 'soldier_freya', label: 'pepa' },
   { id: 'soldier_xbot', label: '的 (doll)' },
 ]
 
@@ -117,7 +119,7 @@ export interface PreviewModel {
 }
 
 /**
- * URL の後ろ (?skin=soldier_freya&gait=run&stance=crouch&held=none&view=front) から始めの状態を読む。
+ * URL の後ろ (?skin=soldier_xbot&gait=run&stance=crouch&held=none&view=front) から始めの状態を読む。
  * 試写を撮る時と、人に状態ごと渡す時のため。**決まりは domain を通す** (伏せて走る、は這うに落ちる)
  */
 export function startFrom(query: URLSearchParams): { body: Body; skin: Skin; view: View; bones: BoneView } {
