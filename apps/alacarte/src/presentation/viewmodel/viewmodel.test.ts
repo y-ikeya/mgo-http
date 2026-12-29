@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { directionOf, lightingFrom, lightingQuery, presetLighting, presetOf } from './lighting'
 import { readFileSync } from 'node:fs'
 import { NEW_BODY, change, GAITS, HELDS, STANCES } from '../../domain/player/body'
-import { poseOf } from './pose'
+import { poseOf, throwOf } from './pose'
 import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown, SKINS } from './preview'
 
 /** 素材の体が持っている型の名前 (glb の中の animations) */
@@ -15,7 +15,7 @@ function clipsIn(skin: string): Set<string> {
 
 describe('状態 → 流す型', () => {
   test('立って走る M4 は、銃を持った走りを全身に', () => {
-    expect(poseOf(change(NEW_BODY, { gait: 'run' }))).toEqual({ clip: 'relaxed_run', missing: false, paused: false, hold: 'standHold' })
+    expect(poseOf(change(NEW_BODY, { gait: 'run' }))).toEqual({ clip: 'relaxed_run', missing: false, paused: false, once: false, hold: 'standHold', holdMissing: false })
   })
 
   test('素手で伏せて止まると、這う型の 1 コマ目で止める', () => {
@@ -92,7 +92,7 @@ describe('試写の画面', () => {
   test('素手では構えも撃つも押せない', () => {
     const unarmed = previewOf(change(NEW_BODY, { held: 'none' }))
     expect(unarmed.aims.find((c) => c.id)?.off).toBe(true)
-    expect(unarmed.canShoot).toBe(false)
+    expect(unarmed.fire).toEqual({ kind: 'shoot', label: '撃つ', off: true })
   })
 
   test('判断の一行', () => {
@@ -116,5 +116,27 @@ describe('明かり', () => {
     expect(presetOf(tuned)).toBeNull()
     expect(lightingFrom(new URLSearchParams({ light: lightingQuery(tuned) }))).toEqual(tuned)
     expect(lightingFrom(new URLSearchParams({ light: '{壊れた' }))).toEqual(presetLighting('preview'))
+  })
+})
+
+describe('ローリング・手榴弾', () => {
+  test('ローリングは転がる型を繰り返す。伏せては転がれない', () => {
+    const rolling = change(NEW_BODY, { gait: 'roll' })
+    expect(poseOf(rolling)).toMatchObject({ clip: 'roll', once: false, missing: false })
+    expect(change(rolling, { stance: 'prone' }).gait).toBe('walk')
+  })
+
+  test('手榴弾は構える (振りかぶって止まる) → 投擲。振りかぶっていないと投げられない', () => {
+    const grenade = change(NEW_BODY, { held: 'grenade' })
+    expect(throwOf(grenade)).toBeNull()
+    expect(previewOf(grenade).fire).toEqual({ kind: 'throw', label: '投擲', off: true })
+    const windup = change(grenade, { aiming: true })
+    expect(poseOf(windup)).toMatchObject({ clip: 'throw_windup', once: true })
+    expect(throwOf(windup)).toEqual({ clip: 'throw_release' })
+    expect(throwOf(change(windup, { stance: 'prone' }))).toEqual({ clip: 'prone_throw_release' })
+  })
+
+  test('手榴弾の持ち方は holds に無いと知らせる', () => {
+    expect(previewOf(change(NEW_BODY, { held: 'grenade' })).missing).toContain('手榴弾の持ち方が holds にありません')
   })
 })

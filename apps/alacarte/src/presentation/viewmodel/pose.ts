@@ -15,8 +15,15 @@ export interface Pose {
   readonly clip: string
   /** 止めて流すか (伏せて止まっている時は、這う型の 1 コマ目で止める。mgo も同じ) */
   readonly paused: boolean
-  /** 手の銃の持ち方 (素手なら null)。名前は mgo の holds の持ち方の名前 */
+  /** 1 回だけ流して最後のコマで止めるか (手榴弾の振りかぶり)。でなければ繰り返す */
+  readonly once: boolean
+  /** 手の M4 の持ち方 (M4 でなければ null)。名前は mgo の holds の持ち方の名前 */
   readonly hold: 'standHold' | 'crouchHold' | 'proneHold' | null
+  /**
+   * **手に持つ物の持ち方が holds に無い** (手榴弾)。持ち方は Blender から書き出す (make holds) — コードで位置を
+   * 当てて合わせない。届くまで手には何も出さない
+   */
+  readonly holdMissing: boolean
   /**
    * **この状態の型が素材に無い。** clip は代わりに流している型。Blender で作ってもらう印
    * (2026-12-28 本人「今ない型は toast で、Blender で作成してください」)
@@ -28,6 +35,9 @@ export interface Pose {
 type Entry = string | { readonly standIn: string }
 type Table = Record<Stance, Record<Gait, Entry>>
 
+/** 転がる型。立って転がり、立ち上がって終わる (1.6 秒)。繰り返すと「立っては転がる」になる。持ち物によらず同じ */
+const ROLL = 'roll'
+
 /** 本物の型が無い所。代わりにこの型を流して、無いことを知らせる */
 const standIn = (clip: string): Entry => ({ standIn: clip })
 
@@ -36,10 +46,10 @@ const standIn = (clip: string): Entry => ({ standIn: clip })
  * 銃を持って歩く型は無い — 素手の歩き (walk・crouch_f) を代わりに流す (腕が銃に合っていない)
  */
 const M4: Table = {
-  stand: { still: 'rifle_relaxed_idle', walk: standIn('walk'), run: 'relaxed_run' },
-  crouch: { still: 'rifle_crouch_relaxed', walk: standIn('crouch_f'), run: 'rifle_crouch_run' },
-  // 伏せて走ることはない (domain の gaitsFor)。表を埋めるためだけの値
-  prone: { still: 'rifle_prone_relaxed', walk: 'crawl_f', run: 'crawl_f' },
+  stand: { still: 'rifle_relaxed_idle', walk: standIn('walk'), run: 'relaxed_run', roll: ROLL },
+  crouch: { still: 'rifle_crouch_relaxed', walk: standIn('crouch_f'), run: 'rifle_crouch_run', roll: ROLL },
+  // 伏せて走る・転がることはない (domain の gaitsFor)。表を埋めるためだけの値
+  prone: { still: 'rifle_prone_relaxed', walk: 'crawl_f', run: 'crawl_f', roll: 'crawl_f' },
 }
 
 /**
@@ -48,9 +58,9 @@ const M4: Table = {
  * 走りは domain が許さない (構えたまま走れない)。表を埋めるためだけの値
  */
 const M4_AIM: Table = {
-  stand: { still: 'rifle_aim', walk: standIn('rifle_aim'), run: standIn('rifle_aim') },
-  crouch: { still: 'rifle_crouch_aim', walk: standIn('rifle_crouch_aim'), run: standIn('rifle_crouch_aim') },
-  prone: { still: 'rifle_prone_aim', walk: standIn('rifle_prone_aim'), run: standIn('rifle_prone_aim') },
+  stand: { still: 'rifle_aim', walk: standIn('rifle_aim'), run: standIn('rifle_aim'), roll: standIn('rifle_aim') },
+  crouch: { still: 'rifle_crouch_aim', walk: standIn('rifle_crouch_aim'), run: standIn('rifle_crouch_aim'), roll: standIn('rifle_crouch_aim') },
+  prone: { still: 'rifle_prone_aim', walk: standIn('rifle_prone_aim'), run: standIn('rifle_prone_aim'), roll: standIn('rifle_prone_aim') },
 }
 
 /**
@@ -58,12 +68,30 @@ const M4_AIM: Table = {
  * 代わりに、腕が一番下がっている relaxed_idle (腰の高さで銃を持つ形) と crouch_idle を流す (2026-12-28 本人「構えてない?」)
  */
 const UNARMED: Table = {
-  stand: { still: standIn('relaxed_idle'), walk: 'walk_unarmed', run: 'run_unarmed' },
-  crouch: { still: standIn('crouch_idle'), walk: 'crouch_unarmed', run: 'crouch_unarmed' },
-  prone: { still: 'crawl_f', walk: 'crawl_f', run: 'crawl_f' },
+  stand: { still: standIn('relaxed_idle'), walk: 'walk_unarmed', run: 'run_unarmed', roll: ROLL },
+  crouch: { still: standIn('crouch_idle'), walk: 'crouch_unarmed', run: 'crouch_unarmed', roll: ROLL },
+  prone: { still: 'crawl_f', walk: 'crawl_f', run: 'crawl_f', roll: 'crawl_f' },
 }
 
-const tableOf = (body: Body): Table => (body.held === 'none' ? UNARMED : body.aiming ? M4_AIM : M4)
+/**
+ * 手榴弾を振りかぶっている時。throw_windup は振りかぶって止まる型 (1 回流して最後で止める)。
+ * しゃがんで振りかぶる型・振りかぶって動く型は無い。構えたまま走る・転がるは domain が許さない (表を埋めるだけ)
+ */
+const GRENADE_AIM: Table = {
+  stand: { still: 'throw_windup', walk: standIn('throw_windup'), run: standIn('throw_windup'), roll: standIn('throw_windup') },
+  crouch: { still: standIn('throw_windup'), walk: standIn('throw_windup'), run: standIn('throw_windup'), roll: standIn('throw_windup') },
+  prone: { still: 'prone_throw_windup', walk: standIn('prone_throw_windup'), run: standIn('prone_throw_windup'), roll: standIn('prone_throw_windup') },
+}
+
+/** 振りかぶりの型 (1 回流して止める) */
+const WINDUPS = new Set(['throw_windup', 'prone_throw_windup'])
+
+/** 手榴弾を構えていない時は、手の空いた型 (手榴弾は小さく、腕の形は素手と同じ) */
+const tableOf = (body: Body): Table => {
+  if (body.held === 'm4') return body.aiming ? M4_AIM : M4
+  if (body.held === 'grenade' && body.aiming) return GRENADE_AIM
+  return UNARMED
+}
 const HOLDS = { stand: 'standHold', crouch: 'crouchHold', prone: 'proneHold' } as const
 
 export function poseOf(body: Body): Pose {
@@ -74,7 +102,9 @@ export function poseOf(body: Body): Pose {
     missing: typeof entry !== 'string',
     // 這う型を止まっている時に流すなら 1 コマ目で止める
     paused: clip === 'crawl_f' && body.gait === 'still',
-    hold: body.held === 'none' ? null : HOLDS[body.stance],
+    once: WINDUPS.has(clip),
+    hold: body.held === 'm4' ? HOLDS[body.stance] : null,
+    holdMissing: body.held === 'grenade',
   }
 }
 
@@ -93,7 +123,16 @@ export interface Shot {
 }
 
 export function shotOf(body: Body): Shot | null {
-  if (body.held === 'none') return null
+  if (body.held !== 'm4') return null
   // 構えている時は肩で受けるので跳ねが小さい
   return body.aiming ? { back: 0.025, lift: 0.03, recover: 0.06 } : { back: 0.035, lift: 0.06, recover: 0.07 }
+}
+
+/**
+ * 投げる。**振りかぶっている時だけ** (構える → 投擲)。投げる型を 1 回流し、終わったら構えが解ける。
+ * 伏せは伏せて投げる型。手榴弾でなければ・振りかぶっていなければ投げられない (null)
+ */
+export function throwOf(body: Body): { readonly clip: string } | null {
+  if (body.held !== 'grenade' || !body.aiming) return null
+  return { clip: body.stance === 'prone' ? 'prone_throw_release' : 'throw_release' }
 }

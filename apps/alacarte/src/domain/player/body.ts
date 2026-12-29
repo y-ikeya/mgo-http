@@ -8,26 +8,32 @@
  * 写してはいない (apps ごとに domain を持つ、2026-12-28 本人)。統合の時に突き合わせる (PORTED.md)
  */
 
-/** 動き。止まる・歩く・走る */
-export type Gait = 'still' | 'walk' | 'run'
+/**
+ * 動き (画面では「アクション」)。止まる・歩く・走る・転がる。
+ * 転がるは**転がって立ち、また転がるを繰り返す** (2026-12-29 本人「ずっと転がる、立っては転がる」)
+ */
+export type Gait = 'still' | 'walk' | 'run' | 'roll'
 
 /** 姿勢。立つ・しゃがむ・伏せる */
 export type Stance = 'stand' | 'crouch' | 'prone'
 
-/** 手に持っている物。**今は M4 と素手だけ** (足すのは後で) */
-export type Held = 'm4' | 'none'
+/** 手に持っている物。M4・手榴弾・素手 */
+export type Held = 'm4' | 'grenade' | 'none'
 
 export interface Body {
   readonly gait: Gait
   readonly stance: Stance
   readonly held: Held
-  /** 構えているか (銃を目の高さに上げて狙う)。**撃つのは状態ではなく一瞬の出来事なので、体には持たせない** */
+  /**
+   * 構えているか。M4 なら銃を目の高さに上げて狙う、手榴弾なら振りかぶる。
+   * **撃つ・投げるは状態ではなく一瞬の出来事なので、体には持たせない**
+   */
   readonly aiming: boolean
 }
 
-export const GAITS: readonly Gait[] = ['still', 'walk', 'run']
+export const GAITS: readonly Gait[] = ['still', 'walk', 'run', 'roll']
 export const STANCES: readonly Stance[] = ['stand', 'crouch', 'prone']
-export const HELDS: readonly Held[] = ['m4', 'none']
+export const HELDS: readonly Held[] = ['m4', 'grenade', 'none']
 
 /**
  * 姿勢ごとの**判定の頭の高さ** (m、床から)。遮蔽越しに見えるか・頭に当たったかはこの高さで決まる。
@@ -45,17 +51,18 @@ export const NEW_BODY: Body = { gait: 'still', stance: 'stand', held: 'm4', aimi
  * その姿勢でできる動き。
  *
  * **伏せたまま走れない。** 伏せの動きは這うだけで、mgo でも伏せの速さは走りの 0.28 倍
- * (stance.ts の PRONE_SPEED_SCALE) の 1 段しかない。だから伏せの「歩く」が這うことになる
+ * (stance.ts の PRONE_SPEED_SCALE) の 1 段しかない。だから伏せの「歩く」が這うことになる。
+ * **伏せたまま前へは転がれない** (伏せの転がりは横への寝返りで、別の動き)
  */
 export function gaitsFor(stance: Stance): readonly Gait[] {
   return stance === 'prone' ? ['still', 'walk'] : GAITS
 }
 
 /**
- * 構えている時にできる動き。**構えたまま走れない** (構えると歩きの速さまで。MGO2 も同じ)
+ * 構えている時にできる動き。**構えたまま走れない・転がれない** (構えると歩きの速さまで。MGO2 も同じ)
  */
 export function gaitsWhileAiming(gaits: readonly Gait[]): readonly Gait[] {
-  return gaits.filter((g) => g !== 'run')
+  return gaits.filter((g) => g !== 'run' && g !== 'roll')
 }
 
 /** 今の体でできる動き (姿勢と構えの両方の決まり) */
@@ -64,7 +71,7 @@ export function gaitsOf(body: Pick<Body, 'stance' | 'aiming'>): readonly Gait[] 
   return body.aiming ? gaitsWhileAiming(gaits) : gaits
 }
 
-/** 構えられるか。**銃を持っている時だけ** */
+/** 構えられるか。**素手では構えない** (M4 は狙う、手榴弾は振りかぶる) */
 export function canAim(held: Held): boolean {
   return held !== 'none'
 }

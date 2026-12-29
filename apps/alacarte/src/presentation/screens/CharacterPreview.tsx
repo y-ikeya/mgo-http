@@ -6,7 +6,7 @@
  */
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { change, type Body } from '../../domain/player/body'
-import { poseOf, shotOf } from '../viewmodel/pose'
+import { poseOf, shotOf, throwOf } from '../viewmodel/pose'
 import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import ViewCube from './ViewCube'
@@ -57,9 +57,17 @@ export default function CharacterPreview() {
   )
   onCleanup(() => clearTimeout(toastTimer))
 
-  const shoot = () => {
+  const [throwing, setThrowing] = createSignal(false)
+  /** 撃つ (銃が跳ねるだけ) か、投げる (投げる型を 1 回流し、終わったら構えを解く) */
+  const fire = async () => {
     const shot = shotOf(body())
     if (shot) stage?.character.shoot(shot)
+    const toss = throwOf(body())
+    if (!toss || !stage || throwing()) return
+    setThrowing(true)
+    await stage.character.playOnce(toss.clip)
+    setThrowing(false)
+    setBody((b) => change(b, { aiming: false }))
   }
 
   createEffect(view, (next) => {
@@ -117,7 +125,7 @@ export default function CharacterPreview() {
           SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),
           setSkin,
         )}
-        {row('動き', model().gaits, (gait) => setBody((b) => change(b, { gait })))}
+        {row('アクション', model().gaits, (gait) => setBody((b) => change(b, { gait })))}
         {row('姿勢', model().stances, (stance) => setBody((b) => change(b, { stance })))}
         {row('持ち物', model().helds, (held) => setBody((b) => change(b, { held })))}
         <div class="cp-row">
@@ -130,8 +138,8 @@ export default function CharacterPreview() {
                 </button>
               )}
             </For>
-            <button class="cp-choice" disabled={!model().canShoot} onClick={shoot}>
-              撃つ
+            <button class="cp-choice" disabled={model().fire.off || throwing()} onClick={() => void fire()}>
+              {model().fire.label}
             </button>
           </div>
         </div>

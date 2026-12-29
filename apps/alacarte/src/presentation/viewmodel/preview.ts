@@ -5,7 +5,7 @@
  * 押せるかは domain (gaitsFor) が答える
  */
 import { GAITS, HEAD_HEIGHT, HELDS, NEW_BODY, STANCES, canAim, change, gaitsOf, type Body, type Gait, type Held, type Stance } from '../../domain/player/body'
-import { poseOf, shotOf } from './pose'
+import { poseOf, shotOf, throwOf } from './pose'
 
 /**
  * 選べる体 (素材の名前)。**的は X Bot** (mgo の練習の的の見た目)。
@@ -92,9 +92,9 @@ export function rulerOf(body: Body): Ruler {
   return { ticks, head: { height: head, label: `頭 ${head.toFixed(2)}m (判定)` } }
 }
 
-const GAIT_LABEL: Record<Gait, string> = { still: '止まる', walk: '歩く', run: '走る' }
+const GAIT_LABEL: Record<Gait, string> = { still: '止まる', walk: '歩く', run: '走る', roll: 'ローリング' }
 const STANCE_LABEL: Record<Stance, string> = { stand: '立つ', crouch: 'しゃがむ', prone: '伏せる' }
-const HELD_LABEL: Record<Held, string> = { m4: 'M4', none: '素手' }
+const HELD_LABEL: Record<Held, string> = { m4: 'M4', grenade: '手榴弾', none: '素手' }
 
 export interface Choice<T> {
   readonly id: T
@@ -110,9 +110,15 @@ export interface PreviewModel {
   readonly helds: readonly Choice<Held>[]
   /** 構えない / 構える */
   readonly aims: readonly Choice<boolean>[]
-  /** 撃てるか (素手なら撃てない) */
-  readonly canShoot: boolean
-  /** 今の状態の型が素材に無い時の知らせ (無ければ null)。「〜の型が glb にありません。Blender で作ってください」 */
+  /**
+   * 構えの段の 3 つ目のボタン。M4 なら「撃つ」、手榴弾なら「投擲」(振りかぶっている時だけ押せる)。
+   * 素手は押せない「撃つ」
+   */
+  readonly fire: { readonly kind: 'shoot' | 'throw'; readonly label: string; readonly off: boolean }
+  /**
+   * 素材に無い物の知らせ (無ければ null)。型が glb に無い・持ち方が holds に無い。
+   * 「〜の型が glb にありません。Blender で作ってください」
+   */
   readonly missing: string | null
   /** 今の状態 → 流している型。例「走る · M4 · 立つ → 下 run_f / 上 relaxed_run」 */
   readonly verdict: string
@@ -149,8 +155,15 @@ export function previewOf(body: Body): PreviewModel {
     stances: STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: false })),
     helds: HELDS.map((id) => ({ id, label: HELD_LABEL[id], on: body.held === id, off: false })),
     aims: [false, true].map((id) => ({ id, label: id ? '構える' : '構えない', on: body.aiming === id, off: id && !canAim(body.held) })),
-    canShoot: shotOf(body) !== null,
-    missing: pose.missing ? `「${condition}」の型が glb にありません。Blender で作ってください (今は ${pose.clip} を代わりに流しています)` : null,
+    fire:
+      body.held === 'grenade'
+        ? { kind: 'throw', label: '投擲', off: throwOf(body) === null }
+        : { kind: 'shoot', label: '撃つ', off: shotOf(body) === null },
+    missing:
+      [
+        ...(pose.missing ? [`「${condition}」の型が glb にありません。Blender で作ってください (今は ${pose.clip} を代わりに流しています)`] : []),
+        ...(pose.holdMissing ? [`${HELD_LABEL[body.held]}の持ち方が holds にありません。Blender で作ってください (手には出していません)`] : []),
+      ].join('\n') || null,
     verdict: `${condition} → ${pose.clip}${pose.missing ? ' (代わり)' : ''}${pose.paused ? ' (止める)' : ''}`,
   }
 }

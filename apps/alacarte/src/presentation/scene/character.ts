@@ -108,9 +108,28 @@ export class Character {
     const before = this.pose
     this.pose = pose
     if (!this.mixer) return
-    this.action = this.crossTo(this.action, pose.clip, before === null)
+    this.action = this.crossTo(this.action, pose.clip, before === null, pose.once)
     if (this.action) this.action.timeScale = pose.paused ? 0 : 1
     this.placeGun(pose)
+  }
+
+  /**
+   * 型を 1 回だけ流し、終わったら知らせる (投げる)。終わった後は最後のコマのまま —
+   * 次の姿勢 (setPose) が来たらそこから繋ぐ
+   */
+  playOnce(name: string): Promise<void> {
+    const mixer = this.mixer
+    const action = this.crossTo(this.action, name, false, true)
+    if (!mixer || !action || action === this.action) return Promise.resolve()
+    this.action = action
+    return new Promise((resolve) => {
+      const done = (e: { action: THREE.AnimationAction }) => {
+        if (e.action !== action) return
+        mixer.removeEventListener('finished', done)
+        resolve()
+      }
+      mixer.addEventListener('finished', done)
+    })
   }
 
   /** 1 発撃つ。銃を引いて銃口を上げ、すぐ戻す (型は替えない。viewmodel の shotOf) */
@@ -136,11 +155,14 @@ export class Character {
     this.gun.quaternion.copy(this.gunQuaternion).multiply(new THREE.Quaternion().setFromAxisAngle(X_AXIS, shot.lift * a))
   }
 
-  private crossTo(from: THREE.AnimationAction | null, key: string, instant: boolean): THREE.AnimationAction | null {
+  /** 型を替える。once なら 1 回流して最後のコマで止める、でなければ繰り返す */
+  private crossTo(from: THREE.AnimationAction | null, key: string, instant: boolean, once = false): THREE.AnimationAction | null {
     const clip = this.clips.get(key)
     if (!clip || !this.mixer) return from
     const to = this.mixer.clipAction(clip)
     if (to === from) return from
+    to.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity)
+    to.clampWhenFinished = once
     to.reset().play()
     if (from && !instant) from.crossFadeTo(to, FADE, false)
     else from?.stop()
