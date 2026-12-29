@@ -34,6 +34,9 @@ const FACES: Record<Exclude<View, 'perspective'>, { readonly from: THREE.Vector3
   bottom: { from: new THREE.Vector3(0, -1, 0), up: new THREE.Vector3(0, 0, 1) },
 }
 
+/** 格子の一辺 (m)。四隅 (中心から 2.8m) まで床 (半径 3m) に収まる 4m 四方 */
+const GRID_SIZE = 4
+
 export class PreviewStage {
   readonly character = new Character()
   private readonly renderer: WebGPURenderer
@@ -45,6 +48,11 @@ export class PreviewStage {
     new THREE.CircleGeometry(3, 48),
     new THREE.MeshStandardMaterial({ color: 0x4a525d, roughness: 0.95 }),
   )
+  /**
+   * 床の格子。**10cm の細かい目と 1m の目** (目盛りと同じ物差し)。歩幅・跳び越える距離・伏せた体の長さを床で読む
+   * (2026-12-29 本人「地面に XY メッシュの四角格子」)。床の色は明かりの組で変わるので、線は黒を薄く透かす
+   */
+  private readonly grid = new THREE.Group()
   private readonly sun = new THREE.DirectionalLight()
   private readonly rim = new THREE.DirectionalLight()
   readonly bones = new Bones()
@@ -76,6 +84,17 @@ export class PreviewStage {
 
     this.floor.rotation.x = -Math.PI / 2
     this.scene.add(this.floor)
+    for (const [cells, opacity] of [[GRID_SIZE / 0.1, 0.12], [GRID_SIZE / 1, 0.35]] as const) {
+      const lines = new THREE.GridHelper(GRID_SIZE, cells, 0x000000, 0x000000)
+      const material = lines.material as THREE.LineBasicMaterial
+      material.transparent = true
+      material.opacity = opacity
+      material.depthWrite = false
+      this.grid.add(lines)
+    }
+    // 床と同じ高さだと線がちらつくので 1mm だけ上げる
+    this.grid.position.y = 0.001
+    this.scene.add(this.grid)
     this.scene.add(this.character.object)
     this.scene.add(this.ruler.object)
     this.scene.add(this.bones.object)
