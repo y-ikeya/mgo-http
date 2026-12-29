@@ -6,7 +6,7 @@
  * 写してはいない (apps ごとに domain を持つ、2026-12-28 本人)。統合の時に突き合わせる (PORTED.md)
  */
 import type { Kind } from '../item'
-import type { Act, Down, Event, Gait, Stance } from './types'
+import { GAITS, type Act, type Down, type Event, type Gait, type Stance } from './types'
 
 /**
  * 決まりの名前。**体が断った・変えた時に、どの決まりでそうしたかを返す** (試写の記録に出す、2026-12-29 本人)。
@@ -72,8 +72,6 @@ export type RuleId =
   /** 吹き飛ばされて (倒れて・死んで)、していたことが途中で終わった */
   | 'interrupted'
 
-export const GAITS = ['still', 'walk', 'run'] as const
-export const STANCES = ['stand', 'crouch', 'prone', 'hang'] as const
 
 /**
  * **動作でだけ入る姿勢** (と、姿勢を変えるだけで入ろうとした時の決まりの名前)。ここに無い姿勢は、体が自分で

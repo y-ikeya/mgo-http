@@ -1,10 +1,14 @@
-/** 体の言葉 (型だけ)。表 (rules.ts) と Body (body.ts) の両方が読む */
-import type { GAITS, STANCES } from './rules'
+/**
+ * 体の言葉 (一覧と型)。**何があるか**だけを書く — 何ができる・できないは決まりの表 (rules.ts)。
+ * 表 (rules.ts) と Body (body.ts) の両方が読む。ここは何も読まない (土台)
+ */
 
 /** 動き。止まる・歩く・走る。**続く状態だけ** — 転がる・跳び越えるは一度きりの動作 (Act) */
+export const GAITS = ['still', 'walk', 'run'] as const
 export type Gait = (typeof GAITS)[number]
 
 /** 姿勢。立つ・しゃがむ・伏せる・ぶら下がる */
+export const STANCES = ['stand', 'crouch', 'prone', 'hang'] as const
 export type Stance = (typeof STANCES)[number]
 
 /**

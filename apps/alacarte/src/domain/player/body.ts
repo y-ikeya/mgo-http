@@ -20,7 +20,6 @@ import {
   FALLBACK_GAIT,
   GAITS_BY_STANCE,
   ENTERED_BY_ACT,
-  STANCES,
   HEAD_HEIGHT,
   NEEDS,
   NO_RUN,
@@ -30,7 +29,7 @@ import {
   type RuleId,
   type Situation,
 } from './rules'
-import type { Act, Down, Event, Gait, Stance } from './types'
+import { STANCES, type Act, type Down, type Event, type Gait, type Stance } from './types'
 
 /** 体が自分で変える所 (動き・姿勢・持ち物・構え)。ぶら下がるへは変えられない (動作でだけ入る、ENTERED_BY_ACT) */
 export type Change = Partial<{ gait: Gait; stance: Stance; held: Held; aiming: boolean }>
@@ -442,4 +441,3 @@ function settleExplained(s: State): { state: State; notes: Note[] } {
   return { state: { ...s, aiming, gait }, notes }
 }
 
-export { GAITS, STANCES } from './rules'
