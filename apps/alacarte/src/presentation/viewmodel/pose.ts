@@ -18,6 +18,12 @@ export interface Pose {
    * end は最後のコマ (ぶら下がって待つ時の、手を掛ける型 hang_drop の終わり。mgo の前の作りと同じ)。止めなければ null
    */
   readonly paused: 'start' | 'end' | null
+  /**
+   * 縁にいるか (手を掛ける・ぶら下がる・登る・手を離す)。**試写の床を縁の上面とみなして、体を縁の下へ下げる** —
+   * 手を掛ける型 (hang_drop) は縁の上に立つ形から始まるので、足元を床にそろえる分だけ下げると、落ちるのが見える
+   * (2026-12-29 本人「その足までの高さ分だけ落ちてみて」)。下げる量は描く側が型から測る
+   */
+  readonly onLedge: boolean
   /** 1 回だけ流して最後のコマで止めるか (振りかぶり・最中の動作)。でなければ繰り返す */
   readonly once: boolean
   /**
@@ -179,6 +185,7 @@ export function poseOf(body: Body): Pose {
     missing: typeof entry !== 'string',
     // 這う型を止まっている時に流すなら 1 コマ目、ぶら下がって待つなら手を掛ける型の最後のコマで止める
     paused: act === null && plain && body.gait === 'still' ? (PAUSED_STILL[clip] ?? null) : null,
+    onLedge: plain && body.stance === 'hang',
     once: act !== null || ONCE.has(clip),
     length: body.actLength,
     hold: body.kind === 'gun' && plain ? (HOLDS[body.stance] ?? null) : null,

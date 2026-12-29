@@ -24,7 +24,7 @@ function clipsIn(skin: string): Set<string> {
 
 describe('状態 → 流す型', () => {
   test('立って走る M4 は、銃を持った走りを全身に', () => {
-    expect(poseOf(Body.spawn().change({ gait: 'run' }))).toEqual({ clip: 'relaxed_run', missing: false, paused: null, once: false, length: null, hold: 'standHold', holdMissing: false })
+    expect(poseOf(Body.spawn().change({ gait: 'run' }))).toEqual({ clip: 'relaxed_run', missing: false, paused: null, onLedge: false, once: false, length: null, hold: 'standHold', holdMissing: false })
   })
 
   test('素手で伏せて止まると、這う型の 1 コマ目で止める', () => {

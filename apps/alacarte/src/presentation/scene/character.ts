@@ -76,6 +76,7 @@ export class Character {
     this.mixer = new THREE.AnimationMixer(model)
     this.mixer.addEventListener('finished', (e) => this.onFinished?.(e.action.getClip().name))
     this.clips = inPlaceClips(gltf.animations, upOfHips(model))
+    this.ledgeDrop = ledgeDropOf(model, this.clips)
     this.hand = model.getObjectByName('mixamorigRightHand') ?? null
     this.gun = gun.scene.clone(true)
     this.action = null
@@ -118,7 +119,14 @@ export class Character {
       if (pose.paused === 'end') this.action.time = this.action.getClip().duration
     }
     this.placeGun(pose)
+    this.ledgeTarget = pose.onLedge ? -this.ledgeDrop : 0
   }
+
+  /** 体を下げた先 (m)。型の切り替えと同じ時間 (FADE) で寄せる — 一気に下げると、切り替えの途中の立った形が床に沈む */
+  private ledgeTarget = 0
+
+  /** 縁にいる時に体を下げる量 (m)。手を掛ける型の 1 コマ目の足の高さから、立って待つ足の高さを引いた分 */
+  private ledgeDrop = 0
 
   /**
    * 1 回だけ流す型 (pose.once) が最後まで流れた時に呼ぶ。最中の動作 (転がる・投げる) の終わりを domain に
@@ -144,6 +152,11 @@ export class Character {
     if (this.frozen) return
     this.mixer?.update(dt)
     this.kickGun(dt)
+    if (this.model) {
+      const y = this.model.position.y
+      const step = (this.ledgeDrop / FADE) * dt
+      this.model.position.y = Math.abs(this.ledgeTarget - y) <= step ? this.ledgeTarget : y + Math.sign(this.ledgeTarget - y) * step
+    }
   }
 
   /**
@@ -192,6 +205,31 @@ export class Character {
     this.gunPosition.copy(this.gun.position)
     this.gunQuaternion.copy(this.gun.quaternion)
   }
+}
+
+/**
+ * 縁の上面の高さ (m)。**手を掛ける型 (hang_drop) の 1 コマ目は縁の上に立つ形**なので、その足の高さから
+ * 立って待つ型 (rifle_relaxed_idle) の足の高さを引くと、型の中の縁の上面が床からどれだけ上かになる (soldier で約 1.1m)。
+ * 型から測るので、体ごと・型を直した後も数字を書き換えなくてよい
+ */
+function ledgeDropOf(model: THREE.Object3D, clips: Map<string, THREE.AnimationClip>): number {
+  const drop = clips.get('hang_drop')
+  const stand = clips.get('rifle_relaxed_idle')
+  const foot = model.getObjectByName('mixamorigLeftFoot')
+  if (!drop || !stand || !foot) return 0
+  const mixer = new THREE.AnimationMixer(model)
+  const footAt = (clip: THREE.AnimationClip): number => {
+    const action = mixer.clipAction(clip).play()
+    mixer.setTime(0)
+    model.updateMatrixWorld(true)
+    const y = foot.getWorldPosition(new THREE.Vector3()).y
+    action.stop()
+    return y
+  }
+  const height = footAt(drop) - footAt(stand)
+  mixer.stopAllAction()
+  mixer.uncacheRoot(model)
+  return Math.max(0, height)
 }
 
 /** 型を全部その場で流す形にする (inPlace) */
