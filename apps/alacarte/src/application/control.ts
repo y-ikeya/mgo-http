@@ -121,7 +121,7 @@ function downed(c: Control, o: Outcome): Step {
 function tried(c: Control, o: Outcome): Step {
   return o.ok
     ? { body: o.body, reasons: fromDomain(o.notes), events: [o.event] }
-    : { body: c.body, reasons: [{ layer: 'domain', rule: o.rule, effect: 'refused' }] }
+    : { body: c.body, reasons: o.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const })) }
 }
 
 function apply(c: Control, cmd: Command): { control: Control; step: Step } {
@@ -185,7 +185,7 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       if (c.aimHeld && aimed.body.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-act', effect: 'applied' })
       if (!c.rolling || act !== 'roll') return to({ body: aimed.body, reasons })
       const again = aimed.body.roll()
-      if (!again.ok) return to({ body: aimed.body, reasons: [...reasons, { layer: 'domain', rule: again.rule, effect: 'refused' }] })
+      if (!again.ok) return to({ body: aimed.body, reasons: [...reasons, ...again.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] })
       return to({ body: again.body, reasons: [...reasons, { layer: 'application', rule: 'roll-again', effect: 'applied' }], events: [again.event] })
     }
   }

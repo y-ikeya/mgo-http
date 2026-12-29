@@ -9,7 +9,7 @@ import { handle, start } from '../../application/control'
 import type { Outcome } from '../../domain/player'
 
 const done = (o: Outcome): Body => {
-  if (!o.ok) throw new Error(o.rule)
+  if (!o.ok) throw new Error(o.rules.join(', '))
   return o.body
 }
 import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown, SKINS } from './preview'
