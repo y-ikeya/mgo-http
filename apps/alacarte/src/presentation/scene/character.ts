@@ -235,14 +235,27 @@ function ledgeDropOf(model: THREE.Object3D, clips: Map<string, THREE.AnimationCl
 /** 型を全部その場で流す形にする (inPlace) */
 function inPlaceClips(source: readonly THREE.AnimationClip[], up: THREE.Vector3): Map<string, THREE.AnimationClip> {
   const out = new Map<string, THREE.AnimationClip>()
+  const base = hipsAt(source.find((c) => c.name === REST_CLIP))
   for (const clip of source) {
-    out.set(clip.name, new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.map((t) => inPlace(t, up))))
+    out.set(clip.name, new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.map((t) => inPlace(t, up, base))))
   }
   return out
 }
 
 /**
- * **その場で流す (in-place)。** 腰 (Hips) の動きのうち、上下だけを残して前後左右を最初のコマに止める。
+ * 前後左右をそろえる先の型。**どの型も、立って待つ型の 1 コマ目の腰の前後左右に止める** (mgo の stripRootMotion と同じ、
+ * idle の先頭にそろえる)。型ごとの 1 コマ目に止めると、1 コマ目が原点から離れている型 (跳び越える vault は 1.55m 前、
+ * 乗り越える vault_up は 1.13m 前) で、押した瞬間に体が前へ跳んでいた (2026-12-29 本人「その場になってない」)
+ */
+const REST_CLIP = 'rifle_relaxed_idle'
+
+function hipsAt(clip: THREE.AnimationClip | undefined): THREE.Vector3 | null {
+  const track = clip?.tracks.find((t) => /Hips\.position$/.test(t.name))
+  return track ? new THREE.Vector3(track.values[0], track.values[1], track.values[2]) : null
+}
+
+/**
+ * **その場で流す (in-place)。** 腰 (Hips) の動きのうち、上下だけを残して前後左右を止める (止める所は REST_CLIP の腰)。
  *
  * 歩く・走る型は腰ごと前へ進む作り (Mixamo の root motion) なので、そのまま流すと体が画面の外へ
  * 歩いて行き、型の頭でぱっと戻る (2026-12-28 本人「run したら画面外 go してる」)。ゲームでは体の位置は
@@ -251,10 +264,12 @@ function inPlaceClips(source: readonly THREE.AnimationClip[], up: THREE.Vector3)
  * **どの成分が「上」かは骨格による。** 骨格は Blender の向き (Z が上) のまま入っていて、腰の位置は親 (Armature)
  * の空間の数字。三つの数字のどれかを決め打ちにせず、世界の上 (+Y) を親の空間へ移した向き (up) で分ける
  */
-function inPlace(track: THREE.KeyframeTrack, up: THREE.Vector3): THREE.KeyframeTrack {
+function inPlace(track: THREE.KeyframeTrack, up: THREE.Vector3, base: THREE.Vector3 | null): THREE.KeyframeTrack {
   if (!/Hips\.position$/.test(track.name)) return track
   const values = Float32Array.from(track.values)
   const first = new THREE.Vector3(values[0], values[1], values[2])
+  // 1 コマ目の前後左右を、そろえる先 (立って待つ型の腰) へ移す。上下は型の 1 コマ目のまま
+  const anchor = base ? base.clone().addScaledVector(up, first.dot(up) - base.dot(up)) : first
   const v = new THREE.Vector3()
   for (let i = 0; i < values.length; i += 3) {
     v.set(values[i]!, values[i + 1]!, values[i + 2]!).sub(first)
@@ -262,7 +277,7 @@ function inPlace(track: THREE.KeyframeTrack, up: THREE.Vector3): THREE.KeyframeT
     // 1 行で書くと、copy が先に v を up で上書きして内積が常に 1 になり、上下の動きまで消えていた (2026-12-29、
     // ローリングが宙で回っていた)
     const height = v.dot(up)
-    v.copy(up).multiplyScalar(height).add(first)
+    v.copy(up).multiplyScalar(height).add(anchor)
     values[i] = v.x
     values[i + 1] = v.y
     values[i + 2] = v.z
