@@ -6,8 +6,9 @@
  */
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { change, type Body } from '../../domain/player/body'
-import { poseOf, shotOf, throwOf } from '../viewmodel/pose'
-import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
+import { poseOf, shotOf } from '../viewmodel/pose'
+import { finish, restock, roll, use } from '../../domain/player/action'
+import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Motion, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import ViewCube from './ViewCube'
 import LightingPanel from './LightingPanel'
@@ -24,7 +25,8 @@ export default function CharacterPreview() {
   const [toast, setToast] = createSignal<string | null>(null)
   const [lighting, setLighting] = createSignal<Lighting>(lightingFrom(new URLSearchParams(location.search)))
   let toastTimer: ReturnType<typeof setTimeout> | undefined
-  const model = () => previewOf(body())
+  const [rolling, setRolling] = createSignal(start.rolling)
+  const model = () => previewOf(body(), rolling())
   let host!: HTMLDivElement
   let stage: PreviewStage | null = null
 
@@ -67,17 +69,33 @@ export default function CharacterPreview() {
     setProgress(p ? `${p.time.toFixed(2)} / ${p.duration.toFixed(2)} 秒` : '')
   })
 
-  const [throwing, setThrowing] = createSignal(false)
-  /** 撃つ (銃が跳ねるだけ) か、投げる (投げる型を 1 回流し、終わったら構えを解く) */
-  const fire = async () => {
-    const shot = shotOf(body())
-    if (shot) stage?.character.shoot(shot)
-    const toss = throwOf(body())
-    if (!toss || !stage || throwing()) return
-    setThrowing(true)
-    await stage.character.playOnce(toss.clip)
-    setThrowing(false)
-    setBody((b) => change(b, { aiming: false }))
+  /** 撃つ (銃が跳ねるだけ) か、投げる (最中の動作が始まる)。できるかは domain の use */
+  const fire = () => {
+    const outcome = use(body())
+    if (!outcome) return
+    setBody(outcome.body)
+    if (outcome.event === 'shot') stage?.character.shoot(shotOf(outcome.body))
+  }
+  /** 最中の動作の型が流れ終わったら、domain に終わりを知らせる。ローリングを繰り返しているなら、また転がる */
+  onSettled(() => {
+    if (!stage) return
+    stage.character.onFinished = () => {
+      if (body().act === null) return
+      setBody((b) => {
+        const done = finish(b)
+        return (rolling() && roll(done)?.body) || done
+      })
+    }
+  })
+  /** アクションの段。ローリングは繰り返しを始める (試写の見せ方)、ほかは動き */
+  const pickMotion = (motion: Motion) => {
+    if (motion === 'roll') {
+      setRolling(true)
+      setBody((b) => roll(b)?.body ?? b)
+      return
+    }
+    setRolling(false)
+    setBody((b) => change(b, { gait: motion }))
   }
 
   createEffect(view, (next) => {
@@ -135,7 +153,7 @@ export default function CharacterPreview() {
           SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),
           setSkin,
         )}
-        {row('アクション', model().gaits, (gait) => setBody((b) => change(b, { gait })))}
+        {row('アクション', model().gaits, pickMotion)}
         {row('姿勢', model().stances, (stance) => setBody((b) => change(b, { stance })))}
         {row('持ち物', model().helds, (held) => setBody((b) => change(b, { held })))}
         <div class="cp-row">
@@ -148,8 +166,12 @@ export default function CharacterPreview() {
                 </button>
               )}
             </For>
-            <button class="cp-choice" disabled={model().fire.off || throwing()} onClick={() => void fire()}>
+            <button class="cp-choice" disabled={model().fire.off} onClick={fire}>
               {model().fire.label}
+            </button>
+            {model().left !== null && <span class="cp-progress">{model().left}</span>}
+            <button class="cp-choice" onClick={() => setBody(restock)}>
+              補充
             </button>
           </div>
         </div>

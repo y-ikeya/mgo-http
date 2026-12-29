@@ -74,6 +74,7 @@ export class Character {
     this.applyOpacity()
     this.onModel?.(model)
     this.mixer = new THREE.AnimationMixer(model)
+    this.mixer.addEventListener('finished', (e) => this.onFinished?.(e.action.getClip().name))
     this.clips = inPlaceClips(gltf.animations, upOfHips(model))
     this.hand = model.getObjectByName('mixamorigRightHand') ?? null
     this.gun = gun.scene.clone(true)
@@ -114,23 +115,10 @@ export class Character {
   }
 
   /**
-   * 型を 1 回だけ流し、終わったら知らせる (投げる)。終わった後は最後のコマのまま —
-   * 次の姿勢 (setPose) が来たらそこから繋ぐ
+   * 1 回だけ流す型 (pose.once) が最後まで流れた時に呼ぶ。最中の動作 (転がる・投げる) の終わりを domain に
+   * 知らせるため — 長さは型が決める
    */
-  playOnce(name: string): Promise<void> {
-    const mixer = this.mixer
-    const action = this.crossTo(this.action, name, false, true)
-    if (!mixer || !action || action === this.action) return Promise.resolve()
-    this.action = action
-    return new Promise((resolve) => {
-      const done = (e: { action: THREE.AnimationAction }) => {
-        if (e.action !== action) return
-        mixer.removeEventListener('finished', done)
-        resolve()
-      }
-      mixer.addEventListener('finished', done)
-    })
-  }
+  onFinished: ((clip: string) => void) | null = null
 
   /** 1 発撃つ。銃を引いて銃口を上げ、すぐ戻す (型は替えない。viewmodel の shotOf) */
   shoot(shot: Shot): void {
@@ -170,7 +158,11 @@ export class Character {
     const clip = this.clips.get(key)
     if (!clip || !this.mixer) return from
     const to = this.mixer.clipAction(clip)
-    if (to === from) return from
+    if (to === from) {
+      // 1 回流し終えた型をもう一度 (転がり終えて、また転がる)
+      if (once && !to.isRunning()) to.reset().play()
+      return from
+    }
     to.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity)
     to.clampWhenFinished = once
     to.reset().play()
