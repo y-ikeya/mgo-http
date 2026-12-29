@@ -45,3 +45,49 @@ describe('操作の方針', () => {
     expect(run(c, { type: 'actDone' }).body.aiming).toBe(true)
   })
 })
+
+describe('記録 (どの層の、どの決まりで決まったか)', () => {
+  const entryOf = (c: Control, cmd: Command) => handle(c, cmd).entry
+  const why = (c: Control, cmd: Command) => entryOf(c, cmd).reasons.map((r) => `${r.layer}:${r.rule}`)
+
+  test('伏せている時のローリングは domain が断る', () => {
+    const prone = run(start(Body.spawn(), false), { type: 'stance', stance: 'prone' })
+    expect(entryOf(prone, { type: 'motion', motion: 'roll' }).outcome).toBe('refused')
+    expect(why(prone, { type: 'motion', motion: 'roll' })).toEqual(['domain:no-roll-prone'])
+  })
+
+  test('構えたまま走るを選ぶと、domain が歩きに変える', () => {
+    const aimed = run(start(Body.spawn(), false), { type: 'aim', held: true })
+    expect(entryOf(aimed, { type: 'motion', motion: 'run' }).outcome).toBe('changed')
+    expect(why(aimed, { type: 'motion', motion: 'run' })).toEqual(['domain:aiming-no-run'])
+  })
+
+  test('残り 0 の手榴弾で構えると、application が断る', () => {
+    let c = run(grenade(), { type: 'aim', held: true })
+    for (let i = 0; i < 3; i++) c = run(c, { type: 'fire' }, { type: 'actDone' })
+    c = run(c, { type: 'aim', held: false })
+    expect(entryOf(c, { type: 'aim', held: true }).outcome).toBe('refused')
+    expect(why(c, { type: 'aim', held: true })).toEqual(['application:empty-no-windup'])
+  })
+
+  test('投げ終わりの構え直しは application の方針として出る', () => {
+    const c = run(grenade(), { type: 'aim', held: true }, { type: 'fire' })
+    expect(why(c, { type: 'actDone' })).toEqual(['application:reaim-after-throw'])
+  })
+
+  test('転がっている間の構えは、domain が断り、application が後で効かせる', () => {
+    const c = run(start(Body.spawn(), false), { type: 'motion', motion: 'roll' })
+    expect(why(c, { type: 'aim', held: true })).toEqual(['domain:busy-roll', 'application:aim-after-roll'])
+  })
+
+  test('撃つと残りが減る (した)。同じ姿勢を選び直しても何も変わらない', () => {
+    const c = start(Body.spawn(), false)
+    expect(entryOf(c, { type: 'fire' })).toMatchObject({ outcome: 'done', event: 'shot', reasons: [] })
+    expect(entryOf(c, { type: 'stance', stance: 'stand' }).outcome).toBe('same')
+  })
+})
+
+test('同じ理由は 1 つにまとめる (構えたまま素手に持ち替え)', () => {
+  const aimed = run(start(Body.spawn(), false), { type: 'aim', held: true })
+  expect(handle(aimed, { type: 'held', held: 'none' }).entry.reasons).toEqual([{ layer: 'domain', rule: 'unarmed-no-aim', effect: 'adjusted' }])
+})

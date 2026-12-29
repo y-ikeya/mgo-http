@@ -11,6 +11,7 @@
 import { HELDS, fullAmmo, kindOf, type Ammo, type Held, type ItemId, type Kind } from '../item'
 import {
   AIMABLE,
+  BUSY,
   FALLBACK_GAIT,
   GAITS,
   GAITS_BY_STANCE,
@@ -21,16 +22,32 @@ import {
   STANCES,
   USE,
   type InputKey,
+  type RuleId,
 } from './rules'
 import type { Act, Event, Gait, Stance } from './types'
 
 /** 入力で変えられる所 (スティック・姿勢・持ち替え・構えのボタン) */
 export type Input = Partial<{ gait: Gait; stance: Stance; held: Held; aiming: boolean }>
 
-/** 出来事が起きた後の体 */
-export interface Outcome {
+/** 出来事を試した答え。**できたら後の体、できなければどの決まりで断ったか** */
+export type Outcome =
+  | { readonly ok: true; readonly body: Body; readonly event: Event }
+  | { readonly ok: false; readonly rule: RuleId }
+
+/**
+ * 入力で体を変えた時の注記。**断った (頼んだ所を変えなかった)** か、**変えた (決まりに合わせて別の値にした)** か
+ */
+export interface Note {
+  readonly rule: RuleId
+  readonly effect: 'refused' | 'adjusted'
+  /** どの所の話か */
+  readonly key: InputKey
+}
+
+/** 入力で変えた答え */
+export interface Changed {
   readonly body: Body
-  readonly event: Event
+  readonly notes: readonly Note[]
 }
 
 /** 今できること。**画面はこれを写すだけ** (押せる・押せないを自分で組み立てない) */
@@ -107,7 +124,7 @@ export class Body {
     return HEAD_HEIGHT[this.#s.stance]
   }
 
-  /** 今できること */
+  /** 今できること。**できない所の理由は、試せば分かる** (change の notes・use / roll の rule) */
   options(): Options {
     const s = this.#s
     const locked = (key: InputKey) => s.act !== null && LOCKED_WHILE[s.act].includes(key)
@@ -118,8 +135,8 @@ export class Body {
       helds: locked('held') ? [] : HELDS,
       aim: !locked('aiming') && canAim(s.held),
       unaim: !locked('aiming'),
-      use: kind === null ? null : { can: this.use() !== null, event: USE[kind].event },
-      roll: this.roll() !== null,
+      use: kind === null ? null : { can: this.use().ok, event: USE[kind].event },
+      roll: this.roll().ok,
     }
   }
 
@@ -127,30 +144,45 @@ export class Body {
 
   /** 入力で変える。**最中の動作で変えられない所は無視する。できない組み合わせになったら、動きの方を落とす** */
   change(input: Input): Body {
-    const s = this.#s
-    const allowed = Object.fromEntries(
-      Object.entries(input).filter(([key]) => s.act === null || !LOCKED_WHILE[s.act].includes(key as InputKey)),
-    )
-    return new Body({ ...s, ...allowed })
+    return this.explain(input).body
   }
 
-  /** 持っている物を使う (撃つ・投げる)。できなければ null。**最中の動作の間・残りが無い時はできない** */
-  use(): Outcome | null {
+  /** change と同じ。断った・変えた所を、決まりの名前付きで返す */
+  explain(input: Input): Changed {
+    const s = this.#s
+    const notes: Note[] = []
+    const allowed: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(input) as [InputKey, unknown][]) {
+      if (value === undefined) continue
+      if (s.act !== null && LOCKED_WHILE[s.act].includes(key)) {
+        // 同じ値を頼んだだけなら断ったことにしない
+        if (s[key] !== value) notes.push({ rule: BUSY[s.act], effect: 'refused', key })
+      } else allowed[key] = value
+    }
+    const settled = settleExplained({ ...s, ...allowed } as State)
+    return { body: new Body(settled.state), notes: [...notes, ...settled.notes] }
+  }
+
+  /** 持っている物を使う (撃つ・投げる)。**最中の動作の間・残りが無い時はできない** */
+  use(): Outcome {
     const s = this.#s
     const kind = this.kind
-    if (kind === null || s.act !== null) return null
+    if (kind === null) return { ok: false, rule: 'unarmed-no-use' }
+    if (s.act !== null) return { ok: false, rule: BUSY[s.act] }
     const id = s.held as ItemId
     const rule = USE[kind]
-    if (rule.needsAim && !s.aiming) return null
-    if (s.ammo[id] <= 0) return null
-    return { body: new Body({ ...s, ammo: { ...s.ammo, [id]: s.ammo[id] - 1 }, act: rule.act }), event: rule.event }
+    if (rule.needsAim && !s.aiming) return { ok: false, rule: 'throw-needs-aim' }
+    if (s.ammo[id] <= 0) return { ok: false, rule: 'empty' }
+    return { ok: true, body: new Body({ ...s, ammo: { ...s.ammo, [id]: s.ammo[id] - 1 }, act: rule.act }), event: rule.event }
   }
 
-  /** 転がる。できなければ null。**構えたまま・伏せたまま・最中の動作の間は転がれない** */
-  roll(): Outcome | null {
+  /** 転がる。**構えたまま・伏せたまま・最中の動作の間は転がれない** */
+  roll(): Outcome {
     const s = this.#s
-    if (s.act !== null || s.aiming || NO_ROLL_STANCES.includes(s.stance)) return null
-    return { body: new Body({ ...s, act: 'roll' }), event: 'roll' }
+    if (s.act !== null) return { ok: false, rule: BUSY[s.act] }
+    if (NO_ROLL_STANCES.includes(s.stance)) return { ok: false, rule: 'no-roll-prone' }
+    if (s.aiming) return { ok: false, rule: 'no-roll-aiming' }
+    return { ok: true, body: new Body({ ...s, act: 'roll' }), event: 'roll' }
   }
 
   /**
@@ -182,9 +214,23 @@ function gaitsOf(s: Pick<State, 'stance' | 'aiming'>): readonly Gait[] {
 
 /** 決まりに合わせる。持てない構えは解き、できない動きは落とす。**体を作る時は必ず通る** (constructor) */
 function settle(s: State): State {
+  return settleExplained(s).state
+}
+
+/** settle と同じ。合わせた所を、決まりの名前付きで返す */
+function settleExplained(s: State): { state: State; notes: Note[] } {
+  const notes: Note[] = []
   const aiming = s.aiming && canAim(s.held)
-  const gait = gaitsOf({ ...s, aiming }).includes(s.gait) ? s.gait : FALLBACK_GAIT
-  return { ...s, aiming, gait }
+  if (s.aiming && !aiming) notes.push({ rule: 'unarmed-no-aim', effect: 'adjusted', key: 'aiming' })
+  let gait = s.gait
+  if (!GAITS_BY_STANCE[s.stance].includes(gait)) {
+    notes.push({ rule: 'prone-no-run', effect: 'adjusted', key: 'gait' })
+    gait = FALLBACK_GAIT
+  } else if (aiming && NOT_WHILE_AIMING.includes(gait)) {
+    notes.push({ rule: 'aiming-no-run', effect: 'adjusted', key: 'gait' })
+    gait = FALLBACK_GAIT
+  }
+  return { state: { ...s, aiming, gait }, notes }
 }
 
 export { GAITS, STANCES }

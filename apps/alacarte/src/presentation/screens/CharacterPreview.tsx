@@ -6,6 +6,7 @@
  */
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { handle, start as startControl, type Command, type Control } from '../../application/control'
+import { logLineOf, stateLineOf, type LogLine } from '../viewmodel/log'
 import { poseOf, shotOf } from '../viewmodel/pose'
 import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
@@ -72,16 +73,27 @@ export default function CharacterPreview() {
     setProgress(p ? `${p.time.toFixed(2)} / ${p.duration.toFixed(2)} 秒` : '')
   })
 
+  /**
+   * 記録 (console)。押した操作が、どの層の、どの決まりで、した・変えた・断ったか。**釦は押せない時も押せる** —
+   * 押せない見た目 (薄い) のまま押して、断られることを記録で確かめる (2026-12-29 本人)
+   */
+  const LOG_MAX = 40
+  let logId = 0
+  const [log, setLog] = createSignal<{ id: number; time: string; line: LogLine }[]>([])
+
   /** ボタンを application に渡す。撃った時は銃を跳ねさせる (見た目) */
   const send = (cmd: Command) => {
     const result = handle(current, cmd)
     current = result.control
     setControl(current)
+    const time = new Date().toLocaleTimeString('ja-JP', { hour12: false })
+    setLog((lines) => [{ id: ++logId, time, line: logLineOf(result.entry) }, ...lines].slice(0, LOG_MAX))
     if (result.event === 'shot') stage?.character.shoot(shotOf(result.control.body))
   }
   /** 最中の動作の型が流れ終わったら知らせる */
   onSettled(() => {
-    if (stage) stage.character.onFinished = () => send({ type: 'actDone' })
+    // 1 回だけ流す型は振りかぶりにもある。最中の動作 (転がる・投げる) の型が終わった時だけ知らせる
+    if (stage) stage.character.onFinished = () => current.body.act !== null && send({ type: 'actDone' })
   })
 
   createEffect(view, (next) => {
@@ -105,8 +117,7 @@ export default function CharacterPreview() {
         <For each={choices}>
           {(choice) => (
             <button
-              class={{ 'cp-choice': true, on: choice.on }}
-              disabled={choice.off}
+              class={{ 'cp-choice': true, on: choice.on, off: choice.off }}
               onClick={() => pick(choice.id)}
             >
               {choice.label}
@@ -147,12 +158,12 @@ export default function CharacterPreview() {
           <div class="cp-choices">
             <For each={model().aims}>
               {(choice) => (
-                <button class={{ 'cp-choice': true, on: choice.on }} disabled={choice.off} onClick={() => send({ type: 'aim', held: choice.id })}>
+                <button class={{ 'cp-choice': true, on: choice.on, off: choice.off }} onClick={() => send({ type: 'aim', held: choice.id })}>
                   {choice.label}
                 </button>
               )}
             </For>
-            <button class="cp-choice" disabled={model().fire.off} onClick={() => send({ type: 'fire' })}>
+            <button class={{ 'cp-choice': true, off: model().fire.off }} onClick={() => send({ type: 'fire' })}>
               {model().fire.label}
             </button>
             {model().left !== null && <span class="cp-progress">{model().left}</span>}
@@ -169,6 +180,35 @@ export default function CharacterPreview() {
             </button>
             {frozen() && <span class="cp-progress">{progress()}</span>}
           </div>
+        </div>
+        <div class="cp-console">
+          <div class="cp-console-head">
+            <span>記録</span>
+            <button class="cp-console-clear" onClick={() => setLog([])}>
+              消す
+            </button>
+          </div>
+          <div class="cp-console-lines">
+            <For each={log()}>
+              {(item) => (
+                <div class={`cp-log cp-log-${item.line.outcome}`}>
+                  <span class="cp-log-time">{item.time}</span>
+                  <span class="cp-log-command">{item.line.command}</span>
+                  <span class="cp-log-outcome">{item.line.outcomeText}</span>
+                  <For each={item.line.reasons}>
+                    {(r) => (
+                      <span class="cp-log-reason">
+                        <span class={`cp-log-layer cp-log-layer-${r.layer}`}>{r.layer}</span>
+                        {r.text}
+                      </span>
+                    )}
+                  </For>
+                  <For each={item.line.changes}>{(c) => <span class="cp-log-change">{c}</span>}</For>
+                </div>
+              )}
+            </For>
+          </div>
+          <div class="cp-console-state">{stateLineOf(body())}</div>
         </div>
         <div class="cp-verdict">{model().verdict}</div>
       </div>

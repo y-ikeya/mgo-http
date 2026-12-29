@@ -1,7 +1,7 @@
 /**
  * 置き場の決まりを試験で守る。**破ったら試験で止まる** (約束事だけにしない)。
  *
- * 1. 層の向き: domain は domain しか読まない。application は domain だけ。viewmodel は scene・screens を読まない。
+ * 1. 層の向き: domain は domain しか読まない。application は domain だけ。viewmodel は scene・screens を読まない (application の答えは読む)。
  *    scene は screens を読まない。screens → application → domain
  * 2. 棚の扉: index.ts を置いた棚は、棚の外から中のファイルを名指しさせない (扉の index だけ)
  * 3. 体は domain の外で作れない (Body は # の欄を持つので、ただのオブジェクトは Body にならない)
@@ -38,7 +38,8 @@ const layerOf = (path: string) => {
 const MAY_READ: Record<string, readonly string[]> = {
   domain: [],
   application: ['domain'],
-  viewmodel: ['domain'],
+  // viewmodel は application の答え (記録) を文にする
+  viewmodel: ['domain', 'application'],
   scene: ['domain', 'viewmodel'],
   screens: ['domain', 'application', 'viewmodel', 'scene'],
 }

@@ -99,9 +99,9 @@ export function rulerOf(body: Body): Ruler {
  */
 export type Motion = Gait | 'roll'
 const MOTIONS: readonly Motion[] = [...GAITS, 'roll']
-const GAIT_LABEL: Record<Motion, string> = { still: '止まる', walk: '歩く', run: '走る', roll: 'ローリング' }
-const STANCE_LABEL: Record<Stance, string> = { stand: '立つ', crouch: 'しゃがむ', prone: '伏せる' }
-const HELD_LABEL: Record<Held, string> = { m4: 'M4', grenade: '手榴弾', none: '素手' }
+export const GAIT_LABEL: Record<Motion, string> = { still: '止まる', walk: '歩く', run: '走る', roll: 'ローリング' }
+export const STANCE_LABEL: Record<Stance, string> = { stand: '立つ', crouch: 'しゃがむ', prone: '伏せる' }
+export const HELD_LABEL: Record<Held, string> = { m4: 'M4', grenade: '手榴弾', none: '素手' }
 
 export interface Choice<T> {
   readonly id: T
@@ -151,8 +151,8 @@ export function startFrom(query: URLSearchParams): { body: Body; rolling: boolea
   // ?gait=roll はローリングの繰り返し (domain では動きではなく動作)
   const rolled = query.get('gait') === 'roll' ? body.roll() : null
   return {
-    body: rolled?.body ?? body,
-    rolling: rolled !== null,
+    body: rolled?.ok ? rolled.body : body,
+    rolling: rolled?.ok === true,
     skin: pick('skin', SKINS.map((s) => s.id)) ?? 'soldier',
     view: pick('view', VIEWS) ?? 'perspective',
     bones: pick('bones', BONE_VIEWS) ?? 'none',

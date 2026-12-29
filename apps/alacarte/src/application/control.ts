@@ -7,7 +7,7 @@
  *
  * 画面 (screens) はボタンを Command にして handle に渡し、返ってきた体を描くだけ
  */
-import type { Body, Event, Gait, Stance } from '../domain/player'
+import type { Body, Event, Gait, Note, RuleId, Stance } from '../domain/player'
 import type { Held } from '../domain/item'
 
 export interface Control {
@@ -28,50 +28,133 @@ export type Command =
   /** 最中の動作 (転がる・投げる) の型が流れ終わった */
   | { readonly type: 'actDone' }
 
+/**
+ * 操作の方針の名前。**application が断った・変えた・足した時に、どの方針でそうしたかを記録に出す**
+ */
+export type PolicyId =
+  /** 残りが 0 の投げる物は、構えを押しても振りかぶらない */
+  | 'empty-no-windup'
+  /** 投げ終わりに、構えを押したままで残りがあれば構え直す */
+  | 'reaim-after-throw'
+  /** 転がっている間に押した構えは、転がり終わってから効く */
+  | 'aim-after-roll'
+  /** ローリングを繰り返している時は、転がり終わったらまた転がる (試写の見せ方) */
+  | 'roll-again'
+
+/** 断った・変えた・足した理由。**どの層の、どの決まりか** */
+export type Reason =
+  | { readonly layer: 'domain'; readonly rule: RuleId; readonly effect: 'refused' | 'adjusted' }
+  | { readonly layer: 'application'; readonly rule: PolicyId; readonly effect: 'refused' | 'applied' }
+
+/** 1 つの操作の記録 (試写の記録の 1 行) */
+export interface Entry {
+  readonly command: Command
+  /** した / 決まりに合わせて変えた / 断った / 何も変わらなかった */
+  readonly outcome: 'done' | 'changed' | 'refused' | 'same'
+  readonly reasons: readonly Reason[]
+  readonly before: Body
+  readonly after: Body
+  readonly event: Event | null
+}
+
 export interface Result {
   readonly control: Control
   /** 起きた出来事 (見た目・音の手掛かり。無ければ null) */
   readonly event: Event | null
+  readonly entry: Entry
 }
 
 export function start(body: Body, rolling: boolean): Control {
   return { body, aimHeld: body.aiming, rolling }
 }
 
+/** 体の変化 (domain の答え) と、足した理由 */
+interface Step {
+  readonly body: Body
+  readonly reasons: readonly Reason[]
+  readonly event?: Event | null
+}
+
+const fromDomain = (notes: readonly Note[]): Reason[] => notes.map((n) => ({ layer: 'domain', rule: n.rule, effect: n.effect }))
+
 export function handle(c: Control, cmd: Command): Result {
-  const quiet = (control: Control): Result => ({ control, event: null })
+  const { control, step } = apply(c, cmd)
+  const event = step.event ?? null
+  // 同じ理由は 1 つに (持ち替えと構えの当て直しの両方で、同じ決まりが出ることがある)
+  const reasons = step.reasons.filter(
+    (r, i, all) => all.findIndex((o) => o.layer === r.layer && o.rule === r.rule && o.effect === r.effect) === i,
+  )
+  const moved = event !== null || !sameBody(c.body, step.body) || control.rolling !== c.rolling
+  const outcome: Entry['outcome'] = reasons.some((r) => r.effect === 'adjusted')
+    ? 'changed'
+    : moved
+      ? 'done'
+      : reasons.some((r) => r.effect === 'refused')
+        ? 'refused'
+        : 'same'
+  return { control, event, entry: { command: cmd, outcome, reasons, before: c.body, after: step.body, event } }
+}
+
+function apply(c: Control, cmd: Command): { control: Control; step: Step } {
+  const to = (step: Step, patch: Partial<Control> = {}) => ({ control: { ...c, ...patch, body: step.body }, step })
   switch (cmd.type) {
     case 'aim':
-      return quiet({ ...c, aimHeld: cmd.held, body: followAim(c.body, cmd.held) })
+      return to(followAim(c.body, cmd.held, c.body.act === 'roll' && cmd.held), { aimHeld: cmd.held })
     case 'fire': {
-      const outcome = c.body.use()
-      return outcome ? { control: { ...c, body: outcome.body }, event: outcome.event } : quiet(c)
+      const o = c.body.use()
+      return to(o.ok ? { body: o.body, reasons: [], event: o.event } : { body: c.body, reasons: [{ layer: 'domain', rule: o.rule, effect: 'refused' }] })
     }
-    case 'motion':
+    case 'motion': {
       if (cmd.motion === 'roll') {
-        const outcome = c.body.roll()
-        return { control: { ...c, rolling: true, body: outcome?.body ?? c.body }, event: outcome?.event ?? null }
+        const o = c.body.roll()
+        return to(o.ok ? { body: o.body, reasons: [], event: o.event } : { body: c.body, reasons: [{ layer: 'domain', rule: o.rule, effect: 'refused' }] }, {
+          rolling: o.ok || c.rolling,
+        })
       }
-      return quiet({ ...c, rolling: false, body: c.body.change({ gait: cmd.motion }) })
-    case 'stance':
-      return quiet({ ...c, body: c.body.change({ stance: cmd.stance }) })
-    case 'held':
+      const changed = c.body.explain({ gait: cmd.motion })
+      return to({ body: changed.body, reasons: fromDomain(changed.notes) }, { rolling: false })
+    }
+    case 'stance': {
+      const changed = c.body.explain({ stance: cmd.stance })
+      return to({ body: changed.body, reasons: fromDomain(changed.notes) })
+    }
+    case 'held': {
       // 持ち替えたら、押したままの構えを新しい物で構え直す
-      return quiet({ ...c, body: followAim(c.body.change({ held: cmd.held }), c.aimHeld) })
+      const changed = c.body.explain({ held: cmd.held })
+      const aimed = followAim(changed.body, c.aimHeld, false)
+      return to({ body: aimed.body, reasons: [...fromDomain(changed.notes), ...aimed.reasons] })
+    }
     case 'restock':
-      return quiet({ ...c, body: followAim(c.body.restock(), c.aimHeld) })
+      return to(followAim(c.body.restock(), c.aimHeld, false))
     case 'actDone': {
-      if (c.body.act === null) return quiet(c)
-      // 投げ終わり: 押したままで残りがあれば構え直す (投げたら構えが解ける、とは限らない)。転がり終わり: 押していたら構える
-      const done = followAim(c.body.finish(), c.aimHeld)
-      const again = c.rolling ? done.roll() : null
-      return { control: { ...c, body: again?.body ?? done }, event: again?.event ?? null }
+      const act = c.body.act
+      if (act === null) return to({ body: c.body, reasons: [] })
+      const aimed = followAim(c.body.finish(), c.aimHeld, false)
+      const reasons: Reason[] = [...aimed.reasons]
+      if (c.aimHeld && aimed.body.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-roll', effect: 'applied' })
+      if (!c.rolling) return to({ body: aimed.body, reasons })
+      const again = aimed.body.roll()
+      if (!again.ok) return to({ body: aimed.body, reasons: [...reasons, { layer: 'domain', rule: again.rule, effect: 'refused' }] })
+      return to({ body: again.body, reasons: [...reasons, { layer: 'application', rule: 'roll-again', effect: 'applied' }], event: again.event })
     }
   }
 }
 
-/** 構えのボタンに体を合わせる。**残りが 0 の投げる物は振りかぶらない** (方針) */
-function followAim(body: Body, held: boolean): Body {
+/**
+ * 構えのボタンに体を合わせる。**残りが 0 の投げる物は振りかぶらない** (方針)。
+ * later: 転がっている間に押した — 今は断られるが、転がり終わってから効く (記録に出す)
+ */
+function followAim(body: Body, held: boolean, later: boolean): Step {
   const windupEmpty = body.kind === 'throwable' && body.left === 0
-  return body.change({ aiming: held && !windupEmpty })
+  const reasons: Reason[] = []
+  if (held && windupEmpty) reasons.push({ layer: 'application', rule: 'empty-no-windup', effect: 'refused' })
+  const changed = body.explain({ aiming: held && !windupEmpty })
+  reasons.push(...fromDomain(changed.notes))
+  if (later) reasons.push({ layer: 'application', rule: 'aim-after-roll', effect: 'applied' })
+  return { body: changed.body, reasons }
+}
+
+/** 見える所が同じか (メソッドは毎回新しい体を返すので、中身で比べる) */
+function sameBody(a: Body, b: Body): boolean {
+  return a.gait === b.gait && a.stance === b.stance && a.held === b.held && a.aiming === b.aiming && a.act === b.act && a.left === b.left
 }

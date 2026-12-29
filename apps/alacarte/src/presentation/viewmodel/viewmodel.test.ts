@@ -4,6 +4,14 @@ import { readFileSync } from 'node:fs'
 import { Body, GAITS, STANCES } from '../../domain/player'
 import { HELDS } from '../../domain/item'
 import { poseOf } from './pose'
+import { logLineOf, stateLineOf } from './log'
+import { handle, start } from '../../application/control'
+import type { Outcome } from '../../domain/player'
+
+const done = (o: Outcome): Body => {
+  if (!o.ok) throw new Error(o.rule)
+  return o.body
+}
 import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown, SKINS } from './preview'
 
 /** 素材の体が持っている型の名前 (glb の中の animations) */
@@ -36,7 +44,8 @@ describe('状態 → 流す型', () => {
         for (const aiming of [false, true]) {
           const body = Body.spawn().change({ held, stance, gait, aiming })
           // 最中の動作 (転がる・投げる) の型も
-          for (const b of [body, body.roll()?.body, body.use()?.body]) if (b) expect(clips.has(poseOf(b).clip)).toBe(true)
+          for (const o of [body.roll(), body.use()]) expect(clips.has(poseOf(o.ok ? o.body : body).clip)).toBe(true)
+          expect(clips.has(poseOf(body).clip)).toBe(true)
         }
       }
     }
@@ -124,7 +133,7 @@ describe('明かり', () => {
 
 describe('ローリング・手榴弾', () => {
   test('転がっている間は代わりの roll を 1 回流す (終わったら domain の finish)。伏せていると押せない', () => {
-    const rolling = Body.spawn().roll()!.body
+    const rolling = done(Body.spawn().roll())
     expect(poseOf(rolling)).toMatchObject({ clip: 'roll', once: true, missing: true })
     expect(previewOf(rolling, true).gaits.find((g) => g.id === 'roll')).toMatchObject({ on: true, off: false })
     expect(previewOf(Body.spawn().change({ stance: 'prone' }), false).gaits.find((g) => g.id === 'roll')?.off).toBe(true)
@@ -136,11 +145,30 @@ describe('ローリング・手榴弾', () => {
     const windup = grenade.change({ aiming: true })
     expect(poseOf(windup)).toMatchObject({ clip: 'throw_windup', once: true })
     expect(previewOf(windup, false)).toMatchObject({ fire: { label: '投擲', off: false }, left: '残り 3' })
-    expect(poseOf(windup.use()!.body)).toMatchObject({ clip: 'throw_release', once: true })
-    expect(poseOf(windup.change({ stance: 'prone' }).use()!.body).clip).toBe('prone_throw_release')
+    expect(poseOf(done(windup.use()))).toMatchObject({ clip: 'throw_release', once: true })
+    expect(poseOf(done(windup.change({ stance: 'prone' }).use())).clip).toBe('prone_throw_release')
   })
 
   test('手榴弾の持ち方は holds に無いと知らせる', () => {
     expect(previewOf(Body.spawn().change({ held: 'grenade' }), false).missing).toContain('手榴弾の持ち方が holds にありません')
+  })
+})
+
+describe('記録', () => {
+  test('伏せている時のローリング: 断った [domain] 伏せたままは転がれない', () => {
+    const prone = handle(start(Body.spawn(), false), { type: 'stance', stance: 'prone' }).control
+    expect(logLineOf(handle(prone, { type: 'motion', motion: 'roll' }).entry)).toEqual({
+      command: 'ローリング',
+      outcome: 'refused',
+      outcomeText: '断った',
+      reasons: [{ layer: 'domain', text: '伏せたままは転がれない' }],
+      changes: [],
+    })
+  })
+
+  test('撃つと残りの変化が出る。今の体は 1 行', () => {
+    const line = logLineOf(handle(start(Body.spawn(), false), { type: 'fire' }).entry)
+    expect(line).toMatchObject({ command: '撃つ', outcomeText: 'した', changes: ['残り: 30 → 29'] })
+    expect(stateLineOf(Body.spawn())).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 最中 なし')
   })
 })

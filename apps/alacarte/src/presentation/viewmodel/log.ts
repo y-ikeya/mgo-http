@@ -1,0 +1,100 @@
+/**
+ * 試写の記録 (console)。**押した操作が、どの層の、どの決まりで、した・変えた・断ったか** を 1 行にする。
+ * domain と application の決まりが守られているかを、目で確かめるため (2026-12-29 本人)。
+ *
+ * 決まりの名前 → 文の対応はここ。Record にしているので、決まりを足して文を書き忘れると型で止まる
+ */
+import type { Entry, PolicyId, Reason } from '../../application/control'
+import type { Body, RuleId } from '../../domain/player'
+import { GAIT_LABEL, HELD_LABEL, STANCE_LABEL } from './preview'
+
+const RULE_TEXT: Record<RuleId, string> = {
+  'prone-no-run': '伏せたまま走れない → 這う',
+  'aiming-no-run': '構えたまま走れない → 歩く',
+  'unarmed-no-aim': '素手では構えない',
+  'busy-roll': '転がっている間は変えられない',
+  'busy-throw': '投げている間は変えられない',
+  'unarmed-no-use': '素手では何も使えない',
+  'throw-needs-aim': '投げる物は振りかぶってから (構える → 投擲)',
+  empty: '残りが無い',
+  'no-roll-prone': '伏せたままは転がれない',
+  'no-roll-aiming': '構えたままは転がれない',
+}
+
+const POLICY_TEXT: Record<PolicyId, string> = {
+  'empty-no-windup': '残りが 0 の投げる物は振りかぶらない',
+  'reaim-after-throw': '構えを押したままなので構え直した',
+  'aim-after-roll': '転がり終わってから構える',
+  'roll-again': '繰り返し中なので、また転がる',
+}
+
+const OUTCOME_TEXT: Record<Entry['outcome'], string> = { done: 'した', changed: '変えた', refused: '断った', same: '変わらない' }
+
+export interface LogLine {
+  /** 押した操作 */
+  readonly command: string
+  readonly outcome: Entry['outcome']
+  readonly outcomeText: string
+  /** 理由 (どの層の、どの決まりか) */
+  readonly reasons: readonly { readonly layer: Reason['layer']; readonly text: string }[]
+  /** 体の変わった所 (例「残り 3 → 2」「構え: なし → あり」) */
+  readonly changes: readonly string[]
+}
+
+function commandText(entry: Entry): string {
+  const cmd = entry.command
+  switch (cmd.type) {
+    case 'aim':
+      return cmd.held ? '構える' : '構えない'
+    case 'fire':
+      return entry.before.kind === 'throwable' ? '投擲' : '撃つ'
+    case 'motion':
+      return GAIT_LABEL[cmd.motion]
+    case 'stance':
+      return STANCE_LABEL[cmd.stance]
+    case 'held':
+      return HELD_LABEL[cmd.held]
+    case 'restock':
+      return '補充'
+    case 'actDone':
+      return entry.before.act === null ? '(型の終わり)' : `(${entry.before.act === 'throw' ? '投げ' : '転がり'}終わり)`
+  }
+}
+
+const ACT_TEXT = { roll: '転がっている', throw: '投げている' } as const
+
+/** 体の見える所を、名前と文の組にする */
+function facts(b: Body): Record<string, string> {
+  return {
+    姿勢: STANCE_LABEL[b.stance],
+    動き: GAIT_LABEL[b.gait],
+    持ち物: HELD_LABEL[b.held],
+    構え: b.aiming ? 'あり' : 'なし',
+    残り: b.left === null ? '-' : String(b.left),
+    最中: b.act === null ? 'なし' : ACT_TEXT[b.act],
+  }
+}
+
+export function logLineOf(entry: Entry): LogLine {
+  const before = facts(entry.before)
+  const after = facts(entry.after)
+  return {
+    command: commandText(entry),
+    outcome: entry.outcome,
+    outcomeText: OUTCOME_TEXT[entry.outcome],
+    reasons: entry.reasons.map((r) => ({
+      layer: r.layer,
+      text: r.layer === 'domain' ? RULE_TEXT[r.rule] : POLICY_TEXT[r.rule],
+    })),
+    changes: Object.keys(after)
+      .filter((k) => before[k] !== after[k])
+      .map((k) => `${k}: ${before[k]} → ${after[k]}`),
+  }
+}
+
+/** 今の体を 1 行で (記録の欄のいちばん下) */
+export function stateLineOf(body: Body): string {
+  return Object.entries(facts(body))
+    .map(([k, v]) => `${k} ${v}`)
+    .join(' · ')
+}

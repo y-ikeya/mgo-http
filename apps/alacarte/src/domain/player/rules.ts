@@ -8,6 +8,35 @@
 import type { Kind } from '../item'
 import type { Act, Event, Gait, Stance } from './types'
 
+/**
+ * 決まりの名前。**体が断った・変えた時に、どの決まりでそうしたかを返す** (試写の記録に出す、2026-12-29 本人)。
+ * 下の表の行と 1 対 1。表に行を足したら、ここにも足す
+ */
+export type RuleId =
+  /** GAITS_BY_STANCE: 伏せたまま走れない */
+  | 'prone-no-run'
+  /** NOT_WHILE_AIMING: 構えたまま走れない */
+  | 'aiming-no-run'
+  /** AIMABLE: 素手では構えない */
+  | 'unarmed-no-aim'
+  /** LOCKED_WHILE.roll: 転がっている間は姿勢・持ち物・構えを変えられない。ほかの動作もできない */
+  | 'busy-roll'
+  /** LOCKED_WHILE.throw: 投げている間は姿勢・持ち物を変えられない。ほかの動作もできない */
+  | 'busy-throw'
+  /** USE: 素手では何も使えない */
+  | 'unarmed-no-use'
+  /** USE.throwable.needsAim: 投げる物は振りかぶっている時だけ投げる */
+  | 'throw-needs-aim'
+  /** 残りが無ければ使えない (0 未満にならない) */
+  | 'empty'
+  /** NO_ROLL_STANCES: 伏せたまま前へは転がれない */
+  | 'no-roll-prone'
+  /** 構えたまま転がれない */
+  | 'no-roll-aiming'
+
+/** 最中の動作の間、の決まりの名前 */
+export const BUSY: Record<Act, RuleId> = { roll: 'busy-roll', throw: 'busy-throw' }
+
 export const GAITS = ['still', 'walk', 'run'] as const
 export const STANCES = ['stand', 'crouch', 'prone'] as const
 
