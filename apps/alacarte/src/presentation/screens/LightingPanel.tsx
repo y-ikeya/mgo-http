@@ -1,5 +1,5 @@
 /**
- * 明かりのつまみ。**既定の組 (試写・mgo の舞台) を選ぶボタンと、開くと出る光ごとのつまみ。**
+ * 明かりのつまみ。**既定の組 (試写・mgo の舞台) を選ぶボタンと、開くと出る光ごとのつまみ (見出しは「詳細」)。**
  * 値の形と範囲は viewmodel (lighting.ts)。ここは並べて、変えた値を返すだけ。
  *
  * **つまみは作り直さない。** 値は関数で渡し、属性だけを書き換える。値を直に渡すと、動かすたびに
@@ -68,7 +68,7 @@ export default function LightingPanel(props: { lighting: Lighting; change: (next
         </For>
       </div>
       <details class="lp-details">
-        <summary>つまみ</summary>
+        <summary>詳細</summary>
         <Slider label="露出" value={props.lighting.exposure} range={LIGHT_RANGES.exposure} set={(exposure) => props.change({ ...props.lighting, exposure })} />
         <div class="lp-group">
           <div class="lp-head">
