@@ -76,7 +76,6 @@ export default function LightingPanel(props: { lighting: Lighting; change: (next
             <span class="lp-sub">地面</span>
             <Color value={props.lighting.sky.ground} set={(ground) => sky({ ground })} />
           </div>
-          <Slider label="強さ" value={props.lighting.sky.intensity} range={LIGHT_RANGES.intensity} set={(intensity) => sky({ intensity })} />
         </div>
         <Directed title="太陽" light={props.lighting.sun} set={light('sun')} />
         <Directed title="縁" light={props.lighting.rim} color={props.lighting.rim.color} set={light('rim')} />
