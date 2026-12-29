@@ -27,7 +27,7 @@ const POLICY_TEXT: Record<PolicyId, string> = {
   'roll-again': '繰り返し中なので、また転がる',
 }
 
-const OUTCOME_TEXT: Record<Entry['outcome'], string> = { done: 'した', changed: '変えた', refused: '断った', same: '変わらない' }
+const OUTCOME_TEXT: Record<Entry['outcome'], string> = { done: 'succ', changed: '変えた', refused: 'fail', same: '変わらない' }
 
 export interface LogLine {
   /** 押した操作 */

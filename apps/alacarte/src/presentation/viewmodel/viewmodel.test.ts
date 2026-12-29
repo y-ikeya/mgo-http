@@ -155,12 +155,12 @@ describe('ローリング・手榴弾', () => {
 })
 
 describe('記録', () => {
-  test('伏せている時のローリング: 断った [domain] 伏せたままは転がれない', () => {
+  test('伏せている時のローリング: fail [domain] 伏せたままは転がれない', () => {
     const prone = handle(start(Body.spawn(), false), { type: 'stance', stance: 'prone' }).control
     expect(logLineOf(handle(prone, { type: 'motion', motion: 'roll' }).entry)).toEqual({
       command: 'ローリング',
       outcome: 'refused',
-      outcomeText: '断った',
+      outcomeText: 'fail',
       reasons: [{ layer: 'domain', text: '伏せたままは転がれない' }],
       changes: [],
     })
@@ -168,7 +168,7 @@ describe('記録', () => {
 
   test('撃つと残りの変化が出る。今の体は 1 行', () => {
     const line = logLineOf(handle(start(Body.spawn(), false), { type: 'fire' }).entry)
-    expect(line).toMatchObject({ command: '撃つ', outcomeText: 'した', changes: ['残り: 30 → 29'] })
+    expect(line).toMatchObject({ command: '撃つ', outcomeText: 'succ', changes: ['残り: 30 → 29'] })
     expect(stateLineOf(Body.spawn())).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 最中 なし')
   })
 })
