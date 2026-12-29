@@ -100,6 +100,11 @@ export function rulerOf(body: Body): Ruler {
 export type Motion = Gait | 'roll'
 const MOTIONS: readonly Motion[] = [...GAITS, 'roll']
 export const GAIT_LABEL: Record<Motion, string> = { still: '止まる', walk: '歩く', run: '走る', roll: 'ローリング' }
+/**
+ * 姿勢の段に並べる姿勢。**ぶら下がるは出さない** — 姿勢を変えるだけでは入れず (domain の hang-needs-grab)、
+ * 押せないボタンになるだけなので。ぶら下がるのは物の段の「ぶら下がる」(手を掛ける動作) から (2026-12-29 本人)
+ */
+const STANCE_BUTTONS: readonly Stance[] = STANCES.filter((id) => id !== 'hang')
 export const STANCE_LABEL: Record<Stance, string> = { stand: '立つ', crouch: 'しゃがむ', prone: '伏せる', hang: 'ぶら下がる' }
 
 /**
@@ -204,7 +209,7 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
       on: motion === id,
       off: id === 'roll' ? !rolling && !can.roll : !can.gaits.includes(id),
     })),
-    stances: STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: !can.stances.includes(id) })),
+    stances: STANCE_BUTTONS.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: !can.stances.includes(id) })),
     moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? body.stance === 'hang' && body.act !== 'climb' && body.act !== 'drop' : body.act === id, off: !moveCan[id] })),
     hits: HITS.map((id) => ({
       id,
