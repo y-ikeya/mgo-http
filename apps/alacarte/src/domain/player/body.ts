@@ -294,14 +294,18 @@ export class Body {
     return Body.#done({ ...s, act: up ? 'vaultUp' : 'vault', ...QUIET }, up ? 'vaultUp' : 'vault')
   }
 
-  /** 縁にぶら下がる。**立ち・しゃがみから**。構えは解ける (手は縁に掛かる) */
+  /**
+   * 縁にぶら下がる。**立ち・しゃがみから**。構えは解ける (手は縁に掛かる)。
+   * **まず縁から体を落として手を掛ける (grab)** — 重心が落ちきるまでの一度きりの動作で、その間は何もできない
+   * (2026-12-29 本人「ぶら下がる時に重心が下に落ちてない」)。終わるとぶら下がって待つ
+   */
   hang(): Outcome {
     const s = this.#s
     const blocked = blockedBy(s, 'hang')
     if (blocked) return refuse(blocked)
     if (!HANG_STANCES.includes(s.stance)) return refuse('hang-stance')
     const notes: Note[] = s.aiming ? [{ rule: 'hanging', effect: 'adjusted', key: 'aiming' }] : []
-    return Body.#done({ ...s, stance: 'hang', aiming: false, gait: 'still' }, 'hang', notes)
+    return Body.#done({ ...s, stance: 'hang', aiming: false, gait: 'still', act: 'grab', ...QUIET }, 'hang', notes)
   }
 
   /** (ぶら下がりから) 登る。終わるとしゃがむ */

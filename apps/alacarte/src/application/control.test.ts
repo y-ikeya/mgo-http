@@ -139,8 +139,10 @@ describe('跳び越える・ぶら下がる・吹き飛ぶ', () => {
     expect(run(c, { type: 'actDone' }).body.act).toBeNull()
   })
 
-  test('ぶら下がる → 登る → 型の終わりでしゃがむ。ぶら下がっている間は撃てない', () => {
+  test('ぶら下がる → 手を掛け終わる → 登る → 型の終わりでしゃがむ。ぶら下がっている間は撃てない', () => {
     let c = run(start(Body.spawn(), false), { type: 'hang' })
+    expect(handle(c, { type: 'climb' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'busy-grab' }] })
+    c = run(c, { type: 'actDone' })
     expect(handle(c, { type: 'fire' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'hanging' }] })
     c = run(c, { type: 'climb' }, { type: 'actDone' })
     expect(c.body.stance).toBe('crouch')

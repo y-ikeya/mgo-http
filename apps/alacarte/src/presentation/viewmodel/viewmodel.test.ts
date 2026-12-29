@@ -24,12 +24,12 @@ function clipsIn(skin: string): Set<string> {
 
 describe('状態 → 流す型', () => {
   test('立って走る M4 は、銃を持った走りを全身に', () => {
-    expect(poseOf(Body.spawn().change({ gait: 'run' }))).toEqual({ clip: 'relaxed_run', missing: false, paused: false, once: false, length: null, hold: 'standHold', holdMissing: false })
+    expect(poseOf(Body.spawn().change({ gait: 'run' }))).toEqual({ clip: 'relaxed_run', missing: false, paused: null, once: false, length: null, hold: 'standHold', holdMissing: false })
   })
 
   test('素手で伏せて止まると、這う型の 1 コマ目で止める', () => {
     const pose = poseOf(Body.spawn().change({ stance: 'prone', held: 'none' }))
-    expect(pose.paused).toBe(true)
+    expect(pose.paused).toBe('start')
     expect(pose.hold).toBeNull()
   })
 
@@ -49,7 +49,9 @@ describe('状態 → 流す型', () => {
           // 最中の動作 (転がる・投げる・跳び越える) と、吹き飛ぶ・死ぬ
           for (const o of [body.roll(), body.use(), body.vault(false), body.vault(true), body.blast(), body.die()]) has(then(body, o))
           // ぶら下がって待つ・横へ・登る・手を離す
-          const hanging = then(body, body.change({ aiming: false }).hang())
+          const grabbing = then(body, body.change({ aiming: false }).hang())
+          has(grabbing)
+          const hanging = grabbing.finish()
           for (const b of [hanging, hanging.change({ gait: 'walk' }), then(hanging, hanging.climb()), then(hanging, hanging.drop())]) has(b)
           // 倒れて構える・起き上がる・倒れたまま死ぬ
           const downed = then(body, body.blast())

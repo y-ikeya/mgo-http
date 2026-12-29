@@ -187,7 +187,13 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
     ...(body.aiming ? ['構える'] : []),
     STANCE_LABEL[body.stance],
     ...(body.down === 'none' ? [] : [DOWN_LABEL[body.down]]),
-    body.act !== null && body.act in MOVE_LABEL ? MOVE_LABEL[body.act as Move] : body.act === 'standUp' ? '起き上がる' : GAIT_LABEL[motion],
+    body.act !== null && body.act in MOVE_LABEL
+      ? MOVE_LABEL[body.act as Move]
+      : body.act === 'standUp'
+        ? '起き上がる'
+        : body.act === 'grab'
+          ? '手を掛ける'
+          : GAIT_LABEL[motion],
   ].join(' · ')
   const moveCan: Record<Move, boolean> = { vault: can.vault, vaultUp: can.vault, hang: can.hang, climb: can.climb, drop: can.climb }
   const hitCan: Record<Hit, boolean> = { blast: can.blast, die: can.blast, standUp: can.standUp }
@@ -199,7 +205,7 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
       off: id === 'roll' ? !rolling && !can.roll : !can.gaits.includes(id),
     })),
     stances: GROUND_STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: !can.stances.includes(id) })),
-    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? body.stance === 'hang' : body.act === id, off: !moveCan[id] })),
+    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? body.stance === 'hang' && body.act !== 'climb' && body.act !== 'drop' : body.act === id, off: !moveCan[id] })),
     hits: HITS.map((id) => ({
       id,
       label: HIT_LABEL[id],
@@ -221,6 +227,6 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
         ...(pose.missing ? [`「${condition}」の型が glb にありません。Blender で作ってください (今は ${pose.clip} を代わりに流しています)`] : []),
         ...(pose.holdMissing ? [`${HELD_LABEL[body.held]}の持ち方が holds にありません。Blender で作ってください (手には出していません)`] : []),
       ].join('\n') || null,
-    verdict: `${condition} → ${pose.clip}${pose.missing ? ' (代わり)' : ''}${pose.paused ? ' (止める)' : ''}`,
+    verdict: `${condition} → ${pose.clip}${pose.missing ? ' (代わり)' : ''}${pose.paused === 'start' ? ' (1 コマ目で止める)' : pose.paused === 'end' ? ' (最後のコマで止める)' : ''}`,
   }
 }

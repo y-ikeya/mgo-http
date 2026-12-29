@@ -15,9 +15,9 @@ export type GroundStance = (typeof GROUND_STANCES)[number]
  * **リロードだけは長さを domain が持つ** (銃の決まり、item.ts の reload)。時間で進み (Body.tick)、弾が移る位置を過ぎたら移る
  *
  * roll 転がる / throw 投げる / reload リロード / vault 跳び越える / vaultUp 乗り越える /
- * climb (ぶら下がりから) 登る / drop (ぶら下がりから) 手を離す / standUp 起き上がる
+ * grab (縁から体を落として) 手を掛ける / climb (ぶら下がりから) 登る / drop (ぶら下がりから) 手を離す / standUp 起き上がる
  */
-export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'climb' | 'drop' | 'standUp'
+export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'grab' | 'climb' | 'drop' | 'standUp'
 
 /** 倒れているか。none 普段 / downed 倒れている (起き上がれる) / dead 死んでいる */
 export type Down = 'none' | 'downed' | 'dead'

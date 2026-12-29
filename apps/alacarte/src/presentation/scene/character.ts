@@ -114,6 +114,8 @@ export class Character {
       // 長さが決まっている動作 (リロード) は、型をその長さに伸び縮みさせる
       const speed = pose.length ? this.action.getClip().duration / pose.length : 1
       this.action.timeScale = pose.paused ? 0 : speed
+      // 最後のコマで止める (ぶら下がって待つ)。手を掛ける型からそのまま続く時は、もう最後のコマにいる
+      if (pose.paused === 'end') this.action.time = this.action.getClip().duration
     }
     this.placeGun(pose)
   }

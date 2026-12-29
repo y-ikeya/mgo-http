@@ -53,6 +53,8 @@ export type RuleId =
   | 'busy-reload'
   /** BLOCKED_BY: 跳び越えている間 */
   | 'busy-vault'
+  /** BLOCKED_BY: 縁に手を掛けている間 (体が落ちきるまで、登る・手を離すもできない) */
+  | 'busy-grab'
   /** BLOCKED_BY: 登っている・手を離している間 */
   | 'busy-climb'
   /** BLOCKED_BY: 起き上がっている間 (途中では止められない) */
@@ -112,7 +114,7 @@ const allBut = (...allowed: Doing[]) => ALL.filter((d) => !allowed.includes(d))
 /**
  * **状況ごとに、できないこと** (と、その決まりの名前)。ここに無い組み合わせはできる。
  *
- * - 転がる・跳び越える・登る・起き上がる間: 動き (スティック) だけ変えられる (動作が終わった後の動きになる)
+ * - 転がる・跳び越える・手を掛ける・登る・起き上がる間: 動き (スティック) だけ変えられる (動作が終わった後の動きになる)
  * - 投げている間: 構えのボタンは離せる (離したら投げ終わりに構えが解ける)
  * - リロードの間: 姿勢・構えは変えられる。**転がる・持ち替えはでき、その時リロードは止まる** (CANCELLED_BY)
  * - ぶら下がっている間: 横へ動く・登る・手を離すだけ
@@ -128,6 +130,7 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: RuleId; readonly blo
   reload: { rule: 'busy-reload', blocks: ['use', 'reload', 'vault', 'hang'] },
   vault: { rule: 'busy-vault', blocks: allBut('gait') },
   vaultUp: { rule: 'busy-vault', blocks: allBut('gait') },
+  grab: { rule: 'busy-grab', blocks: allBut('gait') },
   climb: { rule: 'busy-climb', blocks: allBut('gait') },
   drop: { rule: 'busy-climb', blocks: allBut('gait') },
   standUp: { rule: 'busy-stand-up', blocks: allBut('gait') },

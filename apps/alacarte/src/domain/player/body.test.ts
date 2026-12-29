@@ -211,10 +211,11 @@ describe('跳び越える', () => {
 })
 
 describe('ぶら下がる', () => {
-  const hanging = () => after(spawn().hang())
+  // 手を掛け終わって、ぶら下がって待つ
+  const hanging = () => after(spawn().hang()).finish()
 
   test('立ち・しゃがみからぶら下がる。伏せからはできない — hang-stance。構えは解ける', () => {
-    expect(look(hanging())).toMatchObject({ stance: 'hang', gait: 'still' })
+    expect(look(hanging())).toMatchObject({ stance: 'hang', gait: 'still', act: null })
     expect(refused(spawn().change({ stance: 'prone' }).hang())).toBe('hang-stance')
     const fromAim = aimed().hang()
     expect(fromAim.ok && look(fromAim.body).aiming).toBe(false)
@@ -226,6 +227,14 @@ describe('ぶら下がる', () => {
     expect(hanging().explain({ aiming: true, stance: 'stand' }).notes.map((n) => n.rule)).toEqual(['hanging', 'hanging'])
     expect(refused(hanging().reload())).toBe('hanging')
     expect(refused(hanging().roll())).toBe('hanging')
+  })
+
+  test('まず手を掛ける (grab、重心が落ちる)。落ちきるまで登れない・手を離せない — busy-grab', () => {
+    const grabbing = after(spawn().hang())
+    expect(look(grabbing)).toMatchObject({ stance: 'hang', act: 'grab' })
+    expect(refused(grabbing.climb())).toBe('busy-grab')
+    expect(refused(grabbing.drop())).toBe('busy-grab')
+    expect(after(grabbing.blast()).down).toBe('downed')
   })
 
   test('登る・手を離すはぶら下がっている時だけ — not-hanging。登るとしゃがみ、手を離すと立つ', () => {

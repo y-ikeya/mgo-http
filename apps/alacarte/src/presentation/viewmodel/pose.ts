@@ -13,8 +13,11 @@ import type { Body, Gait, Stance } from '../../domain/player'
 export interface Pose {
   /** 全身に流す型 */
   readonly clip: string
-  /** 止めて流すか (1 コマ目で止める。伏せて止まる時の這う型・ぶら下がって待つ時の登る型。mgo も同じ) */
-  readonly paused: boolean
+  /**
+   * 止めるか、どこで止めるか。start は 1 コマ目 (伏せて止まる時の這う型。mgo も同じ)、
+   * end は最後のコマ (ぶら下がって待つ時の、手を掛ける型 hang_drop の終わり。mgo の前の作りと同じ)。止めなければ null
+   */
+  readonly paused: 'start' | 'end' | null
   /** 1 回だけ流して最後のコマで止めるか (振りかぶり・最中の動作)。でなければ繰り返す */
   readonly once: boolean
   /**
@@ -42,10 +45,12 @@ type Table = Record<Stance, Record<Gait, Entry>>
 
 /**
  * ぶら下がっている時。**持ち物・構えによらない** (両手は縁に掛かっている)。
- * 待つのは登る型 (hang_climb) の 1 コマ目で止める (mgo の hang と同じ、壁向きで手が前)。
- * 横へ動く型は hang_right (試写では「歩く = 右へ」、2026-12-29 本人)。左は hang_left
+ * 待つのは手を掛ける型 (hang_drop) の最後のコマで止める — 手を掛けて重心が落ちきった形 (2026-12-29 本人)。
+ * 横へ動く型は hang_right (試写では「歩く = 右へ」、2026-12-29 本人)。左は hang_left。
+ * **型どうしで手の高さ (縁の高さ) がそろっていない** (hang_drop の終わり 1.76m・hang_climb の始め 1.44m・
+ * hang_right 2.35m)。切り替えで体が跳ぶのは Blender の宿題 (コードで合わせない)
  */
-const HANG: Record<Gait, Entry> = { still: 'hang_climb', walk: 'hang_right', run: 'hang_right' }
+const HANG: Record<Gait, Entry> = { still: 'hang_drop', walk: 'hang_right', run: 'hang_right' }
 
 
 /** 本物の型が無い所。代わりにこの型を流して、無いことを知らせる */
@@ -109,11 +114,12 @@ const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch
 
 /**
  * 跳び越える・登る・手を離す・起き上がるの型 (どれも 1 回流して、終わったら domain の finish)。
- * 跳び越えるは vault、上へ乗り越えるは vault_up (mgo と同じ)。登るは hang_climb (登り切ってしゃがむ)。
+ * 跳び越えるは vault、上へ乗り越えるは vault_up (mgo と同じ)。手を掛けるは hang_drop (縁から体を落として手を掛ける。
+ * mgo が縁から降りる時に流す型)。登るは hang_climb (登り切ってしゃがむ)。
  * **手を離して降りる型は無い** — mgo の hang_drop は逆向き (縁から落ちて手を掛ける) なので、着地の landing を代わりに流す。
  * 起き上がるは stand_front (仰向けから起きる。mgo の STAND_CLIP、2.4 秒)
  */
-const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', climb: 'hang_climb', drop: standIn('landing'), standUp: 'stand_front' } as const
+const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: standIn('landing'), standUp: 'stand_front' } as const
 
 /**
  * 倒れている時。**爆風で倒れる sweep を 1 回流して、最後のコマ (仰向け) で止める** (mgo と同じ)。
@@ -153,8 +159,8 @@ const downEntry = (body: Body): Entry | null => {
   return null
 }
 
-/** 1 コマ目で止める型 */
-const PAUSED_STILL = new Set(['crawl_f', 'hang_climb'])
+/** 止まっている時に止めて流す型と、止める所 */
+const PAUSED_STILL: Record<string, 'start' | 'end'> = { crawl_f: 'start', hang_drop: 'end' }
 /** 1 回流して最後のコマで止める型 (振りかぶり・倒れる・死ぬ) */
 const ONCE = new Set(['throw_windup', 'prone_throw_windup', DOWNED, 'death', 'crouch_death', 'prone_death'])
 /**
@@ -171,8 +177,8 @@ export function poseOf(body: Body): Pose {
   return {
     clip,
     missing: typeof entry !== 'string',
-    // 這う型・登る型を止まっている時に流すなら 1 コマ目で止める
-    paused: act === null && plain && PAUSED_STILL.has(clip) && body.gait === 'still',
+    // 這う型を止まっている時に流すなら 1 コマ目、ぶら下がって待つなら手を掛ける型の最後のコマで止める
+    paused: act === null && plain && body.gait === 'still' ? (PAUSED_STILL[clip] ?? null) : null,
     once: act !== null || ONCE.has(clip),
     length: body.actLength,
     hold: body.kind === 'gun' && plain ? (HOLDS[body.stance] ?? null) : null,

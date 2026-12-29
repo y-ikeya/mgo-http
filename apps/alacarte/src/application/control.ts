@@ -121,7 +121,8 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
     case 'aim': {
       const aimed = followAim(c.body, cmd.held)
       // 動作の間で今は構えられない — 動作が終わってから効く (記録に出す)
-      const later = cmd.held && !aimed.body.aiming && c.body.act !== null && c.body.act !== 'throw' && c.body.act !== 'reload'
+      // 手を掛け終わってもぶら下がったままで構えられないので、手を掛ける間は数えない
+      const later = cmd.held && !aimed.body.aiming && c.body.act !== null && !['throw', 'reload', 'grab'].includes(c.body.act)
       const reasons: Reason[] = later ? [...aimed.reasons, { layer: 'application', rule: 'aim-after-act', effect: 'applied' }] : [...aimed.reasons]
       return to({ body: aimed.body, reasons }, { aimHeld: cmd.held })
     }
