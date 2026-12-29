@@ -68,13 +68,9 @@ export default function LightingPanel(props: { lighting: Lighting; change: (next
       <details class="lp-details">
         <summary>つまみ</summary>
         <Slider label="露出" value={props.lighting.exposure} range={LIGHT_RANGES.exposure} set={(exposure) => props.change({ ...props.lighting, exposure })} />
-        <div class="lp-head">
-          背景
-          <Color value={props.lighting.background} set={(background) => props.change({ ...props.lighting, background })} />
-        </div>
         <div class="lp-group">
           <div class="lp-head">
-            空の光
+            空
             <Color value={props.lighting.sky.color} set={(color) => sky({ color })} />
             <span class="lp-sub">地面</span>
             <Color value={props.lighting.sky.ground} set={(ground) => sky({ ground })} />
