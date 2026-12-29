@@ -2,11 +2,10 @@
  * キャラの試写の画面に出す物。**釦の並び・押せるか・今の判断の一行。**
  *
  * 画面 (screens) はここの答えを並べるだけで、押せるかどうかを自分で決めない。
- * 押せるかは domain (body.ts・action.ts) が答える
+ * 押せるかは domain (Body.options()) が答える。ここは写すだけで、決まりを組み立てない
  */
-import { GAITS, HEAD_HEIGHT, NEW_BODY, STANCES, canAim, change, gaitsOf, isLocked, type Body, type Gait, type Stance } from '../../domain/player/body'
-import { roll, use } from '../../domain/player/action'
-import { HELDS, kindOf, type Held } from '../../domain/item/item'
+import { Body, GAITS, STANCES, type Gait, type Stance } from '../../domain/player'
+import { HELDS, type Held } from '../../domain/item'
 import { poseOf } from './pose'
 
 /**
@@ -90,7 +89,7 @@ export function rulerOf(body: Body): Ruler {
     const height = Math.round(i * RULER_STEP * 100) / 100
     ticks.push({ height, label: i % 5 === 0 ? `${height.toFixed(1)}m` : null })
   }
-  const head = HEAD_HEIGHT[body.stance]
+  const head = body.headHeight
   return { ticks, head: { height: head, label: `頭 ${head.toFixed(2)}m (判定)` } }
 }
 
@@ -148,9 +147,9 @@ export function startFrom(query: URLSearchParams): { body: Body; rolling: boolea
   const held = pick('held', HELDS)
   const aiming = query.get('aim') === '1'
   const patch = { ...(stance && { stance }), ...(gait && { gait }), ...(held && { held }), aiming }
-  const body = change(NEW_BODY, patch)
+  const body = Body.spawn().change(patch)
   // ?gait=roll はローリングの繰り返し (domain では動きではなく動作)
-  const rolled = query.get('gait') === 'roll' ? roll(body) : null
+  const rolled = query.get('gait') === 'roll' ? body.roll() : null
   return {
     body: rolled?.body ?? body,
     rolling: rolled !== null,
@@ -162,29 +161,27 @@ export function startFrom(query: URLSearchParams): { body: Body; rolling: boolea
 
 /** rolling: 試写がローリングを繰り返しているか */
 export function previewOf(body: Body, rolling: boolean): PreviewModel {
-  const allowed = gaitsOf(body)
+  const can = body.options()
   const pose = poseOf(body)
   const motion: Motion = body.act === 'roll' || rolling ? 'roll' : body.gait
   const condition = [HELD_LABEL[body.held], ...(body.aiming ? ['構える'] : []), STANCE_LABEL[body.stance], GAIT_LABEL[motion]].join(' · ')
-  const locked = (key: keyof Body) => isLocked(body, key)
-  const kind = kindOf(body.held)
   return {
     gaits: MOTIONS.map((id) => ({
       id,
       label: GAIT_LABEL[id],
       on: motion === id,
-      off: id === 'roll' ? !rolling && roll(body) === null : !allowed.includes(id),
+      off: id === 'roll' ? !rolling && !can.roll : !can.gaits.includes(id),
     })),
-    stances: STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: locked('stance') })),
-    helds: HELDS.map((id) => ({ id, label: HELD_LABEL[id], on: body.held === id, off: locked('held') })),
+    stances: STANCES.map((id) => ({ id, label: STANCE_LABEL[id], on: body.stance === id, off: !can.stances.includes(id) })),
+    helds: HELDS.map((id) => ({ id, label: HELD_LABEL[id], on: body.held === id, off: !can.helds.includes(id) })),
     aims: [false, true].map((id) => ({
       id,
       label: id ? '構える' : '構えない',
       on: body.aiming === id,
-      off: locked('aiming') || (id && (!canAim(body.held) || rolling)),
+      off: id ? !can.aim : !can.unaim,
     })),
-    fire: { label: kind === 'throwable' ? '投擲' : '撃つ', off: use(body) === null },
-    left: body.held === 'none' ? null : `残り ${body.ammo[body.held]}`,
+    fire: { label: can.use?.event === 'throw' ? '投擲' : '撃つ', off: !can.use?.can },
+    left: body.left === null ? null : `残り ${body.left}`,
     missing:
       [
         ...(pose.missing ? [`「${condition}」の型が glb にありません。Blender で作ってください (今は ${pose.clip} を代わりに流しています)`] : []),

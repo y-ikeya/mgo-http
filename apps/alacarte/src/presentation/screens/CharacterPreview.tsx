@@ -5,9 +5,8 @@
  * ここはそれを並べるだけ
  */
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
-import { change, type Body } from '../../domain/player/body'
+import type { Body } from '../../domain/player'
 import { poseOf, shotOf } from '../viewmodel/pose'
-import { finish, restock, roll, use } from '../../domain/player/action'
 import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Motion, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import ViewCube from './ViewCube'
@@ -71,7 +70,7 @@ export default function CharacterPreview() {
 
   /** 撃つ (銃が跳ねるだけ) か、投げる (最中の動作が始まる)。できるかは domain の use */
   const fire = () => {
-    const outcome = use(body())
+    const outcome = body().use()
     if (!outcome) return
     setBody(outcome.body)
     if (outcome.event === 'shot') stage?.character.shoot(shotOf(outcome.body))
@@ -82,8 +81,8 @@ export default function CharacterPreview() {
     stage.character.onFinished = () => {
       if (body().act === null) return
       setBody((b) => {
-        const done = finish(b)
-        return (rolling() && roll(done)?.body) || done
+        const done = b.finish()
+        return (rolling() && done.roll()?.body) || done
       })
     }
   })
@@ -91,11 +90,11 @@ export default function CharacterPreview() {
   const pickMotion = (motion: Motion) => {
     if (motion === 'roll') {
       setRolling(true)
-      setBody((b) => roll(b)?.body ?? b)
+      setBody((b) => b.roll()?.body ?? b)
       return
     }
     setRolling(false)
-    setBody((b) => change(b, { gait: motion }))
+    setBody((b) => b.change({ gait: motion }))
   }
 
   createEffect(view, (next) => {
@@ -154,14 +153,14 @@ export default function CharacterPreview() {
           setSkin,
         )}
         {row('アクション', model().gaits, pickMotion)}
-        {row('姿勢', model().stances, (stance) => setBody((b) => change(b, { stance })))}
-        {row('持ち物', model().helds, (held) => setBody((b) => change(b, { held })))}
+        {row('姿勢', model().stances, (stance) => setBody((b) => b.change({ stance })))}
+        {row('持ち物', model().helds, (held) => setBody((b) => b.change({ held })))}
         <div class="cp-row">
           <div class="cp-title">構え</div>
           <div class="cp-choices">
             <For each={model().aims}>
               {(choice) => (
-                <button class={{ 'cp-choice': true, on: choice.on }} disabled={choice.off} onClick={() => setBody((b) => change(b, { aiming: choice.id }))}>
+                <button class={{ 'cp-choice': true, on: choice.on }} disabled={choice.off} onClick={() => setBody((b) => b.change({ aiming: choice.id }))}>
                   {choice.label}
                 </button>
               )}
@@ -170,7 +169,7 @@ export default function CharacterPreview() {
               {model().fire.label}
             </button>
             {model().left !== null && <span class="cp-progress">{model().left}</span>}
-            <button class="cp-choice" onClick={() => setBody(restock)}>
+            <button class="cp-choice" onClick={() => setBody((b) => b.restock())}>
               補充
             </button>
           </div>

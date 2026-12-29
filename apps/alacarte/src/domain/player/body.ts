@@ -1,134 +1,192 @@
 /**
- * 体の状態。**何をしているか (動き・姿勢・持ち物・構え・最中の動作) と、その組み合わせの決まり。**
+ * 体。**状態 (動き・姿勢・持ち物・構え・残り・最中の動作) と、振る舞いを 1 つにまとめる** (Go の struct とメソッドの形)。
+ *
+ * - 中身は外から触れない (# の欄)。読むのは getter、変えるのはメソッドだけ。メソッドは**新しい体を返す** (元は変えない)
+ * - 外では作れない (constructor は内側だけ)。湧く時は Body.spawn()。`{ ...body, act: null }` と書いても Body にならない
+ * - 「今できること」は options() の 1 つの答え。外で canAim などを組み合わせて決まりを作らせない
  *
  * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
- * ここが答えるのは「その組み合わせはできるか」「できないなら何になるか」だけ。
- * 撃つ・投げる・転がるの出来事は action.ts。
- *
- * 決まりは **表に書く** (入口に if を増やさない。mgo の moves.ts と同じ考え)。
- * 数字と決まりは mgo の domain/player (stance.ts・locomotion.ts・moves.ts) を読んで書いた。
- * 写してはいない (apps ごとに domain を持つ、2026-12-28 本人)。統合の時に突き合わせる (PORTED.md)
+ * 決まりの表は rules.ts (棚の外に出さない)
  */
-import { fullAmmo, kindOf, type Ammo, type Held, type Kind } from '../item/item'
+import { HELDS, fullAmmo, kindOf, type Ammo, type Held, type ItemId, type Kind } from '../item'
+import {
+  AIMABLE,
+  FALLBACK_GAIT,
+  GAITS,
+  GAITS_BY_STANCE,
+  HEAD_HEIGHT,
+  LOCKED_WHILE,
+  NO_ROLL_STANCES,
+  NOT_WHILE_AIMING,
+  STANCES,
+  USE,
+  type InputKey,
+} from './rules'
+import type { Act, Event, Gait, Stance } from './types'
 
-export const GAITS = ['still', 'walk', 'run'] as const
-/** 動き。止まる・歩く・走る。**続く状態だけ** — 転がるは一度きりの動作 (Act) */
-export type Gait = (typeof GAITS)[number]
+/** 入力で変えられる所 (スティック・姿勢・持ち替え・構えのボタン) */
+export type Input = Partial<{ gait: Gait; stance: Stance; held: Held; aiming: boolean }>
 
-export const STANCES = ['stand', 'crouch', 'prone'] as const
-/** 姿勢。立つ・しゃがむ・伏せる */
-export type Stance = (typeof STANCES)[number]
+/** 出来事が起きた後の体 */
+export interface Outcome {
+  readonly body: Body
+  readonly event: Event
+}
 
-/**
- * 最中の動作。**始まって、終わる** (終わりは action.ts の finish)。長さはここで決めない —
- * 試写では型の長さ (見た目) で終わりを知らせてもらう。転がる・投げる。撃つは一瞬なので最中を持たない
- */
-export type Act = 'roll' | 'throw'
+/** 今できること。**画面はこれを写すだけ** (押せる・押せないを自分で組み立てない) */
+export interface Options {
+  /** 選べる動き */
+  readonly gaits: readonly Gait[]
+  /** 選べる姿勢 (最中の動作で変えられなければ空) */
+  readonly stances: readonly Stance[]
+  /** 持ち替えられる物 (同上) */
+  readonly helds: readonly Held[]
+  /** 構えられるか */
+  readonly aim: boolean
+  /** 構えを解けるか */
+  readonly unaim: boolean
+  /** 持っている物を使えるか (撃つ・投げる)。使うと何が起きるか (素手なら null) */
+  readonly use: { readonly can: boolean; readonly event: Event } | null
+  /** 転がれるか */
+  readonly roll: boolean
+}
 
-export interface Body {
+interface State {
   readonly gait: Gait
   readonly stance: Stance
   readonly held: Held
-  /**
-   * 構えているか (構えのボタンを押している)。銃なら狙う、投げる物なら振りかぶる。
-   * **投げている最中も、押したままなら true のまま** — 投げ終わりに残りがあれば、また振りかぶる (action.ts の finish)
-   */
   readonly aiming: boolean
-  /** 物ごとの残り */
   readonly ammo: Ammo
-  /** 最中の動作 (無ければ null) */
   readonly act: Act | null
 }
 
-/**
- * 姿勢ごとの**判定の頭の高さ** (m、床から)。遮蔽越しに見えるか・頭に当たったかはこの高さで決まる。
- * **構えでは変えない** — 構えの出し入れが「頭を撃たせない技」にならないように (2026-12-29 本人)。
- *
- * mgo の domain/player/stance.ts の HEAD_HEIGHT と同じ値 (49b374a)。伏せの 0.5 は実測 (0.11) より高い —
- * 起き上がりの途中は頭が上がるので、その中間を採っている
- */
-export const HEAD_HEIGHT: Record<Stance, number> = { stand: 1.47, crouch: 0.94, prone: 0.5 }
+export class Body {
+  readonly #s: State
 
-/** 湧いた時の体。立って止まり、M4 を持ち、物は満杯 */
-export const NEW_BODY: Body = { gait: 'still', stance: 'stand', held: 'm4', aiming: false, ammo: fullAmmo(), act: null }
+  private constructor(state: State) {
+    this.#s = settle(state)
+  }
 
-// ── 決まりの表 ──────────────────────────────────────────────
+  /** 湧いた時の体。立って止まり、M4 を持ち、物は満杯 */
+  static spawn(): Body {
+    return new Body({ gait: 'still', stance: 'stand', held: 'm4', aiming: false, ammo: fullAmmo(), act: null })
+  }
 
-/**
- * 姿勢ごとにできる動き。**伏せたまま走れない** — 伏せの動きは這うだけで、mgo でも伏せの速さは
- * 走りの 0.28 倍 (stance.ts の PRONE_SPEED_SCALE) の 1 段しかない。だから伏せの「歩く」が這うことになる
- */
-const GAITS_BY_STANCE: Record<Stance, readonly Gait[]> = {
-  stand: GAITS,
-  crouch: GAITS,
-  prone: ['still', 'walk'],
+  // ── 読む ──
+
+  get gait(): Gait {
+    return this.#s.gait
+  }
+  get stance(): Stance {
+    return this.#s.stance
+  }
+  get held(): Held {
+    return this.#s.held
+  }
+  /** 持っている物の種類 (素手なら null) */
+  get kind(): Kind | null {
+    return kindOf(this.#s.held)
+  }
+  /**
+   * 構えているか (構えのボタンを押している)。銃なら狙う、投げる物なら振りかぶる。
+   * **投げている最中も、押したままなら true のまま** — 投げ終わりに残りがあれば、また振りかぶる (finish)
+   */
+  get aiming(): boolean {
+    return this.#s.aiming
+  }
+  /** 最中の動作 (無ければ null) */
+  get act(): Act | null {
+    return this.#s.act
+  }
+  /** 持っている物の残り (素手なら null) */
+  get left(): number | null {
+    return this.#s.held === 'none' ? null : this.#s.ammo[this.#s.held]
+  }
+  /** 判定の頭の高さ (m)。姿勢だけで決まり、構えでは変わらない */
+  get headHeight(): number {
+    return HEAD_HEIGHT[this.#s.stance]
+  }
+
+  /** 今できること */
+  options(): Options {
+    const s = this.#s
+    const locked = (key: InputKey) => s.act !== null && LOCKED_WHILE[s.act].includes(key)
+    const kind = this.kind
+    return {
+      gaits: gaitsOf(s),
+      stances: locked('stance') ? [] : STANCES,
+      helds: locked('held') ? [] : HELDS,
+      aim: !locked('aiming') && canAim(s.held),
+      unaim: !locked('aiming'),
+      use: kind === null ? null : { can: this.use() !== null, event: USE[kind].event },
+      roll: this.roll() !== null,
+    }
+  }
+
+  // ── 変える (新しい体を返す) ──
+
+  /** 入力で変える。**最中の動作で変えられない所は無視する。できない組み合わせになったら、動きの方を落とす** */
+  change(input: Input): Body {
+    const s = this.#s
+    const allowed = Object.fromEntries(
+      Object.entries(input).filter(([key]) => s.act === null || !LOCKED_WHILE[s.act].includes(key as InputKey)),
+    )
+    return new Body({ ...s, ...allowed })
+  }
+
+  /** 持っている物を使う (撃つ・投げる)。できなければ null。**最中の動作の間・残りが無い時はできない** */
+  use(): Outcome | null {
+    const s = this.#s
+    const kind = this.kind
+    if (kind === null || s.act !== null) return null
+    const id = s.held as ItemId
+    const rule = USE[kind]
+    if (rule.needsAim && !s.aiming) return null
+    if (s.ammo[id] <= 0) return null
+    return { body: new Body({ ...s, ammo: { ...s.ammo, [id]: s.ammo[id] - 1 }, act: rule.act }), event: rule.event }
+  }
+
+  /** 転がる。できなければ null。**構えたまま・伏せたまま・最中の動作の間は転がれない** */
+  roll(): Outcome | null {
+    const s = this.#s
+    if (s.act !== null || s.aiming || NO_ROLL_STANCES.includes(s.stance)) return null
+    return { body: new Body({ ...s, act: 'roll' }), event: 'roll' }
+  }
+
+  /**
+   * 最中の動作が終わった。**投げ終わりは、構えのボタンを押したままで残りがあれば、また振りかぶる** —
+   * 投げたら構えが解ける、とは限らない (2026-12-29 本人)
+   */
+  finish(): Body {
+    const s = this.#s
+    if (s.act === null) return this
+    const left = (this.left ?? 0) > 0
+    return new Body({ ...s, act: null, aiming: s.aiming && (s.act !== 'throw' || left) })
+  }
+
+  /** 物を満杯に戻す (補充) */
+  restock(): Body {
+    return new Body({ ...this.#s, ammo: fullAmmo() })
+  }
 }
 
-/** 構えている時にできない動き。**構えたまま走れない** (構えると歩きの速さまで。MGO2 も同じ) */
-const NOT_WHILE_AIMING: readonly Gait[] = ['run']
+// ── 内側の問い (棚の外に出さない) ──
 
-/** 構えられる物の種類。**素手では構えない** */
-const AIMABLE: readonly Kind[] = ['gun', 'throwable']
-
-/**
- * 最中の動作の間、変えられない所。転がっている間は姿勢・持ち物・構えを変えられない。
- * 投げている間は姿勢と持ち物だけ — 構えのボタンは離せる (離したら投げ終わりに構えが解ける)。
- * 動き (スティック) はどちらでも変えられる (動作が終わった後の動きになる)
- */
-const LOCKED_WHILE: Record<Act, readonly (keyof Body)[]> = {
-  roll: ['stance', 'held', 'aiming'],
-  throw: ['stance', 'held'],
-}
-
-/**
- * できない動きになった時に落とす先。走りながら伏せる・構えると、歩き (伏せなら這う) に落ちる。
- * 姿勢と構えを優先するのは、伏せるのは「身を隠す」ため・構えるのは「狙う」ためで、速さを保ちたい操作ではないから
- */
-const FALLBACK_GAIT: Gait = 'walk'
-
-// ── 問い ────────────────────────────────────────────────────
-
-/** その姿勢でできる動き */
-export function gaitsFor(stance: Stance): readonly Gait[] {
-  return GAITS_BY_STANCE[stance]
-}
-
-/** 今の体でできる動き (姿勢と構えの両方の決まり) */
-export function gaitsOf(body: Pick<Body, 'stance' | 'aiming'>): readonly Gait[] {
-  const gaits = gaitsFor(body.stance)
-  return body.aiming ? gaits.filter((g) => !NOT_WHILE_AIMING.includes(g)) : gaits
-}
-
-/** 構えられるか */
-export function canAim(held: Held): boolean {
+function canAim(held: Held): boolean {
   const kind = kindOf(held)
   return kind !== null && AIMABLE.includes(kind)
 }
 
-/** 最中の動作で変えられない所か */
-export function isLocked(body: Body, key: keyof Body): boolean {
-  return body.act !== null && LOCKED_WHILE[body.act].includes(key)
+function gaitsOf(s: Pick<State, 'stance' | 'aiming'>): readonly Gait[] {
+  const gaits = GAITS_BY_STANCE[s.stance]
+  return s.aiming ? gaits.filter((g) => !NOT_WHILE_AIMING.includes(g)) : gaits
 }
 
-/** その組み合わせができるか */
-export function canBe(body: Body): boolean {
-  return gaitsOf(body).includes(body.gait) && (!body.aiming || canAim(body.held))
+/** 決まりに合わせる。持てない構えは解き、できない動きは落とす。**体を作る時は必ず通る** (constructor) */
+function settle(s: State): State {
+  const aiming = s.aiming && canAim(s.held)
+  const gait = gaitsOf({ ...s, aiming }).includes(s.gait) ? s.gait : FALLBACK_GAIT
+  return { ...s, aiming, gait }
 }
 
-/** 入力で変えられる所 */
-export type Input = Partial<Pick<Body, 'gait' | 'stance' | 'held' | 'aiming'>>
-
-/**
- * 体の一部を変える (入力)。**最中の動作で変えられない所は無視する。できない組み合わせになったら、動きの方を落とす**
- */
-export function change(body: Body, input: Input): Body {
-  const allowed = Object.fromEntries(Object.entries(input).filter(([key]) => !isLocked(body, key as keyof Body)))
-  return settle({ ...body, ...allowed })
-}
-
-/** 決まりに合わせる。持てない構えは解き、できない動きは落とす */
-export function settle(body: Body): Body {
-  const aiming = body.aiming && canAim(body.held)
-  const gait = gaitsOf({ ...body, aiming }).includes(body.gait) ? body.gait : FALLBACK_GAIT
-  return { ...body, aiming, gait }
-}
+export { GAITS, STANCES }

@@ -8,8 +8,7 @@
  * 型の名前は素材 (packages/assets/models/soldier*.glb) の中の名前。どの体も同じ名前の型を持つ。
  * three も DOM も読まない。描く側 (scene) はここの答えを流すだけ
  */
-import type { Body, Gait, Stance } from '../../domain/player/body'
-import { kindOf } from '../../domain/item/item'
+import type { Body, Gait, Stance } from '../../domain/player'
 
 export interface Pose {
   /** 全身に流す型 */
@@ -94,7 +93,7 @@ const WINDUPS = new Set(['throw_windup', 'prone_throw_windup'])
 
 /** 投げる物を構えていない時は、手の空いた型 (手榴弾は小さく、腕の形は素手と同じ) */
 const tableOf = (body: Body): Table => {
-  const kind = kindOf(body.held)
+  const kind = body.kind
   if (kind === 'gun') return body.aiming ? M4_AIM : M4
   if (kind === 'throwable' && body.aiming) return GRENADE_AIM
   return UNARMED
@@ -118,8 +117,8 @@ export function poseOf(body: Body): Pose {
     // 這う型を止まっている時に流すなら 1 コマ目で止める
     paused: clip === 'crawl_f' && body.gait === 'still',
     once: act !== null || WINDUPS.has(clip),
-    hold: kindOf(body.held) === 'gun' ? HOLDS[body.stance] : null,
-    holdMissing: kindOf(body.held) === 'throwable',
+    hold: body.kind === 'gun' ? HOLDS[body.stance] : null,
+    holdMissing: body.kind === 'throwable',
   }
 }
 
