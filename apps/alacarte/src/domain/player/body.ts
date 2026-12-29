@@ -8,7 +8,7 @@
  * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
  * 決まりの表は rules.ts (棚の外に出さない)
  */
-import { HELDS, fullAmmo, kindOf, type Ammo, type Held, type ItemId, type Kind } from '../item'
+import { HELDS, fullAmmo, gunOf, kindOf, type Ammo, type Held, type ItemId, type Kind } from '../item'
 import {
   AIMABLE,
   BUSY,
@@ -16,6 +16,7 @@ import {
   GAITS,
   GAITS_BY_STANCE,
   HEAD_HEIGHT,
+  INTERRUPTIBLE,
   LOCKED_WHILE,
   NO_ROLL_STANCES,
   STANCES,
@@ -30,7 +31,7 @@ export type Input = Partial<{ gait: Gait; stance: Stance; held: Held; aiming: bo
 
 /** 出来事を試した答え。**できたら後の体、できなければどの決まりで断ったか** */
 export type Outcome =
-  | { readonly ok: true; readonly body: Body; readonly event: Event }
+  | { readonly ok: true; readonly body: Body; readonly event: Event; readonly notes: readonly Note[] }
   | { readonly ok: false; readonly rule: RuleId }
 
 /**
@@ -39,8 +40,8 @@ export type Outcome =
 export interface Note {
   readonly rule: RuleId
   readonly effect: 'refused' | 'adjusted'
-  /** どの所の話か */
-  readonly key: InputKey
+  /** どの所の話か (入力の所でなければ無い。例: リロードが止まった) */
+  readonly key?: InputKey
 }
 
 /** 入力で変えた答え */
@@ -65,6 +66,14 @@ export interface Options {
   readonly use: { readonly can: boolean; readonly event: Event } | null
   /** 転がれるか */
   readonly roll: boolean
+  /** リロードできるか */
+  readonly reload: boolean
+}
+
+/** 時間を進めた答え。その間に起きた出来事 (弾が移った・リロードが終わった) */
+export interface Ticked {
+  readonly body: Body
+  readonly events: readonly Event[]
 }
 
 interface State {
@@ -74,6 +83,10 @@ interface State {
   readonly aiming: boolean
   readonly ammo: Ammo
   readonly act: Act | null
+  /** 最中の動作が始まってからの時間 (秒)。リロードだけが数える (tick) */
+  readonly elapsed: number
+  /** このリロードで弾が移ったか */
+  readonly loaded: boolean
 }
 
 export class Body {
@@ -85,7 +98,7 @@ export class Body {
 
   /** 湧いた時の体。立って止まり、M4 を持ち、物は満杯 */
   static spawn(): Body {
-    return new Body({ gait: 'still', stance: 'stand', held: 'm4', aiming: false, ammo: fullAmmo(), act: null })
+    return new Body({ gait: 'still', stance: 'stand', held: 'm4', aiming: false, ammo: fullAmmo(), act: null, elapsed: 0, loaded: false })
   }
 
   // ── 読む ──
@@ -114,9 +127,17 @@ export class Body {
   get act(): Act | null {
     return this.#s.act
   }
-  /** 持っている物の残り (素手なら null) */
+  /** 持っている物の残り (手元。銃は弾倉の中。素手なら null) */
   get left(): number | null {
-    return this.#s.held === 'none' ? null : this.#s.ammo[this.#s.held]
+    return this.#s.held === 'none' ? null : this.#s.ammo[this.#s.held].inHand
+  }
+  /** 持っている銃の予備 (銃でなければ null) */
+  get reserve(): number | null {
+    return gunOf(this.#s.held) === null ? null : this.#s.ammo[this.#s.held as ItemId].reserve
+  }
+  /** 最中の動作の長さ (秒)。domain が長さを持つ動作 (リロード) だけ。ほかは見た目の型の長さで決まるので null */
+  get actLength(): number | null {
+    return this.#s.act === 'reload' ? (gunOf(this.#s.held)?.reload ?? null) : null
   }
   /** 判定の頭の高さ (m)。姿勢だけで決まり、構えでは変わらない */
   get headHeight(): number {
@@ -136,6 +157,7 @@ export class Body {
       unaim: !locked('aiming'),
       use: kind === null ? null : { can: this.use().ok, event: USE[kind].event },
       roll: this.roll().ok,
+      reload: this.reload().ok,
     }
   }
 
@@ -158,7 +180,13 @@ export class Body {
         if (s[key] !== value) notes.push({ rule: BUSY[s.act], effect: 'refused', key })
       } else allowed[key] = value
     }
-    const settled = settleExplained({ ...s, ...allowed } as State)
+    // 持ち替えるとリロードは止まる (弾が移る位置の前なら移らない)
+    let next = { ...s, ...allowed } as State
+    if (s.act === 'reload' && next.held !== s.held) {
+      notes.push({ rule: 'reload-cancelled', effect: 'adjusted' })
+      next = { ...next, act: null, elapsed: 0, loaded: false }
+    }
+    const settled = settleExplained(next)
     return { body: new Body(settled.state), notes: [...notes, ...settled.notes] }
   }
 
@@ -171,17 +199,60 @@ export class Body {
     const id = s.held as ItemId
     const rule = USE[kind]
     if (rule.needsAim && !s.aiming) return { ok: false, rule: 'throw-needs-aim' }
-    if (s.ammo[id] <= 0) return { ok: false, rule: 'empty' }
-    return { ok: true, body: new Body({ ...s, ammo: { ...s.ammo, [id]: s.ammo[id] - 1 }, act: rule.act }), event: rule.event }
+    const ammo = s.ammo[id]
+    if (ammo.inHand <= 0) return { ok: false, rule: 'empty' }
+    const body = new Body({ ...s, ammo: { ...s.ammo, [id]: { ...ammo, inHand: ammo.inHand - 1 } }, act: rule.act, elapsed: 0 })
+    return { ok: true, body, event: rule.event, notes: [] }
+  }
+
+  /** リロードを始める。**銃だけ・弾倉が満杯でない・予備がある・最中の動作の間でない時** */
+  reload(): Outcome {
+    const s = this.#s
+    const gun = gunOf(s.held)
+    if (gun === null) return { ok: false, rule: 'reload-not-gun' }
+    if (s.act !== null) return { ok: false, rule: BUSY[s.act] }
+    const ammo = s.ammo[s.held as ItemId]
+    if (ammo.inHand >= gun.magazine) return { ok: false, rule: 'magazine-full' }
+    if (ammo.reserve <= 0) return { ok: false, rule: 'no-reserve' }
+    return { ok: true, body: new Body({ ...s, act: 'reload', elapsed: 0, loaded: false }), event: 'reload', notes: [] }
+  }
+
+  /**
+   * 時間を進める (秒)。**リロードは、弾が移る位置を過ぎたら弾倉へ移し、長さに届いたら終わる。**
+   * 移すのは「弾倉の空いている分」と「予備」の少ない方だけ (装弾数を超えない・予備は 0 未満にならない)
+   */
+  tick(dt: number): Ticked {
+    const s = this.#s
+    const gun = gunOf(s.held)
+    if (s.act !== 'reload' || gun === null) return { body: this, events: [] }
+    const events: Event[] = []
+    const elapsed = s.elapsed + dt
+    let { ammo, loaded } = s
+    if (!loaded && elapsed >= gun.loadsAt * gun.reload) {
+      const id = s.held as ItemId
+      const now = ammo[id]
+      const moved = Math.min(gun.magazine - now.inHand, now.reserve)
+      ammo = { ...ammo, [id]: { inHand: now.inHand + moved, reserve: now.reserve - moved } }
+      loaded = true
+      events.push('loaded')
+    }
+    if (elapsed >= gun.reload) {
+      events.push('reloaded')
+      return { body: new Body({ ...s, ammo, act: null, elapsed: 0, loaded: false }), events }
+    }
+    return { body: new Body({ ...s, ammo, elapsed, loaded }), events }
   }
 
   /** 転がる。**構えたまま・伏せたまま・最中の動作の間は転がれない** */
   roll(): Outcome {
     const s = this.#s
-    if (s.act !== null) return { ok: false, rule: BUSY[s.act] }
+    // 止められる動作 (リロード) の間は転がれる。リロードは止まる
+    const interrupts = s.act !== null && INTERRUPTIBLE.includes(s.act)
+    if (s.act !== null && !interrupts) return { ok: false, rule: BUSY[s.act] }
     if (NO_ROLL_STANCES.includes(s.stance)) return { ok: false, rule: 'no-roll-prone' }
     if (s.aiming) return { ok: false, rule: 'no-roll-aiming' }
-    return { ok: true, body: new Body({ ...s, act: 'roll' }), event: 'roll' }
+    const notes: Note[] = interrupts ? [{ rule: 'reload-cancelled', effect: 'adjusted' }] : []
+    return { ok: true, body: new Body({ ...s, act: 'roll', elapsed: 0, loaded: false }), event: 'roll', notes }
   }
 
   /**
@@ -190,10 +261,10 @@ export class Body {
    */
   finish(): Body {
     if (this.#s.act === null) return this
-    return new Body({ ...this.#s, act: null })
+    return new Body({ ...this.#s, act: null, elapsed: 0, loaded: false })
   }
 
-  /** 物を満杯に戻す (補充) */
+  /** 物を満杯に戻す (補充。予備も) */
   restock(): Body {
     return new Body({ ...this.#s, ammo: fullAmmo() })
   }

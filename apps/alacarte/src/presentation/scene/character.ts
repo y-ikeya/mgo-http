@@ -110,7 +110,11 @@ export class Character {
     this.pose = pose
     if (!this.mixer) return
     this.action = this.crossTo(this.action, pose.clip, before === null, pose.once)
-    if (this.action) this.action.timeScale = pose.paused ? 0 : 1
+    if (this.action) {
+      // 長さが決まっている動作 (リロード) は、型をその長さに伸び縮みさせる
+      const speed = pose.length ? this.action.getClip().duration / pose.length : 1
+      this.action.timeScale = pose.paused ? 0 : speed
+    }
     this.placeGun(pose)
   }
 

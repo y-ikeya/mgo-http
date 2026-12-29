@@ -24,7 +24,7 @@ function clipsIn(skin: string): Set<string> {
 
 describe('状態 → 流す型', () => {
   test('立って走る M4 は、銃を持った走りを全身に', () => {
-    expect(poseOf(Body.spawn().change({ gait: 'run' }))).toEqual({ clip: 'relaxed_run', missing: false, paused: false, once: false, hold: 'standHold', holdMissing: false })
+    expect(poseOf(Body.spawn().change({ gait: 'run' }))).toEqual({ clip: 'relaxed_run', missing: false, paused: false, once: false, length: null, hold: 'standHold', holdMissing: false })
   })
 
   test('素手で伏せて止まると、這う型の 1 コマ目で止める', () => {
@@ -169,6 +169,19 @@ describe('記録', () => {
   test('撃つと残りの変化が出る。今の体は 1 行', () => {
     const line = logLineOf(handle(start(Body.spawn(), false), { type: 'fire' }).entry)
     expect(line).toMatchObject({ command: '撃つ', outcomeText: 'succ', changes: ['残り: 30 → 29'] })
-    expect(stateLineOf(Body.spawn())).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 最中 なし')
+    expect(stateLineOf(Body.spawn())).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし')
+  })
+})
+
+describe('リロード', () => {
+  test('立ちは reload、伏せは prone_reload、しゃがみは代わり。長さは domain の 2.5 秒', () => {
+    const shot = done(Body.spawn().use())
+    expect(poseOf(done(shot.reload()))).toMatchObject({ clip: 'reload', once: true, length: 2.5, missing: false })
+    expect(poseOf(done(shot.change({ stance: 'prone' }).reload())).clip).toBe('prone_reload')
+    expect(poseOf(done(shot.change({ stance: 'crouch' }).reload()))).toMatchObject({ clip: 'reload', missing: true })
+  })
+
+  test('残りの表示に予備が出る', () => {
+    expect(previewOf(Body.spawn(), false)).toMatchObject({ left: '残り 30 / 予備 90', reload: { off: true } })
   })
 })

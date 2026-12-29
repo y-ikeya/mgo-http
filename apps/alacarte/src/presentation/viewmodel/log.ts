@@ -18,6 +18,11 @@ const RULE_TEXT: Record<RuleId, string> = {
   empty: '残りが無い',
   'no-roll-prone': '伏せたままは転がれない',
   'no-roll-aiming': '構えたままは転がれない',
+  'busy-reload': 'リロードの間はできない',
+  'reload-not-gun': 'リロードは銃だけ',
+  'magazine-full': '弾倉が満杯',
+  'no-reserve': '予備が無い',
+  'reload-cancelled': 'リロードが止まった (弾が移る前なら移らない)',
 }
 
 const POLICY_TEXT: Record<PolicyId, string> = {
@@ -55,12 +60,16 @@ function commandText(entry: Entry): string {
       return HELD_LABEL[cmd.held]
     case 'restock':
       return '補充'
+    case 'reload':
+      return 'リロード'
+    case 'tick':
+      return entry.events.includes('loaded') ? '(弾が移った)' : entry.events.includes('reloaded') ? '(リロード終わり)' : '(時間)'
     case 'actDone':
-      return entry.before.act === null ? '(型の終わり)' : `(${entry.before.act === 'throw' ? '投げ' : '転がり'}終わり)`
+      return entry.before.act === null ? '(型の終わり)' : `(${{ roll: '転がり', throw: '投げ', reload: 'リロード' }[entry.before.act]}終わり)`
   }
 }
 
-const ACT_TEXT = { roll: '転がっている', throw: '投げている' } as const
+const ACT_TEXT = { roll: '転がっている', throw: '投げている', reload: 'リロード中' } as const
 
 /** 体の見える所を、名前と文の組にする */
 function facts(b: Body): Record<string, string> {
@@ -70,6 +79,7 @@ function facts(b: Body): Record<string, string> {
     持ち物: HELD_LABEL[b.held],
     構え: b.aiming ? 'あり' : 'なし',
     残り: b.left === null ? '-' : String(b.left),
+    予備: b.reserve === null ? '-' : String(b.reserve),
     最中: b.act === null ? 'なし' : ACT_TEXT[b.act],
   }
 }

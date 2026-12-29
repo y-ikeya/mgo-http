@@ -50,6 +50,8 @@ export class PreviewStage {
   readonly bones = new Bones()
   /** 関節をクリックして骨を選んだ (外したら null)。名前と床からの高さ */
   onPick: ((bone: { name: string; height: number } | null) => void) | null = null
+  /** 毎コマ、進んだ時間 (秒) を知らせる。一時停止の間は知らせない (domain の時間も止める) */
+  onFrame: ((dt: number) => void) | null = null
   private readonly perspective = new THREE.PerspectiveCamera(35, 1, 0.1, 100)
   private readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
   private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective
@@ -204,6 +206,7 @@ export class PreviewStage {
       this.timer.update()
       const dt = Math.min(this.timer.getDelta(), 0.1)
       this.character.update(dt)
+      if (!this.character.frozen) this.onFrame?.(dt)
       this.bones.update()
       this.controls.update()
       this.ruler.face(this.camera, this.controls.target)

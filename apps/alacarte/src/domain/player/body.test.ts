@@ -126,3 +126,62 @@ describe('転がる', () => {
     expect(rolling.finish().act).toBeNull()
   })
 })
+
+describe('リロード', () => {
+  /** 5 発撃った体 (弾倉 25・予備 90) */
+  const shot5 = () => {
+    let b = spawn()
+    for (let i = 0; i < 5; i++) b = after(b.use())
+    return b
+  }
+
+  test('銃だけ・弾倉が満杯でない・予備がある時にできる — reload-not-gun / magazine-full / no-reserve', () => {
+    expect(refused(spawn().reload())).toBe('magazine-full')
+    expect(refused(spawn().change({ held: 'grenade' }).reload())).toBe('reload-not-gun')
+    expect(after(shot5().reload()).act).toBe('reload')
+  })
+
+  test('長さ (2.5 秒) まで進めると、空いた分だけ予備から移る。弾倉は装弾数を超えない', () => {
+    const t = after(shot5().reload()).tick(2.5)
+    expect(t.events).toEqual(['loaded', 'reloaded'])
+    expect(look(t.body)).toMatchObject({ act: null, left: 30 })
+    expect(t.body.reserve).toBe(85)
+  })
+
+  test('予備が空いた分より少なければ、予備の分だけ移る (予備は 0 未満にならない)', () => {
+    const empty = (b: Body) => {
+      while ((b.left ?? 0) > 0) b = after(b.use())
+      return b
+    }
+    // 予備 90 → 5 発撃って満たすと 85 → 空にして満たすを 2 回で 25
+    let b = after(shot5().reload()).tick(2.5).body
+    for (let i = 0; i < 2; i++) b = after(empty(b).reload()).tick(2.5).body
+    expect(b.reserve).toBe(25)
+    const last = after(empty(b).reload()).tick(2.5).body
+    expect(last.left).toBe(25)
+    expect(last.reserve).toBe(0)
+    expect(refused(after(last.use()).reload())).toBe('no-reserve')
+  })
+
+  test('弾が移る位置の前に転がると、リロードは止まり、弾は移らない — reload-cancelled', () => {
+    const reloading = after(shot5().reload()).tick(2.0).body
+    const rolled = reloading.roll()
+    expect(rolled.ok && rolled.notes).toEqual([{ rule: 'reload-cancelled', effect: 'adjusted' }])
+    const body = after(rolled)
+    expect(look(body)).toMatchObject({ act: 'roll', left: 25 })
+    expect(body.reserve).toBe(90)
+  })
+
+  test('弾が移る位置の前に持ち替えると、リロードは止まり、弾は移らない', () => {
+    const switched = after(shot5().reload()).tick(1.0).body.explain({ held: 'grenade' })
+    expect(switched.notes).toEqual([{ rule: 'reload-cancelled', effect: 'adjusted' }])
+    const back = switched.body.change({ held: 'm4' })
+    expect(look(back)).toMatchObject({ act: null, left: 25 })
+  })
+
+  test('リロードの間は撃てない (busy-reload)。姿勢・構えは変えられる', () => {
+    const reloading = after(shot5().reload())
+    expect(refused(reloading.use())).toBe('busy-reload')
+    expect(look(reloading.change({ stance: 'crouch', aiming: true }))).toMatchObject({ stance: 'crouch', aiming: true, act: 'reload' })
+  })
+})

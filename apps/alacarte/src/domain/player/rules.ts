@@ -31,9 +31,19 @@ export type RuleId =
   | 'no-roll-prone'
   /** 構えたまま転がれない */
   | 'no-roll-aiming'
+  /** リロードの間は撃てない・ほかのリロードはできない */
+  | 'busy-reload'
+  /** リロードは銃だけ */
+  | 'reload-not-gun'
+  /** 弾倉が満杯ならリロードしない (装弾数を超えない) */
+  | 'magazine-full'
+  /** 予備が無ければリロードできない */
+  | 'no-reserve'
+  /** INTERRUPTIBLE: 転がる・持ち替えるとリロードは止まる。弾が移る位置の前なら弾は移らない */
+  | 'reload-cancelled'
 
 /** 最中の動作の間、の決まりの名前 */
-export const BUSY: Record<Act, RuleId> = { roll: 'busy-roll', throw: 'busy-throw' }
+export const BUSY: Record<Act, RuleId> = { roll: 'busy-roll', throw: 'busy-throw', reload: 'busy-reload' }
 
 export const GAITS = ['still', 'walk', 'run'] as const
 export const STANCES = ['stand', 'crouch', 'prone'] as const
@@ -69,7 +79,15 @@ export type InputKey = 'gait' | 'stance' | 'held' | 'aiming'
 export const LOCKED_WHILE: Record<Act, readonly InputKey[]> = {
   roll: ['stance', 'held', 'aiming'],
   throw: ['stance', 'held'],
+  // リロードの間は何でも変えられる。持ち替えるとリロードは止まる (INTERRUPTIBLE)
+  reload: [],
 }
+
+/**
+ * 止められる動作。**リロードの間は転がれるし、持ち替えられる** — その時リロードは止まり、弾が移る位置
+ * (item.ts の loadsAt) の前なら弾は移らない (2026-12-29 本人「動作の最初の部分だけでキャンセルしたら充填されない」)
+ */
+export const INTERRUPTIBLE: readonly Act[] = ['reload']
 
 /**
  * できない動きになった時に落とす先。走りながら伏せると、這う (伏せの歩き) に落ちる。

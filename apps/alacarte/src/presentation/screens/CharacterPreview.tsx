@@ -86,14 +86,20 @@ export default function CharacterPreview() {
     const result = handle(current, cmd)
     current = result.control
     setControl(current)
-    const time = new Date().toLocaleTimeString('ja-JP', { hour12: false })
-    setLog((lines) => [{ id: ++logId, time, line: logLineOf(result.entry) }, ...lines].slice(0, LOG_MAX))
-    if (result.event === 'shot') stage?.character.shoot(shotOf(result.control.body))
+    // 時間が進んだだけで何も起きなければ記録しない (毎コマ来る)
+    if (cmd.type !== 'tick' || result.events.length > 0) {
+      const time = new Date().toLocaleTimeString('ja-JP', { hour12: false })
+      setLog((lines) => [{ id: ++logId, time, line: logLineOf(result.entry) }, ...lines].slice(0, LOG_MAX))
+    }
+    if (result.events.includes('shot')) stage?.character.shoot(shotOf(result.control.body))
   }
   /** 最中の動作の型が流れ終わったら知らせる */
   onSettled(() => {
     // 1 回だけ流す型は振りかぶりにもある。最中の動作 (転がる・投げる) の型が終わった時だけ知らせる
-    if (stage) stage.character.onFinished = () => current.body.act !== null && send({ type: 'actDone' })
+    // リロードの終わりは domain が時間で決める (tick) ので、型の終わりは知らせない
+    if (stage) stage.character.onFinished = () => (current.body.act === 'roll' || current.body.act === 'throw') && send({ type: 'actDone' })
+    // リロードは domain が時間で進める
+    if (stage) stage.onFrame = (dt) => current.body.act === 'reload' && send({ type: 'tick', dt })
   })
 
   createEffect(view, (next) => {
@@ -167,6 +173,11 @@ export default function CharacterPreview() {
               {model().fire.label}
             </button>
             {model().left !== null && <span class="cp-progress">{model().left}</span>}
+            {model().reload !== null && (
+              <button class={{ 'cp-choice': true, off: model().reload?.off ?? true }} onClick={() => send({ type: 'reload' })}>
+                リロード
+              </button>
+            )}
             <button class="cp-choice" onClick={() => send({ type: 'restock' })}>
               補充
             </button>

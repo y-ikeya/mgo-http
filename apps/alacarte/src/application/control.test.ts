@@ -82,7 +82,7 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
 
   test('撃つと残りが減る (した)。同じ姿勢を選び直しても何も変わらない', () => {
     const c = start(Body.spawn(), false)
-    expect(entryOf(c, { type: 'fire' })).toMatchObject({ outcome: 'done', event: 'shot', reasons: [] })
+    expect(entryOf(c, { type: 'fire' })).toMatchObject({ outcome: 'done', events: ['shot'], reasons: [] })
     expect(entryOf(c, { type: 'stance', stance: 'stand' }).outcome).toBe('same')
   })
 })
@@ -90,4 +90,24 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
 test('同じ理由は 1 つにまとめる (構えたまま素手に持ち替え)', () => {
   const aimed = run(start(Body.spawn(), false), { type: 'aim', held: true })
   expect(handle(aimed, { type: 'held', held: 'none' }).entry.reasons).toEqual([{ layer: 'domain', rule: 'unarmed-no-aim', effect: 'adjusted' }])
+})
+
+describe('リロード', () => {
+  test('リロード → 時間が進むと弾が移る。途中で転がると移らない (記録に理由が出る)', () => {
+    let c = start(Body.spawn(), false)
+    for (let i = 0; i < 5; i++) c = run(c, { type: 'fire' })
+    const reloading = run(c, { type: 'reload' })
+    const done = handle(reloading, { type: 'tick', dt: 2.5 })
+    expect(done.events).toEqual(['loaded', 'reloaded'])
+    expect(done.control.body.left).toBe(30)
+    const rolled = handle(run(reloading, { type: 'tick', dt: 1 }), { type: 'motion', motion: 'roll' })
+    expect(rolled.entry.reasons.map((r) => `${r.layer}:${r.rule}`)).toEqual(['domain:reload-cancelled'])
+    expect(rolled.control.body.left).toBe(25)
+  })
+
+  test('型の終わり (actDone) ではリロードは終わらない (domain が時間で決める)', () => {
+    let c = start(Body.spawn(), false)
+    c = run(c, { type: 'fire' }, { type: 'reload' }, { type: 'actDone' })
+    expect(c.body.act).toBe('reload')
+  })
 })

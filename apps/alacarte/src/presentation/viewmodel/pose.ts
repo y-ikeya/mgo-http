@@ -17,6 +17,11 @@ export interface Pose {
   readonly paused: boolean
   /** 1 回だけ流して最後のコマで止めるか (振りかぶり・最中の動作)。でなければ繰り返す */
   readonly once: boolean
+  /**
+   * 流す長さ (秒)。domain が長さを持つ動作 (リロード) だけ — 型をこの長さに伸び縮みさせて、
+   * 弾が移る時・終わる時と見た目を揃える。ほかは null (型の長さのまま)
+   */
+  readonly length: number | null
   /** 手の M4 の持ち方 (M4 でなければ null)。名前は mgo の holds の持ち方の名前 */
   readonly hold: 'standHold' | 'crouchHold' | 'proneHold' | null
   /**
@@ -88,6 +93,9 @@ const GRENADE_AIM: Table = {
   prone: { still: 'prone_throw_windup', walk: standIn('prone_throw_windup'), run: standIn('prone_throw_windup') },
 }
 
+/** リロードの型。**しゃがんでリロードする型は無い** — 立ちの型を代わりに流す */
+const RELOAD: Record<Stance, Entry> = { stand: 'reload', crouch: standIn('reload'), prone: 'prone_reload' }
+
 /** 振りかぶりの型 (1 回流して止める) */
 const WINDUPS = new Set(['throw_windup', 'prone_throw_windup'])
 
@@ -103,6 +111,7 @@ const tableOf = (body: Body): Table => {
 const actEntry = (body: Body): Entry | null => {
   if (body.act === 'roll') return ROLL
   if (body.act === 'throw') return body.stance === 'prone' ? 'prone_throw_release' : 'throw_release'
+  if (body.act === 'reload') return RELOAD[body.stance]
   return null
 }
 const HOLDS = { stand: 'standHold', crouch: 'crouchHold', prone: 'proneHold' } as const
@@ -117,6 +126,7 @@ export function poseOf(body: Body): Pose {
     // 這う型を止まっている時に流すなら 1 コマ目で止める
     paused: clip === 'crawl_f' && body.gait === 'still',
     once: act !== null || WINDUPS.has(clip),
+    length: body.actLength,
     hold: body.kind === 'gun' ? HOLDS[body.stance] : null,
     holdMissing: body.kind === 'throwable',
   }

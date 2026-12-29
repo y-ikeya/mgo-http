@@ -7,7 +7,7 @@
  *
  * 画面 (screens) はボタンを Command にして handle に渡し、返ってきた体を描くだけ
  */
-import type { Body, Event, Gait, Note, RuleId, Stance } from '../domain/player'
+import type { Body, Event, Gait, Note, Outcome, RuleId, Stance } from '../domain/player'
 import type { Held } from '../domain/item'
 
 export interface Control {
@@ -25,6 +25,9 @@ export type Command =
   | { readonly type: 'stance'; readonly stance: Stance }
   | { readonly type: 'held'; readonly held: Held }
   | { readonly type: 'restock' }
+  | { readonly type: 'reload' }
+  /** 時間が進んだ (秒)。リロードは domain が時間で進める */
+  | { readonly type: 'tick'; readonly dt: number }
   /** 最中の動作 (転がる・投げる) の型が流れ終わった */
   | { readonly type: 'actDone' }
 
@@ -54,13 +57,13 @@ export interface Entry {
   readonly reasons: readonly Reason[]
   readonly before: Body
   readonly after: Body
-  readonly event: Event | null
+  readonly events: readonly Event[]
 }
 
 export interface Result {
   readonly control: Control
-  /** 起きた出来事 (見た目・音の手掛かり。無ければ null) */
-  readonly event: Event | null
+  /** 起きた出来事 (見た目・音の手掛かり) */
+  readonly events: readonly Event[]
   readonly entry: Entry
 }
 
@@ -72,19 +75,19 @@ export function start(body: Body, rolling: boolean): Control {
 interface Step {
   readonly body: Body
   readonly reasons: readonly Reason[]
-  readonly event?: Event | null
+  readonly events?: readonly Event[]
 }
 
 const fromDomain = (notes: readonly Note[]): Reason[] => notes.map((n) => ({ layer: 'domain', rule: n.rule, effect: n.effect }))
 
 export function handle(c: Control, cmd: Command): Result {
   const { control, step } = apply(c, cmd)
-  const event = step.event ?? null
+  const events = step.events ?? []
   // 同じ理由は 1 つに (持ち替えと構えの当て直しの両方で、同じ決まりが出ることがある)
   const reasons = step.reasons.filter(
     (r, i, all) => all.findIndex((o) => o.layer === r.layer && o.rule === r.rule && o.effect === r.effect) === i,
   )
-  const moved = event !== null || !sameBody(c.body, step.body) || control.rolling !== c.rolling
+  const moved = events.length > 0 || !sameBody(c.body, step.body) || control.rolling !== c.rolling
   const outcome: Entry['outcome'] = reasons.some((r) => r.effect === 'adjusted')
     ? 'changed'
     : moved
@@ -92,7 +95,14 @@ export function handle(c: Control, cmd: Command): Result {
       : reasons.some((r) => r.effect === 'refused')
         ? 'refused'
         : 'same'
-  return { control, event, entry: { command: cmd, outcome, reasons, before: c.body, after: step.body, event } }
+  return { control, events, entry: { command: cmd, outcome, reasons, before: c.body, after: step.body, events } }
+}
+
+/** domain の出来事の答えを、体の変化と理由にする */
+function tried(c: Control, o: Outcome): Step {
+  return o.ok
+    ? { body: o.body, reasons: fromDomain(o.notes), events: [o.event] }
+    : { body: c.body, reasons: [{ layer: 'domain', rule: o.rule, effect: 'refused' }] }
 }
 
 function apply(c: Control, cmd: Command): { control: Control; step: Step } {
@@ -100,16 +110,18 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
   switch (cmd.type) {
     case 'aim':
       return to(followAim(c.body, cmd.held, c.body.act === 'roll' && cmd.held), { aimHeld: cmd.held })
-    case 'fire': {
-      const o = c.body.use()
-      return to(o.ok ? { body: o.body, reasons: [], event: o.event } : { body: c.body, reasons: [{ layer: 'domain', rule: o.rule, effect: 'refused' }] })
+    case 'fire':
+      return to(tried(c, c.body.use()))
+    case 'reload':
+      return to(tried(c, c.body.reload()))
+    case 'tick': {
+      const t = c.body.tick(cmd.dt)
+      return to({ body: t.body, reasons: [], events: t.events })
     }
     case 'motion': {
       if (cmd.motion === 'roll') {
         const o = c.body.roll()
-        return to(o.ok ? { body: o.body, reasons: [], event: o.event } : { body: c.body, reasons: [{ layer: 'domain', rule: o.rule, effect: 'refused' }] }, {
-          rolling: o.ok || c.rolling,
-        })
+        return to(tried(c, o), { rolling: o.ok || c.rolling })
       }
       const changed = c.body.explain({ gait: cmd.motion })
       return to({ body: changed.body, reasons: fromDomain(changed.notes) }, { rolling: false })
@@ -128,14 +140,15 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       return to(followAim(c.body.restock(), c.aimHeld, false))
     case 'actDone': {
       const act = c.body.act
-      if (act === null) return to({ body: c.body, reasons: [] })
+      // リロードの終わりは domain が時間で決める (tick)。型の終わりでは終えない
+      if (act === null || act === 'reload') return to({ body: c.body, reasons: [] })
       const aimed = followAim(c.body.finish(), c.aimHeld, false)
       const reasons: Reason[] = [...aimed.reasons]
       if (c.aimHeld && aimed.body.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-roll', effect: 'applied' })
       if (!c.rolling) return to({ body: aimed.body, reasons })
       const again = aimed.body.roll()
       if (!again.ok) return to({ body: aimed.body, reasons: [...reasons, { layer: 'domain', rule: again.rule, effect: 'refused' }] })
-      return to({ body: again.body, reasons: [...reasons, { layer: 'application', rule: 'roll-again', effect: 'applied' }], event: again.event })
+      return to({ body: again.body, reasons: [...reasons, { layer: 'application', rule: 'roll-again', effect: 'applied' }], events: [again.event] })
     }
   }
 }
@@ -156,5 +169,13 @@ function followAim(body: Body, held: boolean, later: boolean): Step {
 
 /** 見える所が同じか (メソッドは毎回新しい体を返すので、中身で比べる) */
 function sameBody(a: Body, b: Body): boolean {
-  return a.gait === b.gait && a.stance === b.stance && a.held === b.held && a.aiming === b.aiming && a.act === b.act && a.left === b.left
+  return (
+    a.gait === b.gait &&
+    a.stance === b.stance &&
+    a.held === b.held &&
+    a.aiming === b.aiming &&
+    a.act === b.act &&
+    a.left === b.left &&
+    a.reserve === b.reserve
+  )
 }

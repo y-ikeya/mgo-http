@@ -9,9 +9,10 @@ export type Stance = (typeof STANCES)[number]
 
 /**
  * 最中の動作。**始まって、終わる** (終わりは Body.finish)。長さはここで決めない —
- * 試写では型の長さ (見た目) で終わりを知らせてもらう。転がる・投げる。撃つは一瞬なので最中を持たない
+ * 試写では型の長さ (見た目) で終わりを知らせてもらう。転がる・投げる。撃つは一瞬なので最中を持たない。
+ * **リロードだけは長さを domain が持つ** (銃の決まり、item.ts の reload)。時間で進み (Body.tick)、弾が移る位置を過ぎたら移る
  */
-export type Act = 'roll' | 'throw'
+export type Act = 'roll' | 'throw' | 'reload'
 
-/** 起きた出来事 (見た目と音の手掛かり) */
-export type Event = 'shot' | 'throw' | 'roll'
+/** 起きた出来事 (見た目と音の手掛かり)。loaded は弾が弾倉へ移った、reloaded はリロードの動作が終わった */
+export type Event = 'shot' | 'throw' | 'roll' | 'reload' | 'loaded' | 'reloaded'

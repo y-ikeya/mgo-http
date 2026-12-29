@@ -122,8 +122,10 @@ export interface PreviewModel {
    * 素手は押せない「撃つ」
    */
   readonly fire: { readonly label: string; readonly off: boolean }
-  /** 残りの数 (素手なら null)。例「残り 2 / 3」 */
+  /** 残りの数 (素手なら null)。例「残り 29 / 予備 90」 */
   readonly left: string | null
+  /** リロードのボタン (銃でなければ null) */
+  readonly reload: { readonly off: boolean } | null
   /**
    * 素材に無い物の知らせ (無ければ null)。型が glb に無い・持ち方が holds に無い。
    * 「〜の型が glb にありません。Blender で作ってください」
@@ -181,7 +183,8 @@ export function previewOf(body: Body, rolling: boolean): PreviewModel {
       off: id ? !can.aim : !can.unaim,
     })),
     fire: { label: can.use?.event === 'throw' ? '投擲' : '撃つ', off: !can.use?.can },
-    left: body.left === null ? null : `残り ${body.left}`,
+    left: body.left === null ? null : `残り ${body.left}${body.reserve === null ? '' : ` / 予備 ${body.reserve}`}`,
+    reload: body.kind === 'gun' ? { off: !can.reload } : null,
     missing:
       [
         ...(pose.missing ? [`「${condition}」の型が glb にありません。Blender で作ってください (今は ${pose.clip} を代わりに流しています)`] : []),
