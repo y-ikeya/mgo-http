@@ -109,3 +109,10 @@
     border-top: 1px solid rgba(219, 230, 242, 0.12);
   }
 }
+
+.cp-progress {
+  align-self: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}

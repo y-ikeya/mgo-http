@@ -137,7 +137,17 @@ export class Character {
     this.recoil = { amount: 1, shot }
   }
 
+  /** 一時停止。型も銃の跳ねもその場で止める (試写で途中のコマを見るため) */
+  frozen = false
+
+  /** 今流している型の、どこまで進んだか (秒) と長さ */
+  get progress(): { time: number; duration: number } | null {
+    if (!this.action) return null
+    return { time: this.action.time, duration: this.action.getClip().duration }
+  }
+
   update(dt: number): void {
+    if (this.frozen) return
     this.mixer?.update(dt)
     this.kickGun(dt)
   }
@@ -212,8 +222,11 @@ function inPlace(track: THREE.KeyframeTrack, up: THREE.Vector3): THREE.KeyframeT
   const v = new THREE.Vector3()
   for (let i = 0; i < values.length; i += 3) {
     v.set(values[i]!, values[i + 1]!, values[i + 2]!).sub(first)
-    // 最初のコマからのずれのうち、上向きの分だけ残す
-    v.copy(up).multiplyScalar(v.dot(up)).add(first)
+    // 最初のコマからのずれのうち、上向きの分だけ残す。**内積を先に取る** — v.copy(up).multiplyScalar(v.dot(up)) と
+    // 1 行で書くと、copy が先に v を up で上書きして内積が常に 1 になり、上下の動きまで消えていた (2026-12-29、
+    // ローリングが宙で回っていた)
+    const height = v.dot(up)
+    v.copy(up).multiplyScalar(height).add(first)
     values[i] = v.x
     values[i + 1] = v.y
     values[i + 2] = v.z

@@ -57,6 +57,16 @@ export default function CharacterPreview() {
   )
   onCleanup(() => clearTimeout(toastTimer))
 
+  /** 一時停止。止めた時に、型のどこで止まったかを出す */
+  const [frozen, setFrozen] = createSignal(false)
+  const [progress, setProgress] = createSignal('')
+  createEffect(frozen, (next) => {
+    if (!stage) return
+    stage.character.frozen = next
+    const p = stage.character.progress
+    setProgress(p ? `${p.time.toFixed(2)} / ${p.duration.toFixed(2)} 秒` : '')
+  })
+
   const [throwing, setThrowing] = createSignal(false)
   /** 撃つ (銃が跳ねるだけ) か、投げる (投げる型を 1 回流し、終わったら構えを解く) */
   const fire = async () => {
@@ -141,6 +151,15 @@ export default function CharacterPreview() {
             <button class="cp-choice" disabled={model().fire.off || throwing()} onClick={() => void fire()}>
               {model().fire.label}
             </button>
+          </div>
+        </div>
+        <div class="cp-row">
+          <div class="cp-title">再生</div>
+          <div class="cp-choices">
+            <button class={{ 'cp-choice': true, on: frozen() }} onClick={() => setFrozen((f) => !f)}>
+              {frozen() ? '再生' : '一時停止'}
+            </button>
+            {frozen() && <span class="cp-progress">{progress()}</span>}
           </div>
         </div>
         <div class="cp-verdict">{model().verdict}</div>
