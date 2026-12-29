@@ -87,18 +87,9 @@ describe('投げる', () => {
     expect(throwing.change({ aiming: false }).aiming).toBe(false)
   })
 
-  test('投げ終わり: 構えを押したままで残りがあれば、また振りかぶる', () => {
+  test('投げ終わりは動作が終わるだけ。構えはそのまま (構え直すかは application の方針)', () => {
     expect(look(windup().use()!.body.finish())).toMatchObject({ act: null, aiming: true })
-  })
-
-  test('投げ終わり: 構えを離していたら、構えは解ける', () => {
     expect(look(windup().use()!.body.change({ aiming: false }).finish())).toMatchObject({ act: null, aiming: false })
-  })
-
-  test('投げ終わり: 最後の 1 つを投げたら、押したままでも構えは解ける', () => {
-    let body = windup()
-    for (let i = 0; i < 2; i++) body = body.use()!.body.finish()
-    expect(look(body.use()!.body.finish())).toMatchObject({ act: null, aiming: false, left: 0 })
   })
 })
 

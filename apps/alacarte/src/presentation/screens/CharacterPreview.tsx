@@ -5,9 +5,9 @@
  * ここはそれを並べるだけ
  */
 import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
-import type { Body } from '../../domain/player'
+import { handle, start as startControl, type Command, type Control } from '../../application/control'
 import { poseOf, shotOf } from '../viewmodel/pose'
-import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Motion, type Skin, type View } from '../viewmodel/preview'
+import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import ViewCube from './ViewCube'
 import LightingPanel from './LightingPanel'
@@ -16,7 +16,12 @@ import './CharacterPreview.css'
 
 export default function CharacterPreview() {
   const start = startFrom(new URLSearchParams(location.search))
-  const [body, setBody] = createSignal<Body>(start.body)
+  /** 操作の状態 (体・構えのボタン・ローリングの繰り返し)。変えるのは application の handle だけ */
+  // **最新は手元の変数に持つ。** Solid 2 は書き込みを後でまとめて反映するので、同じ瞬間に 2 つ押すと
+  // 2 つ目が signal から古い状態を読む (構えない → M4 → ローリング が、構えたまま転がれずに終わった、2026-12-29)
+  let current: Control = startControl(start.body, start.rolling)
+  const [control, setControl] = createSignal<Control>(current)
+  const body = () => control().body
   const [skin, setSkin] = createSignal<Skin>(start.skin)
   const [view, setView] = createSignal<View>(start.view)
   const [boneView, setBoneView] = createSignal<BoneView>(start.bones)
@@ -24,8 +29,7 @@ export default function CharacterPreview() {
   const [toast, setToast] = createSignal<string | null>(null)
   const [lighting, setLighting] = createSignal<Lighting>(lightingFrom(new URLSearchParams(location.search)))
   let toastTimer: ReturnType<typeof setTimeout> | undefined
-  const [rolling, setRolling] = createSignal(start.rolling)
-  const model = () => previewOf(body(), rolling())
+  const model = () => previewOf(body(), control().rolling)
   let host!: HTMLDivElement
   let stage: PreviewStage | null = null
 
@@ -68,34 +72,17 @@ export default function CharacterPreview() {
     setProgress(p ? `${p.time.toFixed(2)} / ${p.duration.toFixed(2)} 秒` : '')
   })
 
-  /** 撃つ (銃が跳ねるだけ) か、投げる (最中の動作が始まる)。できるかは domain の use */
-  const fire = () => {
-    const outcome = body().use()
-    if (!outcome) return
-    setBody(outcome.body)
-    if (outcome.event === 'shot') stage?.character.shoot(shotOf(outcome.body))
+  /** ボタンを application に渡す。撃った時は銃を跳ねさせる (見た目) */
+  const send = (cmd: Command) => {
+    const result = handle(current, cmd)
+    current = result.control
+    setControl(current)
+    if (result.event === 'shot') stage?.character.shoot(shotOf(result.control.body))
   }
-  /** 最中の動作の型が流れ終わったら、domain に終わりを知らせる。ローリングを繰り返しているなら、また転がる */
+  /** 最中の動作の型が流れ終わったら知らせる */
   onSettled(() => {
-    if (!stage) return
-    stage.character.onFinished = () => {
-      if (body().act === null) return
-      setBody((b) => {
-        const done = b.finish()
-        return (rolling() && done.roll()?.body) || done
-      })
-    }
+    if (stage) stage.character.onFinished = () => send({ type: 'actDone' })
   })
-  /** アクションの段。ローリングは繰り返しを始める (試写の見せ方)、ほかは動き */
-  const pickMotion = (motion: Motion) => {
-    if (motion === 'roll') {
-      setRolling(true)
-      setBody((b) => b.roll()?.body ?? b)
-      return
-    }
-    setRolling(false)
-    setBody((b) => b.change({ gait: motion }))
-  }
 
   createEffect(view, (next) => {
     stage?.setView(next)
@@ -152,24 +139,24 @@ export default function CharacterPreview() {
           SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),
           setSkin,
         )}
-        {row('アクション', model().gaits, pickMotion)}
-        {row('姿勢', model().stances, (stance) => setBody((b) => b.change({ stance })))}
-        {row('持ち物', model().helds, (held) => setBody((b) => b.change({ held })))}
+        {row('アクション', model().gaits, (motion) => send({ type: 'motion', motion }))}
+        {row('姿勢', model().stances, (stance) => send({ type: 'stance', stance }))}
+        {row('持ち物', model().helds, (held) => send({ type: 'held', held }))}
         <div class="cp-row">
           <div class="cp-title">構え</div>
           <div class="cp-choices">
             <For each={model().aims}>
               {(choice) => (
-                <button class={{ 'cp-choice': true, on: choice.on }} disabled={choice.off} onClick={() => setBody((b) => b.change({ aiming: choice.id }))}>
+                <button class={{ 'cp-choice': true, on: choice.on }} disabled={choice.off} onClick={() => send({ type: 'aim', held: choice.id })}>
                   {choice.label}
                 </button>
               )}
             </For>
-            <button class="cp-choice" disabled={model().fire.off} onClick={fire}>
+            <button class="cp-choice" disabled={model().fire.off} onClick={() => send({ type: 'fire' })}>
               {model().fire.label}
             </button>
             {model().left !== null && <span class="cp-progress">{model().left}</span>}
-            <button class="cp-choice" onClick={() => setBody((b) => b.restock())}>
+            <button class="cp-choice" onClick={() => send({ type: 'restock' })}>
               補充
             </button>
           </div>

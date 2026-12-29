@@ -89,7 +89,7 @@ export class Body {
   }
   /**
    * 構えているか (構えのボタンを押している)。銃なら狙う、投げる物なら振りかぶる。
-   * **投げている最中も、押したままなら true のまま** — 投げ終わりに残りがあれば、また振りかぶる (finish)
+   * 投げている最中も変えられる (ボタンを離せる)。投げ終わりにどうするかは application の方針
    */
   get aiming(): boolean {
     return this.#s.aiming
@@ -154,14 +154,12 @@ export class Body {
   }
 
   /**
-   * 最中の動作が終わった。**投げ終わりは、構えのボタンを押したままで残りがあれば、また振りかぶる** —
-   * 投げたら構えが解ける、とは限らない (2026-12-29 本人)
+   * 最中の動作が終わった。**構えはそのまま** — 投げ終わりに構え直すか (ボタンを押したままか・残りがあるか) は
+   * 操作の方針なので application が決める (2026-12-29 本人「残弾 0 なら振りかぶらない、は domain じゃない」)
    */
   finish(): Body {
-    const s = this.#s
-    if (s.act === null) return this
-    const left = (this.left ?? 0) > 0
-    return new Body({ ...s, act: null, aiming: s.aiming && (s.act !== 'throw' || left) })
+    if (this.#s.act === null) return this
+    return new Body({ ...this.#s, act: null })
   }
 
   /** 物を満杯に戻す (補充) */

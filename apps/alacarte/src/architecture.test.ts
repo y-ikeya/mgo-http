@@ -1,7 +1,8 @@
 /**
  * 置き場の決まりを試験で守る。**破ったら試験で止まる** (約束事だけにしない)。
  *
- * 1. 層の向き: domain は domain しか読まない。viewmodel は scene・screens を読まない。scene は screens を読まない
+ * 1. 層の向き: domain は domain しか読まない。application は domain だけ。viewmodel は scene・screens を読まない。
+ *    scene は screens を読まない。screens → application → domain
  * 2. 棚の扉: index.ts を置いた棚は、棚の外から中のファイルを名指しさせない (扉の index だけ)
  * 3. 体は domain の外で作れない (Body は # の欄を持つので、ただのオブジェクトは Body にならない)
  */
@@ -27,15 +28,19 @@ function importsOf(file: string): string[] {
 }
 
 const rel = (path: string) => relative(SRC, path)
-/** 層の名前。domain / viewmodel / scene / screens */
-const layerOf = (path: string) => (rel(path).startsWith('domain') ? 'domain' : rel(path).split('/')[1] ?? '')
+/** 層の名前。domain / application / viewmodel / scene / screens */
+const layerOf = (path: string) => {
+  const [top, sub] = rel(path).split('/')
+  return top === 'presentation' ? (sub ?? '') : (top ?? '')
+}
 
 /** 層ごとに読んでよい層 (自分の層は常に読める) */
 const MAY_READ: Record<string, readonly string[]> = {
   domain: [],
+  application: ['domain'],
   viewmodel: ['domain'],
   scene: ['domain', 'viewmodel'],
-  screens: ['domain', 'viewmodel', 'scene'],
+  screens: ['domain', 'application', 'viewmodel', 'scene'],
 }
 
 const files = filesIn(SRC).filter((f) => !f.endsWith('.test.ts'))
@@ -73,7 +78,7 @@ describe('置き場の決まり', () => {
 
   test('試験が見ている棚と層がある (検査が空回りしていない)', () => {
     expect(shelves.map(rel).sort()).toEqual(['domain/item', 'domain/player'])
-    expect(files.some((f) => layerOf(f) === 'screens')).toBe(true)
+    for (const layer of Object.keys(MAY_READ)) expect(files.some((f) => layerOf(f) === layer)).toBe(true)
     expect(existsSync(join(SRC, 'domain/player/rules.ts'))).toBe(true)
   })
 
