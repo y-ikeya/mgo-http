@@ -1,8 +1,8 @@
 /**
  * キャラの試写の舞台。**床と明かりとカメラだけ。** 体は Character が置く。
  *
- * 描くのは mgo と同じ WebGPURenderer (使えない端末では WebGL2 に落ちる)。明かりは試写用の簡単な物で、
- * mgo の舞台の明かり (world/stage.ts の buildLights) は写していない
+ * 描くのは mgo と同じ WebGPURenderer (使えない端末では WebGL2 に落ちる)。
+ * 明かりは viewmodel (lighting.ts) の値の通りに置く。mgo の舞台の明かりは「mgo の舞台」の組で似せている
  */
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
@@ -11,6 +11,7 @@ import { Character } from './character'
 import { Ruler } from './ruler'
 import { Bones } from './bones'
 import type { BoneView, Ruler as RulerModel, View } from '../viewmodel/preview'
+import { directionOf, type Lighting } from '../viewmodel/lighting'
 
 /** 見る所 (体の腰のあたり) */
 const TARGET = new THREE.Vector3(0, 0.85, 0)
@@ -38,6 +39,9 @@ export class PreviewStage {
   private readonly renderer: WebGPURenderer
   private readonly scene = new THREE.Scene()
   readonly ruler = new Ruler()
+  private readonly sky = new THREE.HemisphereLight()
+  private readonly sun = new THREE.DirectionalLight()
+  private readonly rim = new THREE.DirectionalLight()
   readonly bones = new Bones()
   /** 関節をクリックして骨を選んだ (外したら null)。名前と床からの高さ */
   onPick: ((bone: { name: string; height: number } | null) => void) | null = null
@@ -57,19 +61,11 @@ export class PreviewStage {
     this.renderer = new WebGPURenderer({ antialias: true, forceWebGL: new URLSearchParams(location.search).has('webgl') })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.toneMapping = THREE.NeutralToneMapping
-    // mgo の試写と同じく明るめに (体の素材が暗い色なので、等倍だと影の中のように沈む)
-    this.renderer.toneMappingExposure = 2.4
     host.appendChild(this.renderer.domElement)
 
     this.scene.background = new THREE.Color(0x1d2229)
-    this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x4a4f56, 2.2))
-    const sun = new THREE.DirectionalLight(0xffffff, 2.6)
-    sun.position.set(2, 4, 3)
-    this.scene.add(sun)
-    // 背中側からの縁の明かり。暗い服の輪郭が背景に溶けないように
-    const rim = new THREE.DirectionalLight(0xbcd2ff, 1.4)
-    rim.position.set(-2, 2.5, -3)
-    this.scene.add(rim)
+    // 明かりの値は viewmodel (lighting.ts) が持つ。ここは置くだけ (setLighting)
+    this.scene.add(this.sky, this.sun, this.rim)
 
     // 床。足が埋まっていないか・浮いていないかを見るのに要る
     const floor = new THREE.Mesh(
@@ -121,6 +117,21 @@ export class PreviewStage {
       this.controls = this.controlsFor(this.ortho, false)
     }
     this.fit()
+  }
+
+  /** 明かりを置き直す (viewmodel の Lighting の通りに) */
+  setLighting(lighting: Lighting): void {
+    this.renderer.toneMappingExposure = lighting.exposure
+    this.sky.intensity = lighting.sky.intensity
+    this.sky.color.set(lighting.sky.color)
+    this.sky.groundColor.set(lighting.sky.ground)
+    for (const [light, value] of [[this.sun, lighting.sun], [this.rim, lighting.rim]] as const) {
+      light.intensity = value.intensity
+      light.color.set(value.color)
+      const d = directionOf(value)
+      // 平行光なので、向きだけが効く (距離は何でもよい)
+      light.position.set(d.x * 5, d.y * 5, d.z * 5)
+    }
   }
 
   setBones(view: BoneView, bodyOpacity: number): void {

@@ -1,0 +1,62 @@
+.lp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lp-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.lp-details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(219, 230, 242, 0.1);
+}
+
+.lp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.lp-sub {
+  opacity: 0.7;
+}
+
+.lp-slider {
+  display: grid;
+  grid-template-columns: 36px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.lp-slider input {
+  width: 100%;
+}
+
+.lp-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-color {
+  width: 26px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}

@@ -10,6 +10,8 @@ import { poseOf, shotOf } from '../viewmodel/pose'
 import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import ViewCube from './ViewCube'
+import LightingPanel from './LightingPanel'
+import { lightingFrom, lightingQuery, type Lighting } from '../viewmodel/lighting'
 import './CharacterPreview.css'
 
 export default function CharacterPreview() {
@@ -20,6 +22,7 @@ export default function CharacterPreview() {
   const [boneView, setBoneView] = createSignal<BoneView>(start.bones)
   const [picked, setPicked] = createSignal<string | null>(null)
   const [toast, setToast] = createSignal<string | null>(null)
+  const [lighting, setLighting] = createSignal<Lighting>(lightingFrom(new URLSearchParams(location.search)))
   let toastTimer: ReturnType<typeof setTimeout> | undefined
   const model = () => previewOf(body())
   let host!: HTMLDivElement
@@ -32,6 +35,7 @@ export default function CharacterPreview() {
     stage.character.setPose(poseOf(body()))
     stage.setRuler(rulerOf(body()), rulerShown(view()))
     stage.setView(view())
+    stage.setLighting(lighting())
     stage.onPick = (bone) => setPicked(bone ? boneLabel(bone.name, bone.height) : null)
     stage.setBones(boneView(), bonesOf(boneView()).bodyOpacity)
     void stage.character.setSkin(skin())
@@ -61,6 +65,13 @@ export default function CharacterPreview() {
   createEffect(view, (next) => {
     stage?.setView(next)
     stage?.showRuler(rulerShown(next))
+  })
+  // 明かりを変えたら URL にも書く (同じ明かりを人に渡せるように)
+  createEffect(lighting, (next) => {
+    stage?.setLighting(next)
+    const query = new URLSearchParams(location.search)
+    query.set('light', lightingQuery(next))
+    history.replaceState(null, '', `${location.pathname}?${query}`)
   })
   createEffect(boneView, (next) => stage?.setBones(next, bonesOf(next).bodyOpacity))
   createEffect(skin, (next) => void stage?.character.setSkin(next))
@@ -97,6 +108,10 @@ export default function CharacterPreview() {
           <ViewCube choices={viewsOf(view())} pick={setView} />
         </div>
         {row('骨', bonesOf(boneView()).choices, setBoneView)}
+        <div class="cp-row">
+          <div class="cp-title">明かり</div>
+          <LightingPanel lighting={lighting()} change={setLighting} />
+        </div>
         {row(
           '体',
           SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),

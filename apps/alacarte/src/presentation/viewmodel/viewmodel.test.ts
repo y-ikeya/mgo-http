@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { directionOf, lightingFrom, lightingQuery, presetLighting, presetOf } from './lighting'
 import { readFileSync } from 'node:fs'
 import { NEW_BODY, change, GAITS, HELDS, STANCES } from '../../domain/player/body'
 import { poseOf } from './pose'
@@ -96,5 +97,24 @@ describe('試写の画面', () => {
 
   test('判断の一行', () => {
     expect(previewOf(change(NEW_BODY, { gait: 'run' })).verdict).toBe('M4 · 立つ · 走る → relaxed_run')
+  })
+})
+
+describe('明かり', () => {
+  test('向きは体の正面が 0°、右回り。真上は高さ 90°', () => {
+    const front = directionOf({ azimuth: 0, elevation: 0 })
+    expect(front.z).toBeCloseTo(1)
+    expect(directionOf({ azimuth: 90, elevation: 0 }).x).toBeCloseTo(1)
+    expect(directionOf({ azimuth: 0, elevation: 90 }).y).toBeCloseTo(1)
+  })
+
+  test('URL に組の名前か明かり丸ごとを書いて、読み戻せる', () => {
+    const mgo = presetLighting('mgo')
+    expect(lightingQuery(mgo)).toBe('mgo')
+    expect(lightingFrom(new URLSearchParams({ light: 'mgo' }))).toEqual(mgo)
+    const tuned = { ...mgo, exposure: 1.5 }
+    expect(presetOf(tuned)).toBeNull()
+    expect(lightingFrom(new URLSearchParams({ light: lightingQuery(tuned) }))).toEqual(tuned)
+    expect(lightingFrom(new URLSearchParams({ light: '{壊れた' }))).toEqual(presetLighting('preview'))
   })
 })
