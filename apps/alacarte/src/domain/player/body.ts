@@ -1,9 +1,11 @@
 /**
- * 体。**状態 (動き・姿勢・何を手に持っているか・構え・最中の動作・倒れているか) と、振る舞いを 1 つにまとめる**
+ * 体。**状態 (動き・姿勢・手に持っている物の種類・構え・最中の動作・倒れているか) と、振る舞いを 1 つにまとめる**
  * (Go の struct とメソッドの形)。
  *
  * - 中身は外から触れない (# の欄)。読むのは getter、変えるのはメソッドだけ。メソッドは**新しい体を返す** (元は変えない)
- * - 外では作れない (constructor は内側だけ)。湧く時は Body.spawn()。`{ ...body, act: null }` と書いても Body にならない
+ * - 外では作れない (constructor は内側だけ)。湧く時は Body.spawn(種類)。`{ ...body, act: null }` と書いても Body にならない
+ * - **物の名前 (M4 など) は知らない。手に持っている物の種類 (撃つ物・投げる物・素手) だけを持つ** — 体の振る舞いが
+ *   変わるのは種類だけだから。どの物を持っているか・何を持って湧くかは Player と application (2026-12-30 本人)
  * - 「今できること」の最終の答えは Player.options() の 1 つ。ここは体側の因子だけを答える
  * - 残り (ammo) は持たない。残りは物の実体 (domain/item) が持ち、合わせるのは Player (2026-12-30 本人)
  * - できるかどうかは rules.ts の表を引くだけ — 状況でできないこと (BLOCKED_BY)、それをするのに要ること (NEEDS)、
@@ -14,7 +16,7 @@
  * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
  * 決まりの表は rules.ts (棚の外に出さない)
  */
-import { kindOf, type Held, type ItemRuleId, type Kind } from '../item'
+import type { ItemRuleId, Kind } from '../item'
 import {
   AFTER,
   AIMABLE,
@@ -35,8 +37,11 @@ import {
 } from './rules'
 import type { Act, Down, Event, Gait, Stance } from './types'
 
-/** 体が自分で変える所 (動き・姿勢・持ち物・構え)。ぶら下がるへは変えられない (動作でだけ入る、ENTERED_BY_ACT) */
-export type Change = Partial<{ gait: Gait; stance: Stance; held: Held; aiming: boolean }>
+/**
+ * 体が自分で変える所 (動き・姿勢・持ち替え・構え)。ぶら下がるへは変えられない (動作でだけ入る、ENTERED_BY_ACT)。
+ * **held は「持ち替える。持つ物の種類はこれ」** — 同じ種類の物への持ち替えでも持ち替え (転がっている最中なら断る・リロードは止まる)
+ */
+export type BodyChange = Partial<{ gait: Gait; stance: Stance; held: Kind | null; aiming: boolean }>
 
 /**
  * 決まりの名前。体側 (BodyRuleId) と物側 (ItemRuleId) を合わせたもの。
@@ -68,7 +73,8 @@ export interface BodyChanged {
 interface State {
   readonly gait: Gait
   readonly stance: Stance
-  readonly held: Held
+  /** 手に持っている物の種類 (素手なら null) */
+  readonly holding: Kind | null
   readonly aiming: boolean
   readonly act: Act | null
   readonly down: Down
@@ -86,9 +92,9 @@ export class Body {
     return { ok: true, body: new Body(state), event, notes }
   }
 
-  /** 湧いた時の体。立って止まり、M4 を持つ (残りは物の実体が持つ) */
-  static spawn(): Body {
-    return new Body({ gait: 'still', stance: 'stand', held: 'm4', aiming: false, act: null, down: 'none' })
+  /** 湧いた時の体。立って止まり、渡された種類の物を手に持つ (何を持つかは application が決め、Player が渡す) */
+  static spawn(holding: Kind | null): Body {
+    return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, down: 'none' })
   }
 
   // ── 読む ──
@@ -99,12 +105,9 @@ export class Body {
   get stance(): Stance {
     return this.#s.stance
   }
-  get held(): Held {
-    return this.#s.held
-  }
-  /** 持っている物の種類 (素手なら null) */
+  /** 手に持っている物の種類 (素手なら null) */
   get kind(): Kind | null {
-    return kindOf(this.#s.held)
+    return this.#s.holding
   }
   /**
    * 構えているか (構えのボタンを押している)。銃なら狙う、投げる物なら振りかぶる。
@@ -129,17 +132,19 @@ export class Body {
   // ── 変える (新しい体を返す) ──
 
   /** 自分で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす** */
-  change(change: Change): Body {
+  change(change: BodyChange): Body {
     return this.explain(change).body
   }
 
   /** change と同じ。断った・変えた所を、決まりの名前付きで返す */
-  explain(change: Change): BodyChanged {
+  explain(change: BodyChange): BodyChanged {
     const s = this.#s
     const notes: Note[] = []
     let next: State = s
     for (const [key, value] of Object.entries(change) as [ChangeKey, unknown][]) {
-      if (value === undefined || s[key] === value) continue
+      if (value === undefined) continue
+      // 持ち替えは、同じ種類でも持ち替え (頼まれた時点で変える話)。ほかは同じ値なら何もしない
+      if (key !== 'held' && s[key] === value) continue
       const rules = [
         ...blockedRules(situationsOf(s), s.act, key),
         ...(key === 'stance' && ENTERED_BY_ACT[value as Stance] ? [ENTERED_BY_ACT[value as Stance] as BodyRuleId] : []),
@@ -148,7 +153,7 @@ export class Body {
         for (const rule of rules) notes.push({ rule, effect: 'refused', key })
         continue
       }
-      next = { ...next, [key]: value }
+      next = key === 'held' ? { ...next, holding: value as Kind | null } : { ...next, [key]: value }
       // 持ち替えるとリロードは止まる (弾が移る位置の前なら移らない)
       const cancelled = cancels(next, key)
       if (cancelled) {
@@ -302,8 +307,7 @@ function interrupted(s: State): Note[] {
   return s.act !== null || s.stance === 'hang' ? [{ rule: 'interrupted', effect: 'adjusted' }] : []
 }
 
-function canAim(held: Held): boolean {
-  const kind = kindOf(held)
+function canAim(kind: Kind | null): boolean {
   return kind !== null && AIMABLE.includes(kind)
 }
 
@@ -315,7 +319,7 @@ function settle(s: State): State {
 /** settle と同じ。合わせた所を、決まりの名前付きで返す */
 function settleExplained(s: State): { state: State; notes: Note[] } {
   const notes: Note[] = []
-  const aiming = s.aiming && canAim(s.held)
+  const aiming = s.aiming && canAim(s.holding)
   if (s.aiming && !aiming) notes.push({ rule: 'unarmed-no-aim', effect: 'adjusted', key: 'aiming' })
   let gait = s.gait
   if (!GAITS_BY_STANCE[s.stance].includes(gait)) {

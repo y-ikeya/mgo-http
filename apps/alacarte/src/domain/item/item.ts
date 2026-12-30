@@ -78,7 +78,7 @@ interface ItemState {
 
 /**
  * 物の実体。**残りはここに紐づく。** 中身は外から触れず、変えるメソッドは新しい実体を返す。
- * 外では作れない (constructor は内側だけ)。湧く時は ItemInstance.spawn()。
+ * 外では作れない (constructor は内側だけ)。作る時は ItemInstance.spawn() (満杯。何を持って湧くかは application が決める)。
  *
  * 使えるか・リロードできるかのうち、**物側の因子だけ**を答える。体側の因子 (構えているか・
  * ローリング中か等) と合わせるのは Player (domain/player/player.ts)。
@@ -168,8 +168,3 @@ export class ItemInstance {
 
 /** 持ち物の実体の一式。種類ごとに 1 つ (今は M4 と手榴弾) */
 export type Items = Readonly<Record<ItemId, ItemInstance>>
-
-/** 満杯の一式 (湧いた時) */
-export function fullItems(): Items {
-  return Object.fromEntries(ITEM_IDS.map((id) => [id, ItemInstance.spawn(id)])) as Items
-}

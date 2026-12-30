@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { Player, type Outcome } from '.'
+import { ItemInstance } from '../item'
+import { Player, type Loadout, type Outcome } from '.'
 
-const spawn = () => Player.spawn()
+/** 試験の装備: M4 と手榴弾が満杯で、M4 を手に持つ (装備は application が決めるので、試験はここで作る) */
+const loadout = (): Loadout => ({ items: { m4: ItemInstance.spawn('m4'), grenade: ItemInstance.spawn('grenade') }, held: 'm4' })
+const spawn = () => Player.spawn(loadout())
 /** M4 を構えた Player (撃てる) */
-const aimed = () => Player.spawn().change({ aiming: true })
+const aimed = () => Player.spawn(loadout()).change({ aiming: true })
 /** 見たい所だけ取り出す */
 const look = (b: Player) => ({ gait: b.gait, stance: b.stance, held: b.held, aiming: b.aiming, act: b.act, left: b.left })
 /** できたはずの出来事の、後の Player */
@@ -342,5 +345,15 @@ describe('型の終わり (finish)', () => {
     for (let i = 0; i < 5; i++) player = after(player.use())
     const reloading = after(player.reload())
     expect(reloading.finish().act).toBe('reload')
+  })
+})
+
+describe('装備', () => {
+  test('渡された装備で湧く。体には手に持つ物の種類だけが渡る (何を持って湧くかは application が決める)', () => {
+    const items = { m4: ItemInstance.spawn('m4'), grenade: ItemInstance.spawn('grenade') }
+    const thrower = Player.spawn({ items, held: 'grenade' })
+    expect(look(thrower)).toMatchObject({ held: 'grenade', left: 3 })
+    expect(thrower.body.kind).toBe('throwable')
+    expect(Player.spawn({ items, held: 'none' }).body.kind).toBeNull()
   })
 })

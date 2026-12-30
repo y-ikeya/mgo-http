@@ -7,6 +7,7 @@
  * 3. 体・Player・物の実体は domain の外で作れない (# の欄を持つので、ただのオブジェクトはならない)
  */
 import { describe, expect, test } from 'bun:test'
+import { firstLoadout } from './application/loadout'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { Body, Player } from './domain/player'
@@ -85,11 +86,11 @@ describe('置き場の決まり', () => {
   })
 
   test('体・Player・物の実体は domain の外で作れない', () => {
-    const body = Body.spawn()
+    const body = Body.spawn('gun')
     // @ts-expect-error — ただのオブジェクトは Body にならない (# の欄が無い)。型が通ったらこの行で止まる
     const fakeBody: Body = { ...body }
     expect(fakeBody instanceof Body).toBe(false)
-    const player = Player.spawn()
+    const player = Player.spawn(firstLoadout())
     // @ts-expect-error — ただのオブジェクトは Player にならない
     const fakePlayer: Player = { ...player }
     expect(fakePlayer instanceof Player).toBe(false)

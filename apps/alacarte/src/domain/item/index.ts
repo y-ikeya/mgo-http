@@ -3,7 +3,6 @@ export {
   HELDS,
   ITEM_IDS,
   ItemInstance,
-  fullItems,
   kindOf,
   type Held,
   type ItemId,
