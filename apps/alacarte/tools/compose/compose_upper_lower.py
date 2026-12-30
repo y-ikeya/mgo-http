@@ -23,22 +23,33 @@ ROOT = argv[0] if argv else '/Users/yuma/workspace/mgo2http'
 OUT_DIR = os.path.join(ROOT, 'apps/alacarte/tools/clips')
 ARMATURE = 'Soldier'
 
-# 作る型 → (上半身の型, その型の何コマ目 (-1 = 最後), 下半身の型[, 頭の上がり (m)])
-# 頭の上がり: 動く間の頭の高さ (平均) を、上半身の型 (止まって構える全身の形) の頭よりこれだけ上までに抑える。
+# 作る型 → (上半身の型, その型の何コマ目 (-1 = 最後), 下半身の型[, 頭の上がり (m)[, 基準の型]])
+# 何コマ目を '*' にすると、上半身の型を全コマ流し、下半身の型は 1 コマ目で止める (上半身だけ動く型。しゃがんで投げるなど)
+# 頭の上がり: 動く間の頭の高さ (平均) を、基準の型 (無ければ上半身の型。止まっている全身の形) の 1 コマ目の頭よりこれだけ上までに抑える。
 # 腰を下げ、足は元の位置に残して膝を深く曲げる (2 本の骨の IK)。共有のしゃがみ歩きは高く、構えて止まる時より
 # 頭が 25cm 上がったので 15cm に抑えた (2026-12-31 本人「15cm くらいの上げにしてくれない？」)
 TABLE = {
     'throw_windup_walk': ('throw_windup', -1, 'walk_grenade'),
     'throw_windup_run': ('throw_windup', -1, 'run_grenade'),
     'throw_windup_crouch': ('throw_windup', -1, 'crouch_idle_grenade'),
-    'throw_windup_crouch_walk': ('throw_windup', -1, 'crouch_walk_grenade'),
+    # しゃがみ歩きは高い (しゃがんで止まる時より頭が 47cm 上がった) ので、しゃがんで構えて止まる型を基準に 15cm に抑える
+    'throw_windup_crouch_walk': ('throw_windup', -1, 'src_crouch_walk_grenade', 0.15, 'throw_windup_crouch'),
+    # しゃがんで投げる。今までは立って投げる throw_release を流していて、投げる間だけ立ち上がっていた (本人「crouch しながら granade を throw できてないよ」)
+    'throw_release_crouch': ('throw_release', '*', 'crouch_idle_grenade'),
     # M4 を構えて動く (2026-12-31)。元は共有の glb の型 (import_glb_clips.py で glb_<名前> に写す)。伏せて這うのは腕で這うので混ぜない
     'rifle_aim_walk': ('glb_rifle_aim', 1, 'glb_walk'),
     'rifle_aim_run': ('glb_rifle_aim', 1, 'glb_relaxed_run'),
     'rifle_crouch_aim_walk': ('glb_rifle_crouch_aim', 1, 'glb_crouch_f', 0.15),
     'rifle_crouch_aim_run': ('glb_rifle_crouch_aim', 1, 'glb_rifle_crouch_run', 0.15),
+    # M4 を持って立って歩く (構えていない)。今までは素手の walk を代わりに流していた (本人「m4 の stand walk ってまだないの？」)
+    'rifle_walk': ('glb_rifle_relaxed_idle', 1, 'glb_walk'),
     # M4 を持ってしゃがんで歩く (構えていない)。今までは素手の crouch_f を代わりに流していた
     'rifle_crouch_walk': ('glb_rifle_crouch_relaxed', 1, 'glb_crouch_f', 0.15),
+}
+# 混ぜずに、頭の上がりだけ抑える型 → (元の型, 基準の型, 頭の上がり (m))。元の型は同じ名前で書き戻さないよう src_ にとっておく
+# (src_crouch_walk_grenade は、共有の crouch_unarmed を写して右手の指を握りにした物。2026-12-31 本人「granade の walk さ、なんか頭高くない？」)
+LOWER_ONLY = {
+    'crouch_walk_grenade': ('src_crouch_walk_grenade', 'crouch_idle_grenade', 0.15),
 }
 # 作る型を名前で絞る (引数の 2 つ目から。無ければ全部)
 ONLY = set(argv[1:])
@@ -86,12 +97,14 @@ def rot_of(p, n):
 
 
 def compose(upper, lower):
-    target = rot_of(upper, CHEST)
+    """upper は 1 コマ (dict) か、lower と同じ長さのコマの列"""
+    uppers = upper if isinstance(upper, list) else [upper] * len(lower)
     out = []
-    for low in lower:
+    for up, low in zip(uppers, lower):
+        target = rot_of(up, CHEST)
         p = dict(low)
         for n in UPPER_BONES:
-            p[n] = (low[n][0], upper[n][1])
+            p[n] = (low[n][0], up[n][1])
         delta = target @ rot_of(p, CHEST).inverted()
         step = Quaternion().slerp(delta, 1 / len(SPINE))
         for n in SPINE:
@@ -194,17 +207,33 @@ pins = [c for b in pb for c in b.constraints if c.name.startswith('pin_')]
 for c in pins:
     c.mute = True
 keep = arm.animation_data.action
+def limited(seq, ref, rise):
+    ref_head = head_z(read(ref, [1])[0]) if isinstance(ref, str) else head_z(ref)
+    mean = lambda q: sum(head_z(p) for p in q) / len(q)
+    before = mean(seq) - ref_head
+    seq, drop = lower_hips(seq, ref_head, rise)
+    return seq, f' (頭の上がり {before * 100:.0f}cm → {(mean(seq) - ref_head) * 100:.0f}cm、腰を {drop * 100:.0f}cm 下げた)'
+
+
+for name, (src, ref, rise) in LOWER_ONLY.items():
+    if ONLY and name not in ONLY:
+        continue
+    seq, note = limited(read(src), ref, rise)
+    write(name, seq)
+    print(f'LOWER {name}: {len(seq)} コマ{note} → {export(name, len(seq))}')
 for name, (up, frame, low, *rest) in TABLE.items():
     if ONLY and name not in ONLY:
         continue
-    upper = read(up, [frame])[0]
-    seq = compose(upper, read(low))
+    if frame == '*':
+        ups = read(up)
+        upper = ups[0]
+        seq = compose(ups, read(low, [1]) * len(ups))
+    else:
+        upper = read(up, [frame])[0]
+        seq = compose(upper, read(low))
     note = ''
     if rest:
-        before = sum(head_z(p) for p in seq) / len(seq) - head_z(upper)
-        seq, drop = lower_hips(seq, head_z(upper), rest[0])
-        after = sum(head_z(p) for p in seq) / len(seq) - head_z(upper)
-        note = f' (頭の上がり {before * 100:.0f}cm → {after * 100:.0f}cm、腰を {drop * 100:.0f}cm 下げた)'
+        seq, note = limited(seq, rest[1] if len(rest) > 1 else upper, rest[0])
     write(name, seq)
     print(f'COMPOSE {name}: {len(seq)} コマ{note} → {export(name, len(seq))}')
 arm.animation_data.action = keep
