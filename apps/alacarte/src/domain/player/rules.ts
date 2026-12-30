@@ -5,13 +5,13 @@
  * 数字と決まりは mgo の domain/player (stance.ts・locomotion.ts・moves.ts・movesTable.ts) を読んで書いた。
  * 写してはいない (apps ごとに domain を持つ、2026-12-28 本人)。統合の時に突き合わせる (PORTED.md)
  */
-import type { Kind } from '../item'
+import type { Kind } from '../weapon'
 import { GAITS, type Act, type Down, type Event, type Gait, type Stance } from './types'
 
 /**
  * 体側の決まりの名前。**体が断った・変えた時に、どの決まりでそうしたかを返す** (試写の記録に出す、2026-12-29 本人)。
  * 下の表の行と 1 対 1。表に行を足したら、ここにも足す。
- * 物側の決まり (持っているか・残り・弾倉・予備) は itemInstance.ts の ItemRuleId。合わせた名前は body.ts の RuleId
+ * 物側の決まり (持っているか・残り・弾倉・予備) は weapon.ts の WeaponRuleId。合わせた名前は body.ts の RuleId
  */
 export type BodyRuleId =
   /** GAITS_BY_STANCE: 伏せたまま走れない */
@@ -91,7 +91,7 @@ export const NO_RUN: Partial<Record<Stance, BodyRuleId>> = { prone: 'prone-no-ru
  * 構えたまま走れる。**構えで動きは制限しない** — mgo も、構えたままスティックを倒し切れば動けて、
  * 速さが武器ごとの割合 (weapons.ts の aimSpeedScale、M4 は 0.55) で落ちるだけ。
  * 「構えたまま走れない」は確かめずに入れた誤り (2026-12-29 本人「構えたまま走れるよね？」)。
- * 速さを持つ時は、物の一覧 (item.ts) に構えの速さの割合を足す
+ * 速さを持つ時は、武器の一覧 (weapon/specs.ts) に構えの速さの割合を足す
  */
 
 /** 構えられる物の種類。**素手では構えない** */
@@ -140,7 +140,7 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
 
 /**
  * 止められる動作と、止めること。**リロードの間に転がる・持ち替えると、リロードは止まる** — 弾が移る位置
- * (item.ts の loadsAt) の前なら弾は移らない (2026-12-29 本人「動作の最初の部分だけでキャンセルしたら充填されない」)
+ * (weapon/specs.ts の loadsAt) の前なら弾は移らない (2026-12-29 本人「動作の最初の部分だけでキャンセルしたら充填されない」)
  */
 export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['roll', 'held'] }
 
@@ -176,7 +176,7 @@ export interface Need {
 /**
  * **することごとの、それをするのに要ること** (と、足りない時の決まりの名前)。上から順に見て、最初に足りない所で断る。
  * 状況でできないこと (BLOCKED_BY) を先に見て、通ったらここを見る。
- * 物の決まり (構えないと使えない・残り・弾倉・予備) は物の表 (USE・item.ts の ITEMS) を引く
+ * 物の決まり (構えないと使えない・残り・弾倉・予備) は物の表 (USE・weapon/specs.ts の WEAPON_SPECS) を引く
  *
  * - 転がる: 立ち・しゃがみから (**伏せたまま前へは転がれない**。伏せの転がりは横への寝返りで、別の動き)。構えていない時
  * - 跳び越える・ぶら下がる: 立ち・しゃがみから (mgo の movesTable と同じ)。跳び越えるは構えていない時

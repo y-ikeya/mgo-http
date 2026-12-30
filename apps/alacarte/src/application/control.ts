@@ -8,7 +8,7 @@
  * 画面 (screens) はボタンを Command にして handle に渡し、返ってきた Player を描くだけ
  */
 import type { Event, Gait, Note, Outcome, Player, RuleId, Stance } from '../domain/player'
-import type { Held } from '../domain/item'
+import type { Held } from '../domain/weapon'
 
 export interface Control {
   readonly player: Player

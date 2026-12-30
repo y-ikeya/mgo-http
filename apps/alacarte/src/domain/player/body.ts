@@ -7,7 +7,7 @@
  * - **物の名前 (M4 など) は知らない。手に持っている物の種類 (撃つ物・投げる物・素手) だけを持つ** — 体の振る舞いが
  *   変わるのは種類だけだから。どの物を持っているか・何を持って湧くかは Player と application (2026-12-30 本人)
  * - 「今できること」の最終の答えは Player.options() の 1 つ。ここは体側の因子だけを答える
- * - 残り (ammo) は持たない。残りは物の実体 (domain/item) が持ち、合わせるのは Player (2026-12-30 本人)
+ * - 残り (ammo) は持たない。残りは武器 (domain/player/weapon.ts) が持ち、合わせるのは Player (2026-12-30 本人)
  * - できるかどうかは rules.ts の表を引くだけ — 状況でできないこと (BLOCKED_BY)、それをするのに要ること (NEEDS)、
  *   使う時の体の因子 (USE)。メソッドに if で決まりを書き足さない
  * - 断る時は、適用できる因子の中で駄目なものを全部返す (2026-12-30 本人「ローリング中かつ弾切れ、みたいに両方出したい」)。
@@ -16,8 +16,8 @@
  * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
  * 決まりの表は rules.ts (ディレクトリの外に出さない)
  */
-import type { Kind } from '../item'
-import type { ItemRuleId } from './itemInstance'
+import type { Kind } from '../weapon'
+import type { WeaponRuleId } from './weapon'
 import {
   AFTER,
   AIMABLE,
@@ -45,10 +45,10 @@ import type { Act, Down, Event, Gait, Stance } from './types'
 export type BodyChange = Partial<{ gait: Gait; stance: Stance; held: Kind | null; aiming: boolean }>
 
 /**
- * 決まりの名前。体側 (BodyRuleId) と物側 (ItemRuleId) を合わせたもの。
+ * 決まりの名前。体側 (BodyRuleId) と物側 (WeaponRuleId) を合わせたもの。
  * 記録に出す時は、どちらの因子で断ったかが名前で分かる
  */
-export type RuleId = BodyRuleId | ItemRuleId
+export type RuleId = BodyRuleId | WeaponRuleId
 
 /** 体の出来事を試した答え。**できたら後の体、できなければ駄目だった体側の決まり全部** (explain の notes と同じく複数) */
 export type BodyOutcome =
@@ -98,8 +98,7 @@ export class Body {
     return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, down: 'none' })
   }
 
-  // ── 読む ──
-
+  // Getters
   get gait(): Gait {
     return this.#s.gait
   }
@@ -130,8 +129,7 @@ export class Body {
     return this.#s.down === 'none' ? HEAD_HEIGHT[this.#s.stance] : DOWN_HEAD_HEIGHT
   }
 
-  // ── 変える (新しい体を返す) ──
-
+  // Setters
   /** 自分で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす** */
   change(change: BodyChange): Body {
     return this.explain(change).body
@@ -168,7 +166,7 @@ export class Body {
 
   /**
    * 持っている物を使う時の、**体側の因子だけ**。持っていること × 体の状態で、駄目な因子は全部返す。
-   * 残り (と将来のロック) は物の実体の因子で、Player.use() が合わせて最終の答えにする。
+   * 残り (と将来のロック) は武器の因子で、Player.use() が合わせて最終の答えにする。
    * ここだけでは残りは減らない
    */
   useBody(): BodyOutcome {
@@ -182,7 +180,7 @@ export class Body {
     return Body.#done({ ...s, act: rule.act }, rule.event)
   }
 
-  /** リロードを始める時の、**体側の因子だけ**。銃であること・弾倉・予備は物の実体の因子で、Player.reload() が合わせる */
+  /** リロードを始める時の、**体側の因子だけ**。銃であること・弾倉・予備は武器の因子で、Player.reload() が合わせる */
   reloadBody(): BodyOutcome {
     const s = this.#s
     const rules = blockedRules(situationsOf(s), s.act, 'reload')

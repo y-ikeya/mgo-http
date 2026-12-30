@@ -4,12 +4,12 @@
  * 1. 層の向き: domain は domain しか読まない。application は domain だけ。viewmodel は scene・screens を読まない (application の答えは読む)。
  *    scene は screens を読まない。screens → application → domain
  * 2. ゲートウェイ: index.ts を置いたディレクトリは、ディレクトリの外から中のファイルを名指しさせない (ゲートウェイの index だけ)
- * 3. 集約の中身 (体・物の実体) はゲートウェイから出さない。domain の外は Player だけを読む
+ * 3. 集約の中身 (体・武器) はゲートウェイから出さない。domain の外は Player だけを読む
  */
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import * as itemGateway from './domain/item'
+import * as weaponGateway from './domain/weapon'
 import * as playerGateway from './domain/player'
 
 const SRC = import.meta.dir
@@ -46,7 +46,7 @@ const MAY_READ: Record<string, readonly string[]> = {
 }
 
 const files = filesIn(SRC).filter((f) => !f.endsWith('.test.ts'))
-const shelves = filesIn(SRC)
+const gatewayDirs = filesIn(SRC)
   .filter((f) => f.endsWith('/index.ts'))
   .map(dirname)
 
@@ -68,10 +68,10 @@ describe('置き場の決まり', () => {
     const wrong: string[] = []
     for (const file of filesIn(SRC)) {
       for (const target of importsOf(file)) {
-        const shelf = shelves.find((s) => target.startsWith(s + '/'))
-        if (!shelf || file.startsWith(shelf + '/')) continue
+        const dir = gatewayDirs.find((s) => target.startsWith(s + '/'))
+        if (!dir || file.startsWith(dir + '/')) continue
         // ディレクトリそのもの (= index) を読むのはよい
-        if (target === shelf || target === join(shelf, 'index')) continue
+        if (target === dir || target === join(dir, 'index')) continue
         wrong.push(`${rel(file)} → ${rel(target)}`)
       }
     }
@@ -79,16 +79,16 @@ describe('置き場の決まり', () => {
   })
 
   test('試験が見ているディレクトリと層がある (検査が空回りしていない)', () => {
-    expect(shelves.map(rel).sort()).toEqual(['domain/item', 'domain/player'])
+    expect(gatewayDirs.map(rel).sort()).toEqual(['domain/player', 'domain/weapon'])
     for (const layer of Object.keys(MAY_READ)) expect(files.some((f) => layerOf(f) === layer)).toBe(true)
     expect(existsSync(join(SRC, 'domain/player/rules.ts'))).toBe(true)
   })
 
-  test('集約の中身 (体・物の実体) はゲートウェイから出さない。domain の外は Player だけを読む', () => {
+  test('集約の中身 (体・武器) はゲートウェイから出さない。domain の外は Player だけを読む', () => {
     // 作れないこと (# の欄・内側だけの constructor) はディレクトリの中の試験 (body.test.ts・player.test.ts) が見る
     expect(Object.keys(playerGateway)).not.toContain('Body')
-    expect(Object.keys(playerGateway)).not.toContain('ItemInstance')
-    expect(Object.keys(itemGateway)).not.toContain('ItemInstance')
+    expect(Object.keys(playerGateway)).not.toContain('Weapon')
+    expect(Object.keys(weaponGateway)).not.toContain('Weapon')
     expect(Object.keys(playerGateway)).toContain('Player')
   })
 })

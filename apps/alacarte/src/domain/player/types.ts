@@ -14,7 +14,7 @@ export type Stance = (typeof STANCES)[number]
 /**
  * 最中の動作。**始まって、終わる** (終わりは Body.finish)。長さはここで決めない —
  * 試写では型の長さ (見た目) で終わりを知らせてもらう。撃つは一瞬なので最中を持たない。
- * **リロードだけは長さを domain が持つ** (銃の決まり、item.ts の reload)。時間で進み (Body.tick)、弾が移る位置を過ぎたら移る
+ * **リロードだけは長さを domain が持つ** (銃の決まり、weapon/specs.ts の reload)。時間で進み (Body.tick)、弾が移る位置を過ぎたら移る
  *
  * roll 転がる / throw 投げる / reload リロード / vault 跳び越える / vaultUp 乗り越える /
  * grab (縁から体を落として) 手を掛ける / climb (ぶら下がりから) 登る / drop (ぶら下がりから) 手を離す / standUp 起き上がる

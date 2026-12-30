@@ -9,7 +9,7 @@ const after = (o: BodyOutcome): Body => {
 const refused = (o: BodyOutcome) => (o.ok ? null : o.rules)
 
 describe('体だけ (残りは持たない)', () => {
-  test('湧いた時は立って止まり、M4 を持つ。残りは物の実体の仕事なので体には無い', () => {
+  test('湧いた時は立って止まり、M4 を持つ。残りは武器の仕事なので体には無い', () => {
     const body = spawn()
     expect([body.gait, body.stance, body.kind, body.aiming, body.act]).toEqual(['still', 'stand', 'gun', false, null])
     expect('left' in body).toBe(false)
@@ -24,7 +24,7 @@ describe('体だけ (残りは持たない)', () => {
     expect(after(spawn().change({ aiming: true }).useBody()).act).toBeNull()
   })
 
-  test('リロードの体側は状況だけ。銃かどうか・弾倉・予備は物の実体が断る', () => {
+  test('リロードの体側は状況だけ。銃かどうか・弾倉・予備は武器が断る', () => {
     expect(after(spawn().reloadBody()).act).toBe('reload')
     expect(after(spawn().change({ held: 'throwable' }).reloadBody()).act).toBe('reload')
     expect(refused(after(spawn().roll()).reloadBody())).toEqual(['busy-roll'])

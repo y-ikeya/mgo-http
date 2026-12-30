@@ -3,8 +3,8 @@
  * 物を足す時はここに 1 行足すだけで、体の決まり (player/) は変えない。
  *
  * ここは**全員が読む決まった一覧** (種類と数) と、物の名前・種類の言葉だけ。
- * 残りを持つ物の実体 (ItemInstance) は、Player の集約の中身なので domain/player/itemInstance.ts にある (2026-12-30 本人)。
- * 地面に落ちた銃のように、Player の外にも実体が要るようになったら置き場を決め直す。
+ * 残りを持つ武器 (Weapon) は、Player の集約の中身なので domain/player/weapon.ts にある (2026-12-30 本人)。
+ * 地面に落ちた銃のように、Player の外にも武器が要るようになったら置き場を決め直す。
  *
  * 数は mgo の domain/item/weapons.ts を読んで書いた (M4 は RIFLE の弾倉 30・予備 90・リロード 2.5 秒、
  * 弾が移るのは動作の終わり (reloadLoadsAt の指定なし)。手榴弾は SUPPORT_SPECS の 3 個)
@@ -34,22 +34,22 @@ export interface ThrowableSpec {
   readonly count: number
 }
 
-export type ItemSpec = GunSpec | ThrowableSpec
+export type WeaponSpec = GunSpec | ThrowableSpec
 
-export const ITEMS = {
+export const WEAPON_SPECS = {
   m4: { kind: 'gun', magazine: 30, reserve: 90, reload: 2.5, loadsAt: 1 },
   grenade: { kind: 'throwable', count: 3 },
-} as const satisfies Record<string, ItemSpec>
+} as const satisfies Record<string, WeaponSpec>
 
-export type ItemId = keyof typeof ITEMS
+export type WeaponId = keyof typeof WEAPON_SPECS
 
 /** 手に持っている物。素手は none */
-export type Held = ItemId | 'none'
+export type Held = WeaponId | 'none'
 
-export const ITEM_IDS = Object.keys(ITEMS) as ItemId[]
-export const HELDS: readonly Held[] = [...ITEM_IDS, 'none']
+export const WEAPON_IDS = Object.keys(WEAPON_SPECS) as WeaponId[]
+export const HELDS: readonly Held[] = [...WEAPON_IDS, 'none']
 
 /** 持っている物の種類 (素手なら null) */
 export function kindOf(held: Held): Kind | null {
-  return held === 'none' ? null : ITEMS[held].kind
+  return held === 'none' ? null : WEAPON_SPECS[held].kind
 }

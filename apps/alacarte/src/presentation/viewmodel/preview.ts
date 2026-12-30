@@ -6,7 +6,7 @@
  */
 import { Player, GAITS, STANCES, type Down, type Gait, type Stance } from '../../domain/player'
 import { firstLoadout } from '../../application/loadout'
-import { HELDS, type Held } from '../../domain/item'
+import { HELDS, type Held } from '../../domain/weapon'
 import { poseOf } from './pose'
 
 /**
