@@ -103,7 +103,14 @@ export class Player {
     this.#reloading = body.act === 'reload' ? (reloading ?? { elapsed: 0, loaded: false }) : null
   }
 
-  /** 湧いた時。立って止まり、装備のうち手に持つ物を持つ */
+  /**
+   * 湧いた時。立って止まり、装備のうち手に持つ物を持つ。
+   *
+   * **外から Player を作る、ただ 1 つの道。** constructor は private なので、外では `new Player(...)` できない。
+   * 1 人のプレイヤーの一生はここから始まる。この後は、動作のメソッド (hang・drop・tick など) が
+   * 次の Player を作って返し、持っている側 (application) が参照を差し替えていく。
+   * 決まりを通らない Player (装備に無い物を持つ、体力が勝手な値、など) を外で作らせないために、入口をここ 1 つにしている
+   */
   static spawn(loadout: Loadout): Player {
     // 持っていない物を手に持って湧く装備は、作る側の誤り。黙って素手に直すと誤りが隠れるので止める
     if (loadout.held !== 'none' && !loadout.weapons.includes(loadout.held)) {
