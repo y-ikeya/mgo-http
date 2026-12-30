@@ -55,12 +55,17 @@ LOWER_ONLY = {
 # 終わり: 移し始めのコマから最後のコマまで、骨の向きを smoothstep で移し、最後のコマで形の型にそろえる
 # (腕は Left/RightShoulder より下、背骨・首は Spine より下の残り)。
 # 始め: 1 コマ目は腕を形の型にし、移し終えるコマまでに元の型の腕へ移す (0 なら始めは触らない)。
+# 6 つ目を書くと、体 (腰・背骨・首) も同じように、1 コマ目を形の型にしてそのコマまでに元の型へ移す。
 # rifle_roll: 共有の roll は起き上がりで M4 を目の高さに構える。構えずに M4 を持って立つ形で終える
 # (2026-12-31 本人「いったん m4 の場合だけ roll 終了時に構えないやつをつくってみて」)。腕は 31 コマ目から上がり始める。
 # 始めも 1 コマ目は構えている (手が 1.25m) ので、M4 を持って立つ形から入る (本人「最初の 3 コマくらいで m4 を構えちゃってる」)。
-# 元の型の腕は 7〜10 コマ目で下がりきるので、8 コマ目までに移す
+# 元の型の腕は 7〜10 コマ目で下がりきるので、8 コマ目までに移す。
+# 体 (腰の位置・向き、背骨・首) も 1 コマ目を形の型にし、8 コマ目までに元の型へ移す。足は元の型の位置に残す。
+# 終わりも腰の向きと高さを、背骨・首と同じく 40 コマ目から形の型へ移す (続けて転がった時に頭が縦 3cm・横 8cm 跳んだ)。
+# 元は 1 コマ目から前かがみ (頭 1.30m・腰 0.81m) で、転がり終わり (頭 1.48m) から続けて転がると頭が跳んだ
+# (本人「roll を連続で行うと前の motion の終わりと次のスタートでズレるっていうのが気持ち悪い」)
 TAIL = {
-    'rifle_roll': ('glb_roll', 'glb_rifle_relaxed_idle', 28, 40, 8),
+    'rifle_roll': ('glb_roll', 'glb_rifle_relaxed_idle', 28, 40, 8, 8),
 }
 # 作る型を名前で絞る (引数の 2 つ目から。無ければ全部)
 ONLY = set(argv[1:])
@@ -157,12 +162,26 @@ def lower_hips(seq, ref_head, rise):
     out = []
     for p in seq:
         p = dict(p)
-        legs = {}
-        for side in ('Left', 'Right'):
-            up, knee, foot = (f'mixamorig:{side}{k}' for k in ('UpLeg', 'Leg', 'Foot'))
-            legs[side] = (mat_of(p, up).translation, mat_of(p, knee).translation, mat_of(p, foot).translation, rot_of(p, foot))
+        legs = legs_of(p)
         l, r = p[hips.name]
         p[hips.name] = (l + hips.matrix_local.to_3x3().inverted() @ down, r)
+        reach_legs(p, legs)
+        out.append(p)
+    return out, drop
+
+
+def legs_of(p):
+    """両脚の付け根・膝・足首の位置と足の向き (骨格の空間)"""
+    legs = {}
+    for side in ('Left', 'Right'):
+        up, knee, foot = (f'mixamorig:{side}{k}' for k in ('UpLeg', 'Leg', 'Foot'))
+        legs[side] = (mat_of(p, up).translation, mat_of(p, knee).translation, mat_of(p, foot).translation, rot_of(p, foot))
+    return legs
+
+
+def reach_legs(p, legs):
+    """腰を動かした後で、足を legs の位置・向きに戻す (2 本の骨の IK。膝は元の曲がる向きへ)"""
+    if True:
         for side, (a0, b0, c0, foot_rot) in legs.items():
             up, knee, foot = (f'mixamorig:{side}{k}' for k in ('UpLeg', 'Leg', 'Foot'))
             l1, l2 = (b0 - a0).length, (c0 - b0).length
@@ -180,8 +199,6 @@ def lower_hips(seq, ref_head, rise):
             cur = mat_of(p, foot).translation - kb
             set_world_rot(p, knee, cur.rotation_difference(c0 - kb) @ rot_of(p, knee))
             set_world_rot(p, foot, foot_rot)
-        out.append(p)
-    return out, drop
 
 
 def write(name, seq):
@@ -238,11 +255,35 @@ def slerp_to(r, q, t):
     return r.slerp(q, t) if r.dot(q) >= 0 else r.slerp(-q, t)
 
 
-def ease_tail(seq, end, arm_from, spine_from, arm_until=0):
+def ease_tail(seq, end, arm_from, spine_from, arm_until=0, body_until=0):
+    hips = 'mixamorig:Hips'
     out = []
     for i, p in enumerate(seq):
         f = i + 1
         p = dict(p)
+        if f < body_until:
+            t = (f - 1) / (body_until - 1)
+            t = t * t * (3 - 2 * t)
+            legs = legs_of(p)
+            (l0, r0), (l1, r1) = end[hips], p[hips]
+            p[hips] = (l0.lerp(l1, t), slerp_to(r0, r1, t))
+            for n in UPPER_BONES:
+                if n not in ARM_BONES:
+                    l, r = p[n]
+                    p[n] = (l, slerp_to(end[n][1], r, t))
+            reach_legs(p, legs)
+        if body_until and f > spine_from:
+            # 終わりも腰の向きと高さを形の型へ (前への進みは元の型のまま)。足は元の位置に残す
+            t = (f - spine_from) / max(1, len(seq) - spine_from)
+            t = t * t * (3 - 2 * t)
+            legs = legs_of(p)
+            mw = arm.matrix_world
+            cur_z = (mw @ mat_of(p, hips).translation).z
+            want_z = (mw @ mat_of(end, hips).translation).z
+            up = mw.inverted().to_3x3() @ Vector((0, 0, (want_z - cur_z) * t))
+            l, r = p[hips]
+            p[hips] = (l + bones[hips].matrix_local.to_3x3().inverted() @ up, slerp_to(r, end[hips][1], t))
+            reach_legs(p, legs)
         if f < arm_until:
             t = (f - 1) / (arm_until - 1)
             t = t * t * (3 - 2 * t)
