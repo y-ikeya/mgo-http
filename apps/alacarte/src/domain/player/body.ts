@@ -6,6 +6,8 @@
  * - 「今できること」は options() の 1 つの答え。外で canAim などを組み合わせて決まりを作らせない
  * - できるかどうかは rules.ts の表を引くだけ — 状況でできないこと (BLOCKED_BY)、それをするのに要ること (NEEDS)、
  *   物の決まり (USE・item.ts)。メソッドに if で決まりを書き足さない
+ * - 断る時は、適用できる因子の中で駄目なものを全部返す (2026-12-30 本人「ローリング中かつ弾切れ、みたいに両方出したい」)。
+ *   素手の時の残り・ロックのように、持っていない物の因子は適用しない
  *
  * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
  * 決まりの表は rules.ts (棚の外に出さない)
@@ -34,10 +36,10 @@ import { STANCES, type Act, type Down, type Event, type Gait, type Stance } from
 /** 体が自分で変える所 (動き・姿勢・持ち物・構え)。ぶら下がるへは変えられない (動作でだけ入る、ENTERED_BY_ACT) */
 export type Change = Partial<{ gait: Gait; stance: Stance; held: Held; aiming: boolean }>
 
-/** 出来事を試した答え。**できたら後の体、できなければどの決まりで断ったか** */
+/** 出来事を試した答え。**できたら後の体、できなければ駄目だった決まり全部** (explain の notes と同じく複数) */
 export type Outcome =
   | { readonly ok: true; readonly body: Body; readonly event: Event; readonly notes: readonly Note[] }
-  | { readonly ok: false; readonly rule: RuleId }
+  | { readonly ok: false; readonly rules: readonly RuleId[] }
 
 /**
  * 体を変えた時の注記。**断った (頼んだ所を変えなかった)** か、**変えた (決まりに合わせて別の値にした)** か
@@ -169,10 +171,10 @@ export class Body {
     return this.#s.down === 'none' ? HEAD_HEIGHT[this.#s.stance] : DOWN_HEAD_HEIGHT
   }
 
-  /** 今できること。**できない所の理由は、試せば分かる** (explain の notes・各出来事の rule) */
+  /** 今できること。**できない所の理由は、試せば分かる** (explain の notes・各出来事の rules) */
   options(): Options {
     const s = this.#s
-    const free = (d: Doing) => blockedBy(s, d) === null
+    const free = (d: Doing) => blockedRules(s, d).length === 0
     const kind = this.kind
     return {
       gaits: free('gait') ? GAITS_BY_STANCE[s.stance] : [],
@@ -208,9 +210,12 @@ export class Body {
     let next: State = s
     for (const [key, value] of Object.entries(change) as [ChangeKey, unknown][]) {
       if (value === undefined || s[key] === value) continue
-      const rule = blockedBy(s, key) ?? (key === 'stance' ? (ENTERED_BY_ACT[value as Stance] ?? null) : null)
-      if (rule !== null) {
-        notes.push({ rule, effect: 'refused', key })
+      const rules = [
+        ...blockedRules(s, key),
+        ...(key === 'stance' && ENTERED_BY_ACT[value as Stance] ? [ENTERED_BY_ACT[value as Stance] as RuleId] : []),
+      ]
+      if (rules.length > 0) {
+        for (const rule of rules) notes.push({ rule, effect: 'refused', key })
         continue
       }
       next = { ...next, [key]: value }
@@ -225,31 +230,36 @@ export class Body {
     return { body: new Body(settled.state), notes: [...notes, ...settled.notes] }
   }
 
-  /** 持っている物を使う (撃つ・投げる)。**構えていない時・できない状況・残りが無い時はできない** */
+  /**
+   * 持っている物を使う (撃つ・投げる)。**持っていること × 体の状態 × 残り** の積で、駄目な因子は全部返す。
+   * 素手なら残りの因子は無い (持っていない物の残りは見ない)。将来、銃のロックも物の因子としてここに足す
+   */
   use(): Outcome {
     const s = this.#s
     const kind = this.kind
-    if (kind === null) return refuse('unarmed-no-use')
-    const blocked = blockedBy(s, 'use')
-    if (blocked) return refuse(blocked)
+    const blocked = blockedRules(s, 'use')
+    if (kind === null) return refuse(['unarmed-no-use', ...blocked])
     const id = s.held as ItemId
     const rule = USE[kind]
-    if (rule.needsAim && !s.aiming) return refuse('needs-aim')
     const ammo = s.ammo[id]
-    if (ammo.inHand <= 0) return refuse('empty')
+    const rules = [...blocked, ...(rule.needsAim && !s.aiming ? ['needs-aim' as const] : []), ...(ammo.inHand <= 0 ? ['empty' as const] : [])]
+    if (rules.length > 0) return refuse(rules)
     return Body.#done({ ...s, ammo: { ...s.ammo, [id]: { ...ammo, inHand: ammo.inHand - 1 } }, act: rule.act, ...QUIET }, rule.event)
   }
 
-  /** リロードを始める。**銃だけ・弾倉が満杯でない・予備がある・できる状況の時** */
+  /** リロードを始める。**銃であること × 体の状態 × 弾倉と予備** の積で、駄目な因子は全部返す */
   reload(): Outcome {
     const s = this.#s
     const gun = gunOf(s.held)
-    if (gun === null) return refuse('reload-not-gun')
-    const blocked = blockedBy(s, 'reload')
-    if (blocked) return refuse(blocked)
+    const blocked = blockedRules(s, 'reload')
+    if (gun === null) return refuse(['reload-not-gun', ...blocked])
     const ammo = s.ammo[s.held as ItemId]
-    if (ammo.inHand >= gun.magazine) return refuse('magazine-full')
-    if (ammo.reserve <= 0) return refuse('no-reserve')
+    const rules = [
+      ...blocked,
+      ...(ammo.inHand >= gun.magazine ? ['magazine-full' as const] : []),
+      ...(ammo.reserve <= 0 ? ['no-reserve' as const] : []),
+    ]
+    if (rules.length > 0) return refuse(rules)
     return Body.#done({ ...s, act: 'reload', ...QUIET }, 'reload')
   }
 
@@ -282,8 +292,8 @@ export class Body {
   /** 転がる。**伏せたまま・構えたまま・できない状況では転がれない。リロードの間なら、リロードは止まる** */
   roll(): Outcome {
     const s = this.#s
-    const rule = check(s, 'roll')
-    if (rule) return refuse(rule)
+    const rules = check(s, 'roll')
+    if (rules.length > 0) return refuse(rules)
     const cancelled = cancels(s, 'roll')
     return Body.#done({ ...(cancelled?.state ?? s), act: 'roll', ...QUIET }, 'roll', cancelled ? [cancelled.note] : [])
   }
@@ -291,8 +301,8 @@ export class Body {
   /** 跳び越える (up: 上へ乗り越える)。**立ち・しゃがみから、構えていない時だけ** (mgo の movesTable と同じ) */
   vault(up: boolean): Outcome {
     const s = this.#s
-    const rule = check(s, 'vault')
-    if (rule) return refuse(rule)
+    const rules = check(s, 'vault')
+    if (rules.length > 0) return refuse(rules)
     return Body.#done({ ...s, act: up ? 'vaultUp' : 'vault', ...QUIET }, up ? 'vaultUp' : 'vault')
   }
 
@@ -303,8 +313,8 @@ export class Body {
    */
   hang(): Outcome {
     const s = this.#s
-    const rule = check(s, 'hang')
-    if (rule) return refuse(rule)
+    const rules = check(s, 'hang')
+    if (rules.length > 0) return refuse(rules)
     // 構えは解け、動きは止まる (両手は縁に掛かる。動くのは横へだけ)
     const notes: Note[] = [
       ...(s.aiming ? [{ rule: 'hanging', effect: 'adjusted', key: 'aiming' } as const] : []),
@@ -325,8 +335,8 @@ export class Body {
 
   private leaveHang(act: 'climb' | 'drop'): Outcome {
     const s = this.#s
-    const rule = check(s, 'climb')
-    if (rule) return refuse(rule)
+    const rules = check(s, 'climb')
+    if (rules.length > 0) return refuse(rules)
     return Body.#done({ ...s, act, ...QUIET }, act)
   }
 
@@ -337,7 +347,7 @@ export class Body {
    */
   blast(): Outcome {
     const s = this.#s
-    if (s.down !== 'none') return refuse(s.down)
+    if (s.down !== 'none') return refuse([s.down])
     return Body.#done({ ...s, down: 'downed', stance: 'prone', gait: 'still', aiming: false, act: null, ...QUIET }, 'knocked', interrupted(s))
   }
 
@@ -347,7 +357,7 @@ export class Body {
    */
   die(): Outcome {
     const s = this.#s
-    if (s.down === 'dead') return refuse('dead')
+    if (s.down === 'dead') return refuse(['dead'])
     const stance: Stance = s.stance === 'hang' ? 'prone' : s.stance
     return Body.#done({ ...s, stance, down: 'dead', gait: 'still', aiming: false, act: null, ...QUIET }, 'died', interrupted(s))
   }
@@ -355,8 +365,8 @@ export class Body {
   /** 起き上がる (倒れている時だけ)。途中では止められず、終わると立つ */
   standUp(): Outcome {
     const s = this.#s
-    const rule = check(s, 'standUp')
-    if (rule) return refuse(rule)
+    const rules = check(s, 'standUp')
+    if (rules.length > 0) return refuse(rules)
     return Body.#done({ ...s, act: 'standUp', ...QUIET }, 'standUp')
   }
 
@@ -377,7 +387,7 @@ export class Body {
 
 // ── 内側の問い (棚の外に出さない) ──
 
-const refuse = (rule: RuleId): Outcome => ({ ok: false, rule })
+const refuse = (rules: readonly RuleId[]): Outcome => ({ ok: false, rules: [...new Set(rules)] })
 
 /** 今の状況 (最中の動作・ぶら下がり・倒れている・死んでいる) */
 function situationsOf(s: State): Situation[] {
@@ -389,29 +399,31 @@ function situationsOf(s: State): Situation[] {
   return out
 }
 
-/** その状況でできないなら、その決まりの名前。**止められる動作を止めることは、できないことにしない** */
-function blockedBy(s: State, doing: Doing): RuleId | null {
+/** その状況でできない決まり全部。**止められる動作を止めることは、できないことにしない** */
+function blockedRules(s: State, doing: Doing): RuleId[] {
+  const rules: RuleId[] = []
   for (const situation of situationsOf(s)) {
     if (s.act === situation && CANCELLED_BY[s.act]?.includes(doing)) continue
     const row = BLOCKED_BY[situation]
-    if (row.blocks.includes(doing)) return row.rule
+    if (row.blocks.includes(doing) && !rules.includes(row.rule)) rules.push(row.rule)
   }
-  return null
+  return rules
 }
 
-/** それをするのに要ること (NEEDS) が足りなければ、その決まりの名前 */
-function lacks(s: State, doing: Doing): RuleId | null {
+/** それをするのに要ること (NEEDS) で足りない決まり全部 */
+function lackingRules(s: State, doing: Doing): RuleId[] {
+  const rules: RuleId[] = []
   for (const need of NEEDS[doing] ?? []) {
-    if (need.stances && !need.stances.includes(s.stance)) return need.rule
-    if (need.aiming !== undefined && s.aiming !== need.aiming) return need.rule
-    if (need.down !== undefined && s.down !== need.down) return need.rule
+    if (need.stances && !need.stances.includes(s.stance)) rules.push(need.rule)
+    if (need.aiming !== undefined && s.aiming !== need.aiming) rules.push(need.rule)
+    if (need.down !== undefined && s.down !== need.down) rules.push(need.rule)
   }
-  return null
+  return rules
 }
 
-/** できないなら、その決まりの名前。状況 (BLOCKED_BY) を先に、要ること (NEEDS) を後に見る */
-function check(s: State, doing: Doing): RuleId | null {
-  return blockedBy(s, doing) ?? lacks(s, doing)
+/** できない決まり全部。状況 (BLOCKED_BY) を先に、要ること (NEEDS) を後に並べる (順序は表示のためだけ) */
+function check(s: State, doing: Doing): RuleId[] {
+  return [...blockedRules(s, doing), ...lackingRules(s, doing)]
 }
 
 /** そのことで止まる動作があれば止める (リロード) */

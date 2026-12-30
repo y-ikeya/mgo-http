@@ -57,6 +57,14 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
     expect(why(prone, { type: 'motion', motion: 'roll' })).toEqual(['domain:no-roll-prone'])
   })
 
+  test('ローリング中・構えていない・弾切れで撃つと、記録に理由が全部出る', () => {
+    let c = run(start(Body.spawn(), false), { type: 'aim', held: true })
+    for (let i = 0; i < 30; i++) c = run(c, { type: 'fire' })
+    c = run(c, { type: 'aim', held: false }, { type: 'motion', motion: 'roll' })
+    expect(entryOf(c, { type: 'fire' }).outcome).toBe('refused')
+    expect(why(c, { type: 'fire' })).toEqual(['domain:busy-roll', 'domain:needs-aim', 'domain:empty'])
+  })
+
   test('伏せて走るを選ぶと、domain が這う (伏せの歩き) に変える', () => {
     const prone = run(start(Body.spawn(), false), { type: 'stance', stance: 'prone' })
     expect(entryOf(prone, { type: 'motion', motion: 'run' }).outcome).toBe('changed')
@@ -143,7 +151,7 @@ describe('跳び越える・ぶら下がる・吹き飛ぶ', () => {
     let c = run(start(Body.spawn(), false), { type: 'hang' })
     expect(handle(c, { type: 'climb' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'busy-grab' }] })
     c = run(c, { type: 'actDone' })
-    expect(handle(c, { type: 'fire' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'hanging' }] })
+    expect(handle(c, { type: 'fire' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'hanging' }, { rule: 'needs-aim' }] })
     c = run(c, { type: 'climb' }, { type: 'actDone' })
     expect(c.body.stance).toBe('crouch')
   })
@@ -152,7 +160,7 @@ describe('跳び越える・ぶら下がる・吹き飛ぶ', () => {
     let c = run(start(Body.spawn(), false), { type: 'blast' }, { type: 'standUp' }, { type: 'actDone' })
     expect([c.body.stance, c.body.down]).toEqual(['stand', 'none'])
     c = run(c, { type: 'die' })
-    expect(handle(c, { type: 'standUp' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'dead' }] })
+    expect(handle(c, { type: 'standUp' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'dead' }, { rule: 'not-downed' }] })
   })
 })
 
@@ -167,6 +175,6 @@ describe('倒れた時の構え', () => {
 
   test('手を掛けている間に押した構えは、後で効くとは言わない (ぶら下がったままは構えられない)', () => {
     const c = run(start(Body.spawn(), false), { type: 'hang' })
-    expect(handle(c, { type: 'aim', held: true }).entry.reasons.map((r) => r.rule)).toEqual(['hanging'])
+    expect(handle(c, { type: 'aim', held: true }).entry.reasons.map((r) => r.rule)).toEqual(['hanging', 'busy-grab'])
   })
 })
