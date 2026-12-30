@@ -7,7 +7,7 @@
 |---|---|---|
 | `hang_climb` | 体を引き上げる間 (1〜11 コマ)、手を縁に留める (IK)。12〜15 コマで元の動きへ戻す。全体を 0.32m 上げて、始めの手を `hang_drop` の終わり (1.75m) にそろえた | `tools/raw/BracedHangToCrouch.fbx` |
 | `hang_left` / `hang_right` | 腰を 0.59m 下げて、始めの手を 1.75m にそろえた。動きは変えていない | `tools/raw/BracedHangLeft.fbx` / `BracedHangRight.fbx` を `tools/retarget_clip.py` に通した物 |
-| `hang_release` | 新しく組んだ型 (宿題 11)。ぶら下がって待つ形から 0.27 秒で手を離して銃を持ち、落ちて (`jump loop`)、膝で受けて着地する (`jump down`)。腕は 9 コマ目から `rifle_relaxed_idle` の腕 (共有の soldier.glb から取った) で、持ち方 (standHold) が合い、立つ型へ腕が跳ばずにつながる。腰の前後はぶら下がりの位置にそろえた。グリップが尽きた時も同じ型 | `tools/raw/ProRiflePack/jump loop.fbx` / `jump down.fbx` |
+| `hang_release` | 新しく組んだ型 (宿題 11)。ぶら下がって待つ形から 0.2 秒で手を離して足を下ろし、`jump down` の 10 コマ目 (足が床に着く直前) へつないで、膝で受けて立つ。宙で脚を縮める `jump loop` は入れない (試写では体が落ちないので、宙に浮いて見えた。2026-12-30 本人「落下中のモーションになってる」)。腕は足が床に着くまでに `rifle_relaxed_idle` の腕 (共有の soldier.glb から取った) で、持ち方 (standHold) が合い、立つ型へ腕が跳ばずにつながる。腰の前後はぶら下がりの位置にそろえた。グリップが尽きた時も同じ型 | `tools/raw/ProRiflePack/jump down.fbx` |
 
 書き出しは Blender から (2026-12-30)。体の形と絵は入れない (骨格だけ選んで書き出す)。
 
