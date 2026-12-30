@@ -116,6 +116,14 @@ export type Move = 'vault' | 'vaultUp' | 'hang' | 'climb' | 'drop'
 export const MOVES: readonly Move[] = ['vault', 'vaultUp', 'hang', 'climb', 'drop']
 export const MOVE_LABEL: Record<Move, string> = { vault: '跳び越える', vaultUp: '乗り越える', hang: 'ぶら下がる', climb: '登る', drop: '手を離す' }
 
+/**
+ * 試写で選ぶ「縁から足の下の床までの高さ」(m)。**縁という物が決めること** で、試写には縁が無いので選ぶ。
+ * 4.1m を超えると受け身になって体力が減る (domain の FALL)。15m は落ちて死ぬ
+ */
+export const BELOWS = [1, 5, 10, 15] as const
+export type Below = (typeof BELOWS)[number]
+export const belowsOf = (below: Below): Choice<Below>[] => BELOWS.map((id) => ({ id, label: `${id}m`, on: id === below, off: false }))
+
 /** 吹き飛ぶ・死ぬ (外からの出来事。試写ではボタンで起こす) と、起き上がる */
 export type Hit = 'blast' | 'sedate' | 'die' | 'standUp'
 export const HITS: readonly Hit[] = ['blast', 'sedate', 'die', 'standUp']
@@ -199,6 +207,8 @@ export function previewOf(player: Player, rolling: boolean): PreviewModel {
         ? '起き上がる'
         : player.act === 'grab'
           ? '手を掛ける'
+          : player.act === 'dropHard'
+            ? '手を離す (受け身)'
           : GAIT_LABEL[motion],
   ].join(' · ')
   // ボタンと domain の「できること」は 1 対 1 (使い回さない。決まりが同じとは限らない)
@@ -212,7 +222,7 @@ export function previewOf(player: Player, rolling: boolean): PreviewModel {
       off: id === 'roll' ? !rolling && !can.roll : !can.gaits.includes(id),
     })),
     stances: STANCE_BUTTONS.map((id) => ({ id, label: STANCE_LABEL[id], on: player.stance === id, off: !can.stances.includes(id) })),
-    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? player.stance === 'hang' && player.act !== 'climb' && player.act !== 'drop' : player.act === id, off: !moveCan[id] })),
+    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? player.stance === 'hang' && player.act !== 'climb' && player.act !== 'drop' && player.act !== 'dropHard' : id === 'drop' ? player.act === 'drop' || player.act === 'dropHard' : player.act === id, off: !moveCan[id] })),
     hits: HITS.map((id) => ({
       id,
       label: HIT_LABEL[id],

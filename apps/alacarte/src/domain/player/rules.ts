@@ -64,6 +64,8 @@ export type BodyRuleId =
   | 'dead'
   /** GRIP: ぶら下がっていられる時間 (スタミナで決まる) を過ぎて、手が離れた */
   | 'grip-out'
+  /** FALL: 下まで高いので、受け身で着地して体力が減った (0 になったら死ぬ) */
+  | 'fall'
   /** CANCELLED_BY: リロードが止まった。弾が移る位置の前なら弾は移らない */
   | 'reload-cancelled'
   /** 吹き飛ばされて (倒れて・死んで)、していたことが途中で終わった */
@@ -136,6 +138,7 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   grab: { rule: 'busy-grab', blocks: allBut('gait') },
   climb: { rule: 'busy-climb', blocks: allBut('gait') },
   drop: { rule: 'busy-climb', blocks: allBut('gait') },
+  dropHard: { rule: 'busy-climb', blocks: allBut('gait') },
   standUp: { rule: 'busy-stand-up', blocks: allBut('gait') },
   hanging: { rule: 'hanging', blocks: allBut('gait', 'climb') },
   downed: { rule: 'downed', blocks: allBut('held', 'aiming', 'use', 'standUp') },
@@ -153,7 +156,7 @@ export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['
  * 動作が終わった後の姿勢 (変わらない動作は書かない)。跳び越え・手を離す・起き上がるは立って終わる。
  * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
  */
-export const AFTER: Partial<Record<Act, Stance>> = { vault: 'stand', vaultUp: 'stand', climb: 'crouch', drop: 'stand', standUp: 'stand' }
+export const AFTER: Partial<Record<Act, Stance>> = { vault: 'stand', vaultUp: 'stand', climb: 'crouch', drop: 'stand', dropHard: 'stand', standUp: 'stand' }
 
 /**
  * できない動きになった時に落とす先。走りながら伏せると、這う (伏せの歩き) に落ちる。
@@ -235,6 +238,29 @@ export const STAMINA = {
  * 時間を過ぎたら手が離れて落ちる (grip-out)。**地面に足が着いたら数え直す** (ぶら下がりでなくなったら 0)
  */
 export const GRIP_SECONDS_AT_MAX = 10
+
+/** 体力。**落ちて減る** (撃たれる・爆風で減るのはまだ無い)。0 になったら死ぬ。mgo の MAX_HEALTH と同じ */
+export const LIFE_MAX = 100
+
+/**
+ * 落ちた時。**着地の速さで、軽い着地か受け身 (体力が減る) かが決まる** (mgo の domain/rule/damage.ts と同じ線・同じ数、2026-12-30 本人 OK)。
+ * 速さは下までの高さから出す (落ちる時の重力は mgo の 9.8 × FALL_GRAVITY_SCALE 1.8)。
+ * - 速さが safeSpeed (12 m/s = 4.1m) まで: 軽い着地。体力は減らない
+ * - それを超えたら: 受け身。超えた 1 m/s ごとに damagePerSpeed 減る (5m で 14、10m で 75、12.6m で死ぬ)。上限は置かない —
+ *   自分で飛び降りたことなので、高い所から落ちて死ぬのは筋が通る (mgo と同じ考え)
+ */
+export const FALL = { gravity: 9.8 * 1.8, safeSpeed: 12, damagePerSpeed: 11 } as const
+
+/** その高さ (m) を落ちた時の着地の速さ (m/s) */
+export function fallSpeed(height: number): number {
+  return Math.sqrt(2 * FALL.gravity * Math.max(0, height))
+}
+
+/** その高さ (m) を落ちた時に減る体力。軽い着地なら 0 */
+export function fallDamage(height: number): number {
+  const speed = fallSpeed(height)
+  return speed <= FALL.safeSpeed ? 0 : Math.round((speed - FALL.safeSpeed) * FALL.damagePerSpeed)
+}
 
 /** そのスタミナで、ぶら下がっていられる時間 (秒) */
 export function gripLimit(stamina: number): number {

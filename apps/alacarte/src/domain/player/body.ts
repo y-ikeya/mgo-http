@@ -25,6 +25,7 @@ import {
   DOWN_HEAD_HEIGHT,
   ENTERED_BY_ACT,
   FALLBACK_GAIT,
+  LIFE_MAX,
   GAITS_BY_STANCE,
   HEAD_HEIGHT,
   NO_RUN,
@@ -32,6 +33,7 @@ import {
   USE,
   blockedRules,
   checkRules,
+  fallDamage,
   gripLimit,
   situationsOf,
   type BodyRuleId,
@@ -89,6 +91,10 @@ interface State {
   readonly sleepLeft: number
   /** しゃがんで止まってからの時間 (秒)。スタミナが戻り始めるまでの待ちに使う */
   readonly calm: number
+  /** 体力 (0〜LIFE_MAX)。落ちて減り、0 で死ぬ */
+  readonly life: number
+  /** ぶら下がっている縁から、足の下の床までの高さ (m)。手を離すとこれだけ落ちる。**ぶら下がっていなければ 0** (settle がそろえる) */
+  readonly below: number
 }
 
 /** 時間を進めた答え (体だけ)。その間に起きた出来事と、決まりで変えた所 (グリップが尽きて手が離れた、など) */
@@ -112,7 +118,7 @@ export class Body {
 
   /** 湧いた時の体。立って止まり、渡された種類の物を手に持つ (何を持つかは application が決め、Player が渡す) */
   static spawn(holding: Kind | null): Body {
-    return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, down: 'none', stamina: STAMINA.max, grip: 0, sleepLeft: 0, calm: 0 })
+    return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, down: 'none', stamina: STAMINA.max, grip: 0, sleepLeft: 0, calm: 0, life: LIFE_MAX, below: 0 })
   }
 
   // Getters
@@ -148,6 +154,14 @@ export class Body {
   /** ぶら下がっていられる残り (秒)。ぶら下がっていなければ null */
   get gripLeft(): number | null {
     return this.#s.stance === 'hang' ? Math.max(0, gripLimit(this.#s.stamina) - this.#s.grip) : null
+  }
+  /** 体力 (0〜100) */
+  get life(): number {
+    return this.#s.life
+  }
+  /** 手を離したら落ちる高さ (m)。ぶら下がっていなければ null */
+  get below(): number | null {
+    return this.#s.stance === 'hang' ? this.#s.below : null
   }
   /** 眠りの残り (秒)。眠っていなければ null */
   get sleepLeft(): number | null {
@@ -241,9 +255,10 @@ export class Body {
   /**
    * 縁にぶら下がる。**立ち・しゃがみから**。構えは解ける (手は縁に掛かる)。
    * **まず縁から体を落として手を掛ける (grab)** — 重心が落ちきるまでの一度きりの動作で、その間は何もできない
-   * (2026-12-29 本人「ぶら下がる時に重心が下に落ちてない」)。終わるとぶら下がって待つ
+   * (2026-12-29 本人「ぶら下がる時に重心が下に落ちてない」)。終わるとぶら下がって待つ。
+   * below は縁から足の下の床までの高さ (m) — 縁という物が決めることなので、外から渡す。手を離したらこれだけ落ちる
    */
-  hang(): BodyOutcome {
+  hang(below: number): BodyOutcome {
     const s = this.#s
     const rules = checkRules(s, 'hang')
     if (rules.length > 0) return refuse(rules)
@@ -252,7 +267,7 @@ export class Body {
       ...(s.aiming ? [{ rule: 'hanging', effect: 'adjusted', key: 'aiming' } as const] : []),
       ...(s.gait !== 'still' ? [{ rule: 'hanging', effect: 'adjusted', key: 'gait' } as const] : []),
     ]
-    return Body.#done({ ...s, stance: 'hang', aiming: false, gait: 'still', act: 'grab' }, 'hang', notes)
+    return Body.#done({ ...s, stance: 'hang', aiming: false, gait: 'still', act: 'grab', below: Math.max(0, below) }, 'hang', notes)
   }
 
   /** (ぶら下がりから) 登る。終わるとしゃがむ */
@@ -260,12 +275,19 @@ export class Body {
     return this.leaveHang('climb')
   }
 
-  /** (ぶら下がりから) 手を離す。終わると立つ */
+  /**
+   * (ぶら下がりから) 手を離す。終わると立つ。**下まで高ければ受け身で着地して体力が減る** (dropHard、rules.ts の FALL)。
+   * 体力が 0 になったら、落ちて死ぬ (伏せ)
+   */
   drop(): BodyOutcome {
-    return this.leaveHang('drop')
+    const s = this.#s
+    const rules = checkRules(s, 'climb')
+    if (rules.length > 0) return refuse(rules)
+    const landed = landing(s)
+    return Body.#done(landed.state, landed.event, landed.notes)
   }
 
-  private leaveHang(act: 'climb' | 'drop'): BodyOutcome {
+  private leaveHang(act: 'climb'): BodyOutcome {
     const s = this.#s
     const rules = checkRules(s, 'climb')
     if (rules.length > 0) return refuse(rules)
@@ -325,14 +347,15 @@ export class Body {
       next = left > 0 ? { ...next, sleepLeft: left } : { ...next, sleepLeft: 0, down: 'none', stamina: STAMINA.max }
       if (left <= 0) events.push('woke')
     }
-    if (s.stance === 'hang' && s.act !== 'climb' && s.act !== 'drop') {
+    if (s.stance === 'hang' && s.act !== 'climb' && s.act !== 'drop' && s.act !== 'dropHard') {
       const grip = s.grip + dt
       next = { ...next, grip }
       // 手を掛けている途中は落とさない (掛け終わってから)。過ぎていたら、掛け終わった次の時間で落ちる
       if (s.act === null && grip >= gripLimit(s.stamina)) {
-        next = { ...next, act: 'drop' }
-        events.push('drop')
-        notes.push({ rule: 'grip-out', effect: 'adjusted' })
+        const landed = landing(next)
+        next = landed.state
+        events.push(landed.event)
+        notes.push({ rule: 'grip-out', effect: 'adjusted' }, ...landed.notes)
       }
     }
     const calmNow = s.down === 'none' && s.stance === 'crouch' && s.gait === 'still' && s.act === null
@@ -381,6 +404,19 @@ function cancels(s: State, doing: Doing): { state: State; note: Note } | null {
   return { state: { ...s, act: null }, note: { rule: 'reload-cancelled', effect: 'adjusted' } }
 }
 
+/**
+ * ぶら下がりから手を離した時。下までの高さで、軽い着地 (drop) か受け身 (dropHard) か、体力がいくつ減るかが決まる (FALL)。
+ * 体力が 0 になったら、落ちて死ぬ (伏せ・止まる)
+ */
+function landing(s: State): { state: State; event: Event; notes: Note[] } {
+  const damage = fallDamage(s.below)
+  if (damage === 0) return { state: { ...s, act: 'drop' }, event: 'drop', notes: [] }
+  const life = Math.max(0, s.life - damage)
+  const notes: Note[] = [{ rule: 'fall', effect: 'adjusted' }]
+  if (life > 0) return { state: { ...s, life, act: 'dropHard' }, event: 'drop', notes }
+  return { state: { ...s, life, stance: 'prone', down: 'dead', gait: 'still', aiming: false, act: null }, event: 'died', notes }
+}
+
 /** 吹き飛ばされて途中で終わったこと */
 function interrupted(s: State): Note[] {
   return s.act !== null || s.stance === 'hang' ? [{ rule: 'interrupted', effect: 'adjusted' }] : []
@@ -407,5 +443,6 @@ function settleExplained(s: State): { state: State; notes: Note[] } {
   }
   // 地面に足が着いたら (ぶら下がりでなくなったら)、ぶら下がった時間は数え直す
   const grip = s.stance === 'hang' ? s.grip : 0
-  return { state: { ...s, aiming, gait, grip }, notes }
+  const below = s.stance === 'hang' ? s.below : 0
+  return { state: { ...s, aiming, gait, grip, below }, notes }
 }

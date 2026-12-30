@@ -141,6 +141,14 @@ export class Player {
     return this.#body.headHeight
   }
   /** スタミナ (0〜100) */
+  /** 体力 (0〜100) */
+  get life(): number {
+    return this.#body.life
+  }
+  /** 手を離したら落ちる高さ (m)。ぶら下がっていなければ null */
+  get below(): number | null {
+    return this.#body.below
+  }
   get stamina(): number {
     return this.#body.stamina
   }
@@ -187,7 +195,8 @@ export class Player {
       reload: this.reload().ok,
       vault: this.vault(false).ok,
       vaultUp: this.vault(true).ok,
-      hang: this.hang().ok,
+      // 下までの高さは縁が決めること。手を掛けられるかには関わらないので 0 で問う
+      hang: this.hang(0).ok,
       climb: this.climb().ok,
       drop: this.drop().ok,
       standUp: this.standUp().ok,
@@ -298,9 +307,9 @@ export class Player {
     return this.wrap(this.#body.vault(up))
   }
 
-  /** 縁にぶら下がる */
-  hang(): Outcome {
-    return this.wrap(this.#body.hang())
+  /** 縁にぶら下がる。below は縁から足の下の床までの高さ (m)。手を離したらこれだけ落ちる */
+  hang(below: number): Outcome {
+    return this.wrap(this.#body.hang(below))
   }
 
   /** (ぶら下がりから) 登る */

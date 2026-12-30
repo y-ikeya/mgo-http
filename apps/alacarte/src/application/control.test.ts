@@ -149,7 +149,7 @@ describe('跳び越える・ぶら下がる・吹き飛ぶ', () => {
   })
 
   test('ぶら下がる → 手を掛け終わる → 登る → 型の終わりでしゃがむ。ぶら下がっている間は撃てない', () => {
-    let c = run(start(Player.spawn(firstLoadout()), false), { type: 'hang' })
+    let c = run(start(Player.spawn(firstLoadout()), false), { type: 'hang', below: 1 })
     expect(handle(c, { type: 'climb' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'busy-grab' }] })
     c = run(c, { type: 'actDone' })
     expect(handle(c, { type: 'fire' }).entry).toMatchObject({ outcome: 'refused', reasons: [{ rule: 'hanging' }, { rule: 'needs-aim' }] })
@@ -175,7 +175,7 @@ describe('倒れた時の構え', () => {
   })
 
   test('手を掛けている間に押した構えは、後で効くとは言わない (ぶら下がったままは構えられない)', () => {
-    const c = run(start(Player.spawn(firstLoadout()), false), { type: 'hang' })
+    const c = run(start(Player.spawn(firstLoadout()), false), { type: 'hang', below: 1 })
     expect(handle(c, { type: 'aim', held: true }).entry.reasons.map((r) => r.rule)).toEqual(['hanging', 'busy-grab'])
   })
 })

@@ -125,9 +125,10 @@ const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch
  * mgo が縁から降りる時に流す型)。登るは hang_climb (登り切ってしゃがむ)。
  * 手を離すは hang_release (alacarte だけの型、2026-12-30)。ぶら下がりから手を離して銃を持ち、膝で受けて着地し、銃を持って立つ。
  * グリップが尽きて手が離れた時も同じ型。
+ * 下まで高い時の受け身 (dropHard) は、**銃を持って受け身を取る型がまだ無い** — 代わりに素手の hard_land (膝と手を床に突く) を流す (Blender の宿題)。
  * 起き上がるは stand_front (仰向けから起きる。mgo の STAND_CLIP、2.4 秒)
  */
-const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', standUp: 'stand_front' } as const
+const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: standIn('hard_land'), standUp: 'stand_front' } as const
 
 /**
  * 倒れている時。**爆風で倒れる sweep を 1 回流して、最後のコマ (仰向け) で止める** (mgo と同じ)。

@@ -51,7 +51,7 @@ describe('状態 → 流す型', () => {
           // 最中の動作 (転がる・投げる・跳び越える) と、吹き飛ぶ・死ぬ
           for (const o of [player.roll(), player.use(), player.vault(false), player.vault(true), player.blast(), player.die(), player.sedate(100)]) has(then(player, o))
           // ぶら下がって待つ・横へ・登る・手を離す
-          const grabbing = then(player, player.change({ aiming: false }).player.hang())
+          const grabbing = then(player, player.change({ aiming: false }).player.hang(1))
           has(grabbing)
           const hanging = grabbing.finish()
           for (const b of [hanging, hanging.change({ gait: 'walk' }).player, then(hanging, hanging.climb()), then(hanging, hanging.drop())]) has(b)
@@ -182,7 +182,7 @@ describe('記録', () => {
     const aimed = handle(start(Player.spawn(firstLoadout()), false), { type: 'aim', held: true }).control
     const line = logLineOf(handle(aimed, { type: 'fire' }).entry)
     expect(line).toMatchObject({ command: '撃つ', outcomeText: 'succ', changes: ['残り: 30 → 29'] })
-    expect(stateLineOf(Player.spawn(firstLoadout()))).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし · 倒れ なし · スタミナ 100')
+    expect(stateLineOf(Player.spawn(firstLoadout()))).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし · 倒れ なし · 体力 100 · スタミナ 100')
   })
 })
 

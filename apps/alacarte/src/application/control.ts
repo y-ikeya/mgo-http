@@ -28,7 +28,8 @@ export type Command =
   /** 跳び越える (up: 上へ乗り越える)。目の前に物があるかは舞台が決める (試写では、あるものとする) */
   | { readonly type: 'vault'; readonly up: boolean }
   /** 縁にぶら下がる・登る・手を離す (同上) */
-  | { readonly type: 'hang' }
+  /** 縁にぶら下がる。below は縁から足の下の床までの高さ (m)。縁という物が決めること (試写では選ぶ) */
+  | { readonly type: 'hang'; readonly below: number }
   | { readonly type: 'climb' }
   | { readonly type: 'drop' }
   /** 吹き飛ばされる (爆風など、外からの出来事)。何をしていても倒れる */
@@ -152,7 +153,7 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
     case 'vault':
       return to(tried(c, c.player.vault(cmd.up)))
     case 'hang':
-      return to(tried(c, c.player.hang()))
+      return to(tried(c, c.player.hang(cmd.below)))
     case 'climb':
       return to(tried(c, c.player.climb()))
     case 'drop':
@@ -227,6 +228,7 @@ function samePlayer(a: Player, b: Player): boolean {
     a.held === b.held &&
     a.aiming === b.aiming &&
     a.act === b.act &&
+    a.life === b.life &&
     a.left === b.left &&
     a.reserve === b.reserve &&
     a.down === b.down &&

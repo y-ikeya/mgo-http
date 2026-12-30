@@ -39,6 +39,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   downed: '倒れている間はできない',
   asleep: '眠っている間は何もできない',
   'grip-out': 'ぶら下がっていられる時間 (スタミナで決まる) を過ぎて、手が離れた',
+  fall: '下まで高いので受け身で着地し、体力が減った (4.1m を超えると減る)',
   dead: '死んでいる',
   interrupted: '吹き飛ばされて、していたことが途中で終わった',
 }
@@ -82,6 +83,7 @@ function commandText(entry: Entry): string {
     case 'vault':
       return MOVE_LABEL[cmd.up ? 'vaultUp' : 'vault']
     case 'hang':
+      return `${MOVE_LABEL.hang} (下まで ${cmd.below}m)`
     case 'climb':
     case 'drop':
       return MOVE_LABEL[cmd.type]
@@ -114,6 +116,7 @@ const ACT_TEXT: Record<Act, string> = {
   grab: '手を掛ける',
   climb: '登る',
   drop: '手を離す',
+  dropHard: '手を離す (受け身)',
   standUp: '起き上がる',
 }
 
@@ -128,6 +131,7 @@ function facts(b: Player): Record<string, string> {
     予備: b.reserve === null ? '-' : String(b.reserve),
     最中: b.act === null ? 'なし' : ACT_TEXT[b.act],
     倒れ: DOWN_LABEL[b.down],
+    体力: String(b.life),
     スタミナ: String(Math.floor(b.stamina)),
     // ぶら下がっている・眠っている時だけ出す (残り秒)
     ...(b.gripLeft !== null && { グリップ: `残り ${b.gripLeft.toFixed(1)} 秒` }),

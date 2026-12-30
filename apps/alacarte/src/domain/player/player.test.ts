@@ -241,12 +241,12 @@ describe('跳び越える', () => {
 
 describe('ぶら下がる', () => {
   // 手を掛け終わって、ぶら下がって待つ
-  const hanging = () => after(spawn().hang()).finish()
+  const hanging = () => after(spawn().hang(1)).finish()
 
   test('立ち・しゃがみからぶら下がる。伏せからはできない — hang-stance。構えは解ける', () => {
     expect(look(hanging())).toMatchObject({ stance: 'hang', gait: 'still', act: null })
-    expect(refused(spawn().change({ stance: 'prone' }).player.hang())).toEqual(['hang-stance'])
-    const fromAim = aimed().hang()
+    expect(refused(spawn().change({ stance: 'prone' }).player.hang(1))).toEqual(['hang-stance'])
+    const fromAim = aimed().hang(1)
     expect(fromAim.ok && look(fromAim.player).aiming).toBe(false)
   })
 
@@ -257,7 +257,7 @@ describe('ぶら下がる', () => {
   })
 
   test('歩いていてもぶら下がると止まる。構えも解ける (記録に出す) — hanging', () => {
-    const o = aimed().change({ gait: 'walk' }).player.hang()
+    const o = aimed().change({ gait: 'walk' }).player.hang(1)
     expect(o.ok && o.notes.map((n) => `${n.rule}:${n.key}`)).toEqual(['hanging:aiming', 'hanging:gait'])
   })
 
@@ -270,7 +270,7 @@ describe('ぶら下がる', () => {
   })
 
   test('まず手を掛ける (grab、重心が落ちる)。落ちきるまで登れない・手を離せない — busy-grab', () => {
-    const grabbing = after(spawn().hang())
+    const grabbing = after(spawn().hang(1))
     expect(look(grabbing)).toMatchObject({ stance: 'hang', act: 'grab' })
     expect(refused(grabbing.climb())).toEqual(['busy-grab'])
     expect(refused(grabbing.drop())).toEqual(['busy-grab'])
@@ -286,7 +286,7 @@ describe('ぶら下がる', () => {
 
 describe('吹き飛ぶ (倒れる・死ぬ)', () => {
   test('何をしていても、途中でも倒れる — 転がる・跳び越える・ぶら下がる・リロードの途中 (interrupted)', () => {
-    const busy = [after(spawn().roll()), after(spawn().vault(false)), after(spawn().hang()), after(after(aimed().use()).reload())]
+    const busy = [after(spawn().roll()), after(spawn().vault(false)), after(spawn().hang(1)), after(after(aimed().use()).reload())]
     for (const b of busy) {
       const o = b.blast()
       expect(o.ok && o.notes.map((n) => n.rule)).toEqual(['interrupted'])
@@ -324,7 +324,7 @@ describe('吹き飛ぶ (倒れる・死ぬ)', () => {
   })
 
   test('ぶら下がったまま死ぬと、落ちて伏せ', () => {
-    const dead = after(after(spawn().hang()).finish().die())
+    const dead = after(after(spawn().hang(1)).finish().die())
     expect([dead.stance, dead.down]).toEqual(['prone', 'dead'])
   })
 
@@ -433,7 +433,7 @@ describe('スタミナ (麻酔・眠り)', () => {
 })
 
 describe('グリップ', () => {
-  const hanging = (p: Player = spawn()) => after(p.hang()).finish()
+  const hanging = (p: Player = spawn()) => after(p.hang(1)).finish()
 
   test('ぶら下がっていられる時間はスタミナで決まる (満タンで 10 秒)。過ぎたら手が離れる — grip-out', () => {
     const h = hanging()
@@ -461,5 +461,52 @@ describe('グリップ', () => {
     const landed = fell.finish()
     expect(landed.gripLeft).toBeNull()
     expect(hanging(landed).gripLeft).toBe(10)
+  })
+})
+
+describe('落ちる (手を離した時の着地)', () => {
+  const hangingOver = (below: number, p: Player = spawn()) => after(p.hang(below)).finish()
+
+  test('下まで 4.1m までは軽い着地 (drop)。体力は減らない', () => {
+    for (const below of [1, 4]) {
+      const out = hangingOver(below).drop()
+      expect(after(out).act).toBe('drop')
+      expect(after(out).life).toBe(100)
+      expect(out.ok && out.notes).toEqual([])
+    }
+  })
+
+  test('それより高いと受け身 (dropHard) で、体力が減る (5m で 14・10m で 75) — fall。終わると立つ', () => {
+    const five = hangingOver(5).drop()
+    expect(after(five).act).toBe('dropHard')
+    expect(after(five).life).toBe(86)
+    expect(five.ok && five.notes).toEqual([{ rule: 'fall', effect: 'adjusted' }])
+    expect(after(five).finish().stance).toBe('stand')
+    expect(after(hangingOver(10).drop()).life).toBe(25)
+  })
+
+  test('体力が 0 になったら落ちて死ぬ (伏せ)。減った分は残る', () => {
+    const out = hangingOver(15).drop()
+    expect(out.ok && out.event).toBe('died')
+    expect(look(after(out))).toMatchObject({ stance: 'prone', act: null })
+    expect(after(out).down).toBe('dead')
+    expect(after(out).life).toBe(0)
+    const twice = after(hangingOver(10, after(hangingOver(10).drop()).finish()).drop())
+    expect(twice.down).toBe('dead')
+  })
+
+  test('グリップが尽きて手が離れた時も同じ。高ければ受け身で、体力が減る', () => {
+    const out = hangingOver(10).tick(10.1)
+    expect(out.events).toEqual(['drop'])
+    expect(out.notes.map((n) => n.rule)).toEqual(['grip-out', 'fall'])
+    expect(out.player.act).toBe('dropHard')
+    expect(out.player.life).toBe(25)
+  })
+
+  test('登るなら高さは関係ない。ぶら下がっていなければ下までの高さは無い', () => {
+    expect(after(hangingOver(15).climb()).life).toBe(100)
+    expect(hangingOver(15).below).toBe(15)
+    expect(spawn().below).toBeNull()
+    expect(after(hangingOver(5).drop()).finish().below).toBeNull()
   })
 })

@@ -8,7 +8,7 @@ import { For, createEffect, createSignal, onCleanup, onSettled, untrack } from '
 import { handle, start as startControl, type Command, type Control } from '../../application/control'
 import { logLineOf, logged, stateLineOf, type LogLine } from '../viewmodel/log'
 import { SHOT, poseOf } from '../viewmodel/pose'
-import { SKINS, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
+import { SKINS, belowsOf, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type Below, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import ViewCube from './ViewCube'
 import LightingPanel from './LightingPanel'
@@ -27,6 +27,8 @@ export default function CharacterPreview() {
   const [view, setView] = createSignal<View>(start.view)
   const [boneView, setBoneView] = createSignal<BoneView>(start.bones)
   const [picked, setPicked] = createSignal<string | null>(null)
+  /** 縁から足の下の床までの高さ (試写には縁が無いので選ぶ)。ぶら下がる時に渡す */
+  const [below, setBelow] = createSignal<Below>(1)
   const [toast, setToast] = createSignal<string | null>(null)
   const [lighting, setLighting] = createSignal<Lighting>(lightingFrom(new URLSearchParams(location.search)))
   let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -128,7 +130,7 @@ export default function CharacterPreview() {
    * ボタンの段。**選択肢は読む関数で受け、ボタンは id で見分けて使い回す** — 体の状態は毎コマ変わることがある
    * (ぶら下がりのグリップの残り)。作り直すと、押してから離すまでの間にボタンが差し替わってクリックにならない
    */
-  const row = <T extends string>(title: string, choices: () => readonly Choice<T>[], pick: (id: T) => void) => (
+  const row = <T,>(title: string, choices: () => readonly Choice<T>[], pick: (id: T) => void) => (
     <div class="cp-row">
       <div class="cp-title">{title}</div>
       <div class="cp-choices">
@@ -171,7 +173,10 @@ export default function CharacterPreview() {
         {row('アクション', () => model().gaits, (motion) => send({ type: 'motion', motion }))}
         {row('姿勢', () => model().stances, (stance) => send({ type: 'stance', stance }))}
         {row('持ち物', () => model().helds, (held) => send({ type: 'held', held }))}
-        {row('物', () => model().moves, (move) => send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : { type: move }))}
+        {row('物', () => model().moves, (move) =>
+          send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : move === 'hang' ? { type: 'hang', below: below() } : { type: move }),
+        )}
+        {row('下まで', () => belowsOf(below()), setBelow)}
         {row('被弾', () => model().hits, (hit) => send({ type: hit }))}
         <div class="cp-row">
           <div class="cp-title">構え</div>
