@@ -54,8 +54,8 @@ type Table = Record<Stance, Record<Gait, Entry>>
  * ぶら下がっている時。**持ち物・構えによらない** (両手は縁に掛かっている)。
  * 待つのは手を掛ける型 (hang_drop) の最後のコマで止める — 手を掛けて重心が落ちきった形 (2026-12-29 本人)。
  * 横へ動く型は hang_right (試写では「歩く = 右へ」、2026-12-29 本人)。左は hang_left。
- * **型どうしで手の高さ (縁の高さ) がそろっていない** (hang_drop の終わり 1.76m・hang_climb の始め 1.44m・
- * hang_right 2.35m)。切り替えで体が跳ぶのは Blender の宿題 (コードで合わせない)
+ * 手の高さ (縁の高さ) は、hang_climb・hang_left・hang_right の始めを hang_drop の終わり (1.75m) にそろえてある。
+ * そろえたのは alacarte の写しだけ (tools/clips、2026-12-30)。共有の glb はそろっていない
  */
 const HANG: Record<Gait, Entry> = { still: 'hang_drop', walk: 'hang_right', run: 'hang_right' }
 

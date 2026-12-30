@@ -8,10 +8,15 @@
  * mgo は同じ glb の前への移動を読んで体を運ぶ (ROOT_MOTION_CLIPS) ので、共有の glb は変えない。alacarte の試写は
  * 体の位置を持たないので、写しから移動を消してよい。体を動かすミニゲームを作る時は、移動を別に控える
  *
+ * **alacarte だけの型** (tools/clips/<型の名前>.glb) があれば、そろえる前に同じ名前の型と差し替える (無ければ足す)。
+ * Blender で直した型を、共有の glb に触らずに試写へ入れるため。中身は骨格と型 1 本だけ (体の形と絵は要らない)。
+ * 差し替えは根元の tools/merge_clip.js を呼ぶ (書き換えない)。soldier の骨格で焼いた型なので、ほかの体へは
+ * --rotation-only で入れる (共有の glb へ入れる時と同じ。tools/README.md)
+ *
  * 使い方: bun apps/alacarte/tools/in_place.ts [--write]
  *   --write を付けない時は数えるだけ (書き出さない)
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -21,6 +26,11 @@ const OUT = path.join(import.meta.dir, '..', 'public', 'models')
 /** 試写で選べる体 (preview.ts の SKINS と同じ) */
 const SKINS = ['soldier', 'soldier_xbot']
 const REST_CLIP = 'rifle_relaxed_idle'
+/** alacarte だけの型 (Blender で直して書き出した物) */
+const CLIPS = path.join(import.meta.dir, 'clips')
+/** 型を焼いた骨格の体。ほかの体へは回転だけ移す */
+const CLIP_SKELETON = 'soldier'
+const MERGE_CLIP = path.join(ROOT, 'tools', 'merge_clip.js')
 /** 根元の tools/gltfpack_flags.js と同じ加工のフラグ (読むだけ。往復で型のキーが間引かれないように) */
 const { GLTFPACK_FLAGS } = (await import(path.join(ROOT, 'tools', 'gltfpack_flags.js'))) as { GLTFPACK_FLAGS: string[] }
 const GLTFPACK = path.join(ROOT, 'node_modules', '.bin', 'gltfpack')
@@ -86,6 +96,13 @@ for (const skin of SKINS) {
   const shared = path.join(SHARED, `${skin}.glb`)
   const unpacked = path.join(work, `${skin}.unpacked.glb`)
   gltfpack(shared, unpacked, false)
+  const own = existsSync(CLIPS) ? readdirSync(CLIPS).filter((f) => f.endsWith('.glb')) : []
+  for (const file of own) {
+    const name = path.basename(file, '.glb')
+    const proc = Bun.spawnSync(['bun', MERGE_CLIP, unpacked, path.join(CLIPS, file), name, unpacked, ...(skin === CLIP_SKELETON ? [] : ['--rotation-only'])])
+    if (proc.exitCode !== 0) throw new Error(`${skin}: ${name} を差し替えられない: ${proc.stderr.toString().slice(0, 300)}`)
+    console.log(`${skin}: alacarte の型 ${name} → ${proc.stdout.toString().trim().split('\n').pop()}`)
+  }
   const glb = readGlb(unpacked)
   const hipsNodes = new Set<number>(glb.json.nodes.flatMap((n: any, i: number) => (/Hips$/.test(n.name ?? '') ? [i] : [])))
   if (hipsNodes.size !== 1) throw new Error(`${skin}: 腰の骨が ${hipsNodes.size} 本`)
