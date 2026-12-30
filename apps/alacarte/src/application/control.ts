@@ -107,7 +107,9 @@ export function handle(c: Control, cmd: Command): Result {
       : reasons.some((r) => r.effect === 'refused')
         ? 'refused'
         : 'same'
-  return { control, events, entry: { command: cmd, outcome, reasons, before: c.player, after: step.player, events } }
+  // 何も変わらなければ、受け取った状態をそのまま返す (時間・型の終わりは毎コマ来る。新しい物を作ると画面が毎コマ描き直す)
+  const unchanged = events.length === 0 && samePlayer(c.player, control.player) && control.rolling === c.rolling && control.aimHeld === c.aimHeld
+  return { control: unchanged ? c : control, events, entry: { command: cmd, outcome, reasons, before: c.player, after: step.player, events } }
 }
 
 /** 倒れた答え。構えのボタンを押していたら、押し直すまで効かないことを記録に出す */

@@ -4,7 +4,7 @@
  * 作った domain (体の状態の決まり) を目で確かめる画面。押せるか・何を流すかは viewmodel が答え、
  * ここはそれを並べるだけ
  */
-import { For, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
+import { For, createEffect, createSignal, onCleanup, onSettled, untrack } from 'solid-js'
 import { handle, start as startControl, type Command, type Control } from '../../application/control'
 import { logLineOf, logged, stateLineOf, type LogLine } from '../viewmodel/log'
 import { SHOT, poseOf } from '../viewmodel/pose'
@@ -50,7 +50,8 @@ export default function CharacterPreview() {
 
   createEffect(player, (next) => {
     stage?.character.setPose(poseOf(next))
-    stage?.setRuler(rulerOf(next), rulerShown(view()))
+    // 物差しを見せるかは view の effect が受け持つ。ここでは今の値を読むだけ (追わない)
+    stage?.setRuler(rulerOf(next), rulerShown(untrack(view)))
   })
   // 型が素材に無い状態になったら知らせる (少しして消える)
   createEffect(

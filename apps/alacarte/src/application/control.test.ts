@@ -178,3 +178,12 @@ describe('倒れた時の構え', () => {
     expect(handle(c, { type: 'aim', held: true }).entry.reasons.map((r) => r.rule)).toEqual(['hanging', 'busy-grab'])
   })
 })
+
+describe('何も変わらない時', () => {
+  test('時間・型の終わりで何も変わらなければ、受け取った状態をそのまま返す (画面が毎コマ描き直さないように)', () => {
+    const c = start(Player.spawn(), false)
+    expect(handle(c, { type: 'tick', dt: 0.016 }).control).toBe(c)
+    expect(handle(c, { type: 'actDone' }).control).toBe(c)
+    expect(handle(c, { type: 'stance', stance: 'crouch' }).control).not.toBe(c)
+  })
+})
