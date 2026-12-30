@@ -51,6 +51,17 @@ TABLE = {
 LOWER_ONLY = {
     'crouch_walk_grenade': ('src_crouch_walk_grenade', 'crouch_idle_grenade', 0.15),
 }
+# 型の始めと終わりを別の形にする → (元の型, 形の型 (1 コマ目), 腕を移し始めるコマ, 背骨・首を移し始めるコマ, 腕を元の型へ移し終えるコマ)。
+# 終わり: 移し始めのコマから最後のコマまで、骨の向きを smoothstep で移し、最後のコマで形の型にそろえる
+# (腕は Left/RightShoulder より下、背骨・首は Spine より下の残り)。
+# 始め: 1 コマ目は腕を形の型にし、移し終えるコマまでに元の型の腕へ移す (0 なら始めは触らない)。
+# rifle_roll: 共有の roll は起き上がりで M4 を目の高さに構える。構えずに M4 を持って立つ形で終える
+# (2026-12-31 本人「いったん m4 の場合だけ roll 終了時に構えないやつをつくってみて」)。腕は 31 コマ目から上がり始める。
+# 始めも 1 コマ目は構えている (手が 1.25m) ので、M4 を持って立つ形から入る (本人「最初の 3 コマくらいで m4 を構えちゃってる」)。
+# 元の型の腕は 7〜10 コマ目で下がりきるので、8 コマ目までに移す
+TAIL = {
+    'rifle_roll': ('glb_roll', 'glb_rifle_relaxed_idle', 28, 40, 8),
+}
 # 作る型を名前で絞る (引数の 2 つ目から。無ければ全部)
 ONLY = set(argv[1:])
 SPINE = ['mixamorig:Spine', 'mixamorig:Spine1', 'mixamorig:Spine2']
@@ -191,6 +202,9 @@ def write(name, seq):
 
 def export(name, length):
     sc.frame_start, sc.frame_end = 1, length
+    # 本人が姿勢モードなどで触っている時も書き出せるように、物体モードにしてから選ぶ (モードは最後に戻す)
+    if bpy.context.mode != 'OBJECT':
+        bpy.ops.object.mode_set(mode='OBJECT')
     bpy.ops.object.select_all(action='DESELECT')
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
@@ -206,7 +220,9 @@ def export(name, length):
 pins = [c for b in pb for c in b.constraints if c.name.startswith('pin_')]
 for c in pins:
     c.mute = True
-keep = arm.animation_data.action
+# 名前で覚える (作り直す型を流していると、write が消して作り直すので参照が切れる)
+keep = arm.animation_data.action.name if arm.animation_data.action else None
+keep_mode, keep_active = bpy.context.mode, bpy.context.view_layer.objects.active
 def limited(seq, ref, rise):
     ref_head = head_z(read(ref, [1])[0]) if isinstance(ref, str) else head_z(ref)
     mean = lambda q: sum(head_z(p) for p in q) / len(q)
@@ -215,6 +231,42 @@ def limited(seq, ref, rise):
     return seq, f' (頭の上がり {before * 100:.0f}cm → {(mean(seq) - ref_head) * 100:.0f}cm、腰を {drop * 100:.0f}cm 下げた)'
 
 
+ARM_BONES = {b.name for b in bones if under(b.name, 'mixamorig:LeftShoulder') or under(b.name, 'mixamorig:RightShoulder')}
+
+
+def slerp_to(r, q, t):
+    return r.slerp(q, t) if r.dot(q) >= 0 else r.slerp(-q, t)
+
+
+def ease_tail(seq, end, arm_from, spine_from, arm_until=0):
+    out = []
+    for i, p in enumerate(seq):
+        f = i + 1
+        p = dict(p)
+        if f < arm_until:
+            t = (f - 1) / (arm_until - 1)
+            t = t * t * (3 - 2 * t)
+            for n in ARM_BONES:
+                l, r = p[n]
+                p[n] = (l, slerp_to(end[n][1], r, t))
+        for n in UPPER_BONES:
+            start = arm_from if n in ARM_BONES else spine_from
+            if f < start:
+                continue
+            t = (f - start) / max(1, len(seq) - start)
+            t = t * t * (3 - 2 * t)
+            l, r = p[n]
+            p[n] = (l, r.slerp(end[n][1], t) if r.dot(end[n][1]) >= 0 else r.slerp(-end[n][1], t))
+        out.append(p)
+    return out
+
+
+for name, (src, end, arm_from, spine_from, *head) in TAIL.items():
+    if ONLY and name not in ONLY:
+        continue
+    seq = ease_tail(read(src), read(end, [1])[0], arm_from, spine_from, *head)
+    write(name, seq)
+    print(f'TAIL {name}: {len(seq)} コマ → {export(name, len(seq))}')
 for name, (src, ref, rise) in LOWER_ONLY.items():
     if ONLY and name not in ONLY:
         continue
@@ -236,7 +288,11 @@ for name, (up, frame, low, *rest) in TABLE.items():
         seq, note = limited(seq, rest[1] if len(rest) > 1 else upper, rest[0])
     write(name, seq)
     print(f'COMPOSE {name}: {len(seq)} コマ{note} → {export(name, len(seq))}')
-arm.animation_data.action = keep
+arm.animation_data.action = A.get(keep) if keep else None
 for c in pins:
     c.mute = False
 arm.select_set(False)
+if keep_mode == 'POSE' and keep_active == arm:
+    arm.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='POSE')

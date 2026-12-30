@@ -69,11 +69,12 @@ const HANG: Record<Gait, Entry> = { still: 'hang_drop', walk: 'hang_right', run:
 const standIn = (clip: string): Entry => ({ standIn: clip })
 
 /**
- * 転がる型。**素のローリングの型は無い** — 今ある roll は起き上がりで M4 を目の高さに構える作りで、
- * 「転がって構える」はおかしい (2026-12-29 本人「シンプルなローリングだけが欲しい」)。Blender で、構えずに転がって
- * 立つ型を作ってもらうまで roll を代わりに流す。持ち物によらず同じ
+ * 転がる型。共有の roll は起き上がりで M4 を目の高さに構える作りで、「転がって構える」はおかしい
+ * (2026-12-29 本人「シンプルなローリングだけが欲しい」)。
+ * M4 は、終わりの腕・背骨を M4 を持って立つ形へ移した rifle_roll (alacarte の型、tools/compose の TAIL)。
+ * **素手・手榴弾の型はまだ無い** — roll を代わりに流す
  */
-const ROLL = standIn('roll')
+const ROLL = (kind: Player['kind']): Entry => (kind === 'gun' ? 'rifle_roll' : standIn('roll'))
 
 /**
  * M4 を持っている時。rifle_*_relaxed は 1 コマだけの構えの型 (止まっている時)。
@@ -191,7 +192,7 @@ const tableOf = (player: Player): Table => {
 const actEntry = (player: Player): Entry | null => {
   const act = player.act
   if (act === null) return null
-  if (act === 'roll') return ROLL
+  if (act === 'roll') return ROLL(player.kind)
   if (act === 'throw') return { prone: 'prone_throw_release', crouch: 'throw_release_crouch' }[player.stance as string] ?? 'throw_release'
   if (act === 'reload') return player.stance === 'hang' ? null : RELOAD[player.stance]
   if (act === 'proneRise' || act === 'proneDown') return PRONE_ACTS[player.kind ?? 'none'][act]

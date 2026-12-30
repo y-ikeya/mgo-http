@@ -146,9 +146,10 @@ describe('明かり', () => {
 })
 
 describe('ローリング・手榴弾', () => {
-  test('転がっている間は代わりの roll を 1 回流す (終わったら domain の finish)。伏せていると押せない', () => {
+  test('転がっている間は型を 1 回流す (M4 は構えずに立つ rifle_roll、素手は代わりの roll。終わったら domain の finish)。伏せていると押せない', () => {
     const rolling = done(Player.spawn(firstLoadout()).roll())
-    expect(poseOf(rolling)).toMatchObject({ clip: 'roll', once: true, missing: true })
+    expect(poseOf(rolling)).toMatchObject({ clip: 'rifle_roll', once: true, missing: false })
+    expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'none' }).player.roll()))).toMatchObject({ clip: 'roll', once: true, missing: true })
     expect(previewOf(rolling, true).gaits.find((g) => g.id === 'roll')).toMatchObject({ on: true, off: false })
     expect(previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player, false).gaits.find((g) => g.id === 'roll')?.off).toBe(true)
   })
