@@ -125,9 +125,13 @@ const GRENADE: Table = {
   hang: HANG,
 }
 
+/**
+ * 手榴弾を構えている時。止まって立つ時は構える型そのもの。**動く・しゃがむ時は、上半身を構えの最後の形、
+ * 下半身を手榴弾を持つ型にして混ぜた alacarte の型** (tools/compose、2026-12-31)。胸の向きは構えの型と同じにそろえてある
+ */
 const GRENADE_AIM: Table = {
-  stand: { still: 'throw_windup', walk: standIn('throw_windup'), run: standIn('throw_windup') },
-  crouch: { still: standIn('throw_windup'), walk: standIn('throw_windup'), run: standIn('throw_windup') },
+  stand: { still: 'throw_windup', walk: 'throw_windup_walk', run: 'throw_windup_run' },
+  crouch: { still: 'throw_windup_crouch', walk: 'throw_windup_crouch_walk', run: 'throw_windup_crouch_walk' },
   prone: { still: 'prone_throw_windup', walk: standIn('prone_throw_windup'), run: standIn('prone_throw_windup') },
   hang: HANG,
 }
