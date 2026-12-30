@@ -35,6 +35,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   'busy-grab': '手を掛けている間はできない (体が落ちきるまで)',
   'busy-climb': '登る・手を離す間はできない',
   'busy-stand-up': '起き上がる間はできない (途中で止められない)',
+  'busy-prone': '伏せ ⇔ しゃがみを変えている間はできない',
   hanging: 'ぶら下がっている間はできない',
   downed: '倒れている間はできない',
   asleep: '眠っている間は何もできない',
@@ -118,6 +119,8 @@ const ACT_TEXT: Record<Act, string> = {
   drop: '手を離す',
   dropHard: '手を離す (強着地)',
   dropFatal: '手を離す (強着地で死ぬ)',
+  proneRise: '伏せからしゃがむ',
+  proneDown: 'しゃがみから伏せる',
   standUp: '起き上がる',
 }
 

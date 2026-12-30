@@ -15,6 +15,7 @@
 | `idle_grenade`・`crouch_idle_grenade`・`crawl_f_grenade`・`walk_grenade`・`run_grenade`・`crouch_walk_grenade` | 手榴弾を持つ時。素手の型 (`idle_unarmed`・`crouch_idle_unarmed`・`crawl_f`・`walk_unarmed`・`run_unarmed`・`crouch_unarmed`) の**右手の指だけ**を握りにした。指はライフルの右手 (`rifle_relaxed_idle`) の握りで、人差し指は中指と同じ曲げ (引き金に掛けない)。手榴弾の置き場所は `tools/holds/export_grenade_hold.py` が見本 (`grenade_hold`) から書き出す | 共有の `soldier.glb` / `tools/raw/BreathingIdle.fbx` |
 | `throw_windup`・`throw_release` | 共有の型を直した写し。元は足を前後に入れ替えて 2 歩踏み込む (体の位置は止めるので、その場で足踏みに見えた)。**下半身 (腰・両脚) を投げる構え (左足が前、右足が後ろ。元の構えの最後のコマ) で止めた** — 構えは始めの 8 コマで足を揃えた形から移す。右の上腕が骨の軸まわりに 116° 捻れて肩の皮が絞れていたので、捻りを構え始めと同じくらい (-4°) に戻し、前腕の向きは元のまま (2026-12-31 本人) | 共有の `soldier.glb` |
 | `throw_windup_walk`・`throw_windup_run`・`throw_windup_crouch`・`throw_windup_crouch_walk` | 手榴弾を構えたまま動く・しゃがむ。`tools/compose/compose_upper_lower.py` が作る: 上半身は `throw_windup` の最後の形、下半身は `walk_grenade`・`run_grenade`・`crouch_idle_grenade`・`crouch_walk_grenade`。胸 (Spine2) の向きをコマごとに構えの型と同じにそろえ、腰との差は背骨 3 本に分けて回す | 上の型から |
+| `prone_to_crouch`・`crouch_to_prone` | 伏せ ⇔ しゃがみ (domain の proneRise・proneDown)。M4 を持って伏せから片膝を突くまで起き上がる Mixamo の型 (35 コマ) をそのまま。しゃがみから伏せるは、同じコマを逆に並べた物 (2026-12-31 本人「一旦これつかっちゃうか」) | `tools/raw/Prone2Crouch.fbx` |
 
 書き出しは Blender から (2026-12-30)。体の形と絵は入れない (骨格だけ選んで書き出す)。
 

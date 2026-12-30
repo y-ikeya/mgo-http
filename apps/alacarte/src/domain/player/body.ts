@@ -36,6 +36,7 @@ import {
   fallDamage,
   gripLimit,
   situationsOf,
+  STANCE_ACTS,
   type BodyRuleId,
   type ChangeKey,
   type Doing,
@@ -191,6 +192,12 @@ export class Body {
       ]
       if (rules.length > 0) {
         for (const rule of rules) notes.push({ rule, effect: 'refused', key })
+        continue
+      }
+      // 伏せ ⇔ しゃがみは、姿勢をすぐには変えず動作にする (終わった時に AFTER の姿勢になる)。止まって構えを解く
+      const act = key === 'stance' ? STANCE_ACTS[s.stance]?.[value as Stance] : undefined
+      if (act) {
+        next = { ...next, act, gait: 'still', aiming: false }
         continue
       }
       next = key === 'held' ? { ...next, holding: value as Kind | null } : { ...next, [key]: value }

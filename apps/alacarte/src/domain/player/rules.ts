@@ -54,6 +54,8 @@ export type BodyRuleId =
   | 'busy-climb'
   /** BLOCKED_BY: 起き上がっている間 (途中では止められない) */
   | 'busy-stand-up'
+  /** BLOCKED_BY: 伏せ ⇔ しゃがみを変えている間 (何もできない) */
+  | 'busy-prone'
   /** BLOCKED_BY: ぶら下がっている間 (横へ動く・登る・手を離すだけ) */
   | 'hanging'
   /** BLOCKED_BY: 倒れている間 (構える・撃つ・持ち替える・起き上がるだけ) */
@@ -142,6 +144,9 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   // 落ちて死ぬところ。もう何もできない (動きも)
   dropFatal: { rule: 'busy-climb', blocks: ALL },
   standUp: { rule: 'busy-stand-up', blocks: allBut('gait') },
+  // 伏せ ⇔ しゃがみを変えている間は、動きも含めて何もできない (2026-12-31 本人「一旦それらの動作を禁止していい」)
+  proneRise: { rule: 'busy-prone', blocks: ALL },
+  proneDown: { rule: 'busy-prone', blocks: ALL },
   hanging: { rule: 'hanging', blocks: allBut('gait', 'climb') },
   downed: { rule: 'downed', blocks: allBut('held', 'aiming', 'use', 'standUp') },
   asleep: { rule: 'asleep', blocks: ALL },
@@ -158,7 +163,14 @@ export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['
  * 動作が終わった後の姿勢 (変わらない動作は書かない)。跳び越え・手を離す・起き上がるは立って終わる。
  * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
  */
-export const AFTER: Partial<Record<Act, Stance>> = { vault: 'stand', vaultUp: 'stand', climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand' }
+export const AFTER: Partial<Record<Act, Stance>> = { vault: 'stand', vaultUp: 'stand', climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone' }
+
+/**
+ * **姿勢を変えるだけで、動作になる組み合わせ** (前の姿勢 → 頼まれた姿勢)。伏せ ⇔ しゃがみは時間がかかる
+ * (2026-12-31 本人。型は Prone2Crouch、しゃがみから伏せるは同じ型を逆に流す)。終わると AFTER の姿勢になる。
+ * 伏せ ⇔ 立ちは今のまま (すぐ変わる)
+ */
+export const STANCE_ACTS: Partial<Record<Stance, Partial<Record<Stance, Act>>>> = { prone: { crouch: 'proneRise' }, crouch: { prone: 'proneDown' } }
 
 /**
  * できない動きになった時に落とす先。走りながら伏せると、這う (伏せの歩き) に落ちる。
