@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { Body, type BodyOutcome } from '.'
+import { Body, type BodyOutcome } from './body'
 
 const spawn = () => Body.spawn('gun')
 const after = (o: BodyOutcome): Body => {
@@ -47,5 +47,17 @@ describe('体だけ (残りは持たない)', () => {
     before.change({ stance: 'prone' })
     before.useBody()
     expect([before.stance, before.act]).toEqual(['stand', null])
+  })
+})
+
+describe('作り方', () => {
+  test('体は棚の外で作れない (# の欄を持ち、constructor は内側だけ)', () => {
+    const body = Body.spawn('gun')
+    // @ts-expect-error — ただのオブジェクトは Body にならない (# の欄が無い)。型が通ったらこの行で止まる
+    const fake: Body = { ...body }
+    expect(fake instanceof Body).toBe(false)
+    // @ts-expect-error — constructor は内側だけ (呼ばない。型で止まることだけを見る)
+    const make = () => new Body({})
+    expect(typeof make).toBe('function')
   })
 })

@@ -1,12 +1,2 @@
-/** 持ち物の棚の扉。棚の外はここからだけ読む */
-export {
-  HELDS,
-  ITEM_IDS,
-  ItemInstance,
-  kindOf,
-  type Held,
-  type ItemId,
-  type ItemRuleId,
-  type Items,
-  type Kind,
-} from './item'
+/** 持ち物の棚のゲートウェイ。棚の外はここからだけ読む。**全員が読む一覧と、物の名前・種類の言葉だけ** */
+export { HELDS, ITEMS, ITEM_IDS, kindOf, type Held, type ItemId, type ItemSpec, type Kind } from './item'

@@ -16,7 +16,8 @@
  * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
  * 決まりの表は rules.ts (棚の外に出さない)
  */
-import type { ItemRuleId, Kind } from '../item'
+import type { Kind } from '../item'
+import type { ItemRuleId } from './itemInstance'
 import {
   AFTER,
   AIMABLE,

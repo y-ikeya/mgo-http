@@ -11,7 +11,7 @@ import { GAITS, type Act, type Down, type Event, type Gait, type Stance } from '
 /**
  * 体側の決まりの名前。**体が断った・変えた時に、どの決まりでそうしたかを返す** (試写の記録に出す、2026-12-29 本人)。
  * 下の表の行と 1 対 1。表に行を足したら、ここにも足す。
- * 物側の決まり (残り・弾倉・予備) は item.ts の ItemRuleId。合わせた名前は body.ts の RuleId
+ * 物側の決まり (持っているか・残り・弾倉・予備) は itemInstance.ts の ItemRuleId。合わせた名前は body.ts の RuleId
  */
 export type BodyRuleId =
   /** GAITS_BY_STANCE: 伏せたまま走れない */

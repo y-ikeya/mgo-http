@@ -13,8 +13,9 @@
  * **何を持って湧くか (装備) はここでは決めない** — ゲームごとに変える所なので application が決めて渡す (2026-12-30 本人)。
  * どの物を手に持っているか (held) はここが持ち、体には種類だけを渡す
  */
-import { HELDS, kindOf, type Held, type ItemInstance, type Items, type Kind } from '../item'
+import { ITEM_IDS, kindOf, type Held, type ItemId, type Kind } from '../item'
 import { Body, type BodyChange, type BodyOutcome, type Note, type RuleId } from './body'
+import { ItemInstance, type Items } from './itemInstance'
 import { AIMABLE, ENTERED_BY_ACT, GAITS_BY_STANCE, USE, blockedRules, situationsOf, type Doing } from './rules'
 import { STANCES, type Act, type Down, type Event, type Gait, type Stance } from './types'
 
@@ -26,9 +27,12 @@ export type Outcome =
 /** 自分で変える所 (動き・姿勢・持ち物・構え)。持ち物は物の名前で頼む (体には種類だけが渡る) */
 export type Change = Partial<{ gait: Gait; stance: Stance; held: Held; aiming: boolean }>
 
-/** 湧く時の装備。持ち物の実体と、どれを手に持つか (application が決める) */
+/**
+ * 湧く時の装備 (application が決める)。持って湧く物の名前と、どれを手に持つか。
+ * **何も持たずに湧く装備もある** (試合の決まりによる)。実体は Player.spawn が作る (満杯)
+ */
 export interface Loadout {
-  readonly items: Items
+  readonly items: readonly ItemId[]
   readonly held: Held
 }
 
@@ -97,15 +101,16 @@ export class Player {
 
   /** 湧いた時。立って止まり、装備のうち手に持つ物を持つ */
   static spawn(loadout: Loadout): Player {
-    return new Player(Body.spawn(kindOf(loadout.held)), loadout.items, loadout.held)
+    // 持っていない物を手に持って湧く装備は、作る側の誤り。黙って素手に直すと誤りが隠れるので止める
+    if (loadout.held !== 'none' && !loadout.items.includes(loadout.held)) {
+      throw new Error(`装備に無い物を手に持って湧こうとした: ${loadout.held}`)
+    }
+    const items: Items = Object.fromEntries(loadout.items.map((id) => [id, ItemInstance.spawn(id)]))
+    return new Player(Body.spawn(kindOf(loadout.held)), items, loadout.held)
   }
 
   // ── 読む ──
 
-  /** 体。姿勢・動き・構え・最中の動作はここから読む */
-  get body(): Body {
-    return this.#body
-  }
   get gait(): Gait {
     return this.#body.gait
   }
@@ -132,9 +137,9 @@ export class Player {
   get headHeight(): number {
     return this.#body.headHeight
   }
-  /** 手に持っている物の実体 (素手なら null) */
-  get heldItem(): ItemInstance | null {
-    return this.#held === 'none' ? null : this.#items[this.#held]
+  /** 手に持っている物の実体 (素手なら null)。集約の中身なので外には出さない */
+  private get heldItem(): ItemInstance | null {
+    return this.#held === 'none' ? null : (this.#items[this.#held] ?? null)
   }
   /** 持っている物の残り (手元。銃は弾倉の中。素手なら null) */
   get left(): number | null {
@@ -157,7 +162,8 @@ export class Player {
     return {
       gaits: free('gait') ? GAITS_BY_STANCE[body.stance] : [],
       stances: free('stance') ? STANCES.filter((st) => !ENTERED_BY_ACT[st]) : [],
-      helds: free('held') ? HELDS : [],
+      // 持ち替えられるのは、持っている物と素手
+      helds: free('held') ? [...ITEM_IDS.filter((id) => this.#items[id] !== undefined), 'none'] : [],
       // 構えられるかは、素手でないことと状況。体の settle と同じ問いを、試さずに答える
       aim: free('aiming') && kind !== null && AIMABLE.includes(kind),
       unaim: free('aiming'),
@@ -187,6 +193,14 @@ export class Player {
     const held = change.held
     // 持ち替えは、別の物を頼まれた時だけ。体には持つ物の種類で聞く (同じ種類でも持ち替え)。頼まれた順のまま渡す
     const switching = held !== undefined && held !== this.#held
+    // 持っていない物には持ち替えない。体には頼まず、状況で断る理由と合わせて全部返す
+    if (switching && held !== 'none' && this.#items[held] === undefined) {
+      const { held: _, ...rest } = change
+      const changed = this.explain(rest)
+      const busy = blockedRules(situationsOf(this.#body), this.#body.act, 'held')
+      const notes: Note[] = [...busy, 'not-carried' as const].map((rule) => ({ rule, effect: 'refused', key: 'held' }))
+      return { player: changed.player, notes: [...changed.notes, ...notes] }
+    }
     const forBody: BodyChange = Object.fromEntries(
       Object.entries(change).flatMap(([key, value]): [string, unknown][] =>
         key !== 'held' ? [[key, value]] : switching ? [[key, kindOf(held)]] : [],

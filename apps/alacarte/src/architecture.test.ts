@@ -3,15 +3,14 @@
  *
  * 1. 層の向き: domain は domain しか読まない。application は domain だけ。viewmodel は scene・screens を読まない (application の答えは読む)。
  *    scene は screens を読まない。screens → application → domain
- * 2. 棚の扉: index.ts を置いた棚は、棚の外から中のファイルを名指しさせない (扉の index だけ)
- * 3. 体・Player・物の実体は domain の外で作れない (# の欄を持つので、ただのオブジェクトはならない)
+ * 2. ゲートウェイ: index.ts を置いた棚は、棚の外から中のファイルを名指しさせない (ゲートウェイの index だけ)
+ * 3. 集約の中身 (体・物の実体) はゲートウェイから出さない。domain の外は Player だけを読む
  */
 import { describe, expect, test } from 'bun:test'
-import { firstLoadout } from './application/loadout'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { Body, Player } from './domain/player'
-import { ItemInstance } from './domain/item'
+import * as itemGateway from './domain/item'
+import * as playerGateway from './domain/player'
 
 const SRC = import.meta.dir
 
@@ -65,7 +64,7 @@ describe('置き場の決まり', () => {
     expect(wrong).toEqual([])
   })
 
-  test('棚の扉: 棚の外からは index だけを読む', () => {
+  test('ゲートウェイ: 棚の外からは index だけを読む', () => {
     const wrong: string[] = []
     for (const file of filesIn(SRC)) {
       for (const target of importsOf(file)) {
@@ -85,25 +84,11 @@ describe('置き場の決まり', () => {
     expect(existsSync(join(SRC, 'domain/player/rules.ts'))).toBe(true)
   })
 
-  test('体・Player・物の実体は domain の外で作れない', () => {
-    const body = Body.spawn('gun')
-    // @ts-expect-error — ただのオブジェクトは Body にならない (# の欄が無い)。型が通ったらこの行で止まる
-    const fakeBody: Body = { ...body }
-    expect(fakeBody instanceof Body).toBe(false)
-    const player = Player.spawn(firstLoadout())
-    // @ts-expect-error — ただのオブジェクトは Player にならない
-    const fakePlayer: Player = { ...player }
-    expect(fakePlayer instanceof Player).toBe(false)
-    const item = ItemInstance.spawn('m4')
-    // @ts-expect-error — ただのオブジェクトは ItemInstance にならない
-    const fakeItem: ItemInstance = { ...item }
-    expect(fakeItem instanceof ItemInstance).toBe(false)
-    // @ts-expect-error — constructor は内側だけ (呼ばない。型で止まることだけを見る)
-    const make = () => new Body({})
-    // @ts-expect-error — 同上
-    const makePlayer = () => new Player()
-    // @ts-expect-error — 同上
-    const makeItem = () => new ItemInstance()
-    expect([typeof make, typeof makePlayer, typeof makeItem]).toEqual(['function', 'function', 'function'])
+  test('集約の中身 (体・物の実体) はゲートウェイから出さない。domain の外は Player だけを読む', () => {
+    // 作れないこと (# の欄・内側だけの constructor) は棚の中の試験 (body.test.ts・player.test.ts) が見る
+    expect(Object.keys(playerGateway)).not.toContain('Body')
+    expect(Object.keys(playerGateway)).not.toContain('ItemInstance')
+    expect(Object.keys(itemGateway)).not.toContain('ItemInstance')
+    expect(Object.keys(playerGateway)).toContain('Player')
   })
 })

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { ItemInstance } from '../item'
 import { Player, type Loadout, type Outcome } from '.'
+import { ItemInstance } from './itemInstance'
 
 /** 試験の装備: M4 と手榴弾が満杯で、M4 を手に持つ (装備は application が決めるので、試験はここで作る) */
-const loadout = (): Loadout => ({ items: { m4: ItemInstance.spawn('m4'), grenade: ItemInstance.spawn('grenade') }, held: 'm4' })
+const loadout = (): Loadout => ({ items: ['m4', 'grenade'], held: 'm4' })
 const spawn = () => Player.spawn(loadout())
 /** M4 を構えた Player (撃てる) */
 const aimed = () => Player.spawn(loadout()).change({ aiming: true })
@@ -349,11 +349,48 @@ describe('型の終わり (finish)', () => {
 })
 
 describe('装備', () => {
-  test('渡された装備で湧く。体には手に持つ物の種類だけが渡る (何を持って湧くかは application が決める)', () => {
-    const items = { m4: ItemInstance.spawn('m4'), grenade: ItemInstance.spawn('grenade') }
-    const thrower = Player.spawn({ items, held: 'grenade' })
+  test('渡された装備で湧く。手に持つ物の種類で体が決まる (何を持って湧くかは application が決める)', () => {
+    const thrower = Player.spawn({ items: ['m4', 'grenade'], held: 'grenade' })
     expect(look(thrower)).toMatchObject({ held: 'grenade', left: 3 })
-    expect(thrower.body.kind).toBe('throwable')
-    expect(Player.spawn({ items, held: 'none' }).body.kind).toBeNull()
+    expect(thrower.kind).toBe('throwable')
+    expect(Player.spawn({ items: ['m4', 'grenade'], held: 'none' }).kind).toBeNull()
+  })
+
+  test('何も持たずに湧ける。持ち替えの候補は持っている物と素手だけ', () => {
+    const bare = Player.spawn({ items: [], held: 'none' })
+    expect(look(bare)).toMatchObject({ held: 'none', left: null })
+    expect(bare.options().helds).toEqual(['none'])
+    expect(Player.spawn({ items: ['grenade'], held: 'grenade' }).options().helds).toEqual(['grenade', 'none'])
+  })
+
+  test('持っていない物には持ち替えられない — not-carried。状況で断る理由も一緒に返す', () => {
+    const gunOnly = Player.spawn({ items: ['m4'], held: 'm4' })
+    const tried = gunOnly.explain({ held: 'grenade' })
+    expect(tried.player.held).toBe('m4')
+    expect(tried.notes.map((n) => `${n.rule}:${n.key}`)).toEqual(['not-carried:held'])
+    const rolling = after(gunOnly.roll()).explain({ held: 'grenade' })
+    expect(rolling.notes.map((n) => n.rule)).toEqual(['busy-roll', 'not-carried'])
+  })
+
+  test('持っていない物を手に持って湧く装備は止める (作る側の誤り)', () => {
+    expect(() => Player.spawn({ items: [], held: 'm4' })).toThrow()
+  })
+})
+
+describe('作り方', () => {
+  test('Player・物の実体は棚の外で作れない (# の欄を持ち、constructor は内側だけ)', () => {
+    const player = spawn()
+    // @ts-expect-error — ただのオブジェクトは Player にならない
+    const fakePlayer: Player = { ...player }
+    expect(fakePlayer instanceof Player).toBe(false)
+    const item = ItemInstance.spawn('m4')
+    // @ts-expect-error — ただのオブジェクトは ItemInstance にならない
+    const fakeItem: ItemInstance = { ...item }
+    expect(fakeItem instanceof ItemInstance).toBe(false)
+    // @ts-expect-error — constructor は内側だけ (呼ばない。型で止まることだけを見る)
+    const makePlayer = () => new Player()
+    // @ts-expect-error — 同上
+    const makeItem = () => new ItemInstance()
+    expect([typeof makePlayer, typeof makeItem]).toEqual(['function', 'function'])
   })
 })

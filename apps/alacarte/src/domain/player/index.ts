@@ -1,8 +1,9 @@
 /**
- * player の棚の扉。棚の外はここからだけ読む。
- * **決まりの表 (rules.ts) は出さない** — 体と持ち物を変えるのは Body / Player のメソッドだけ、
- * 今できることは Player.options() だけ
+ * player の棚のゲートウェイ。棚の外はここからだけ読む。
+ * **集約は Player。外に出すのは Player とその答えの型だけ** — 中身の体 (Body) と物の実体 (ItemInstance) は出さない。
+ * 体だけ・物だけで答えさせると、片方の理由を見ないまま「できる」と言えてしまうから (2026-12-30 本人)。
+ * 決まりの表 (rules.ts) も出さない。今できることは Player.options() だけ
  */
-export { Body, type BodyChange, type BodyChanged, type BodyOutcome, type Note, type RuleId } from './body'
+export type { Note, RuleId } from './body'
 export { Player, type Change, type Changed, type Loadout, type Options, type Outcome, type Ticked } from './player'
 export { GAITS, STANCES, type Act, type Down, type Event, type Gait, type Stance } from './types'
