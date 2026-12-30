@@ -51,7 +51,7 @@ describe('体だけ (残りは持たない)', () => {
 })
 
 describe('作り方', () => {
-  test('体は棚の外で作れない (# の欄を持ち、constructor は内側だけ)', () => {
+  test('体はディレクトリの外で作れない (# の欄を持ち、constructor は内側だけ)', () => {
     const body = Body.spawn('gun')
     // @ts-expect-error — ただのオブジェクトは Body にならない (# の欄が無い)。型が通ったらこの行で止まる
     const fake: Body = { ...body }

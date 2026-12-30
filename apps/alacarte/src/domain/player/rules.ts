@@ -1,5 +1,5 @@
 /**
- * 体の決まりの表。**棚の外には出さない** (index.ts は出さない)。Body と Player のメソッドだけが読む。
+ * 体の決まりの表。**ディレクトリの外には出さない** (index.ts は出さない)。Body と Player のメソッドだけが読む。
  *
  * 決まりは表に書く (入口に if を増やさない。mgo の moves.ts と同じ考え)。
  * 数字と決まりは mgo の domain/player (stance.ts・locomotion.ts・moves.ts・movesTable.ts) を読んで書いた。

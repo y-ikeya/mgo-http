@@ -14,7 +14,7 @@
  *   素手の時の残り・ロックのように、持っていない物の因子は適用しない
  *
  * 見た目 (どの型を流すか) はここでは決めない — それは presentation/viewmodel の仕事。
- * 決まりの表は rules.ts (棚の外に出さない)
+ * 決まりの表は rules.ts (ディレクトリの外に出さない)
  */
 import type { Kind } from '../item'
 import type { ItemRuleId } from './itemInstance'
@@ -293,7 +293,7 @@ export class Body {
   }
 }
 
-// ── 内側の問い (棚の外に出さない) ──
+// ── 内側の問い (ディレクトリの外に出さない) ──
 
 const refuse = (rules: readonly BodyRuleId[]): BodyOutcome => ({ ok: false, rules: [...new Set(rules)] })
 

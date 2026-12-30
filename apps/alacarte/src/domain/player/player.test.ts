@@ -378,7 +378,7 @@ describe('装備', () => {
 })
 
 describe('作り方', () => {
-  test('Player・物の実体は棚の外で作れない (# の欄を持ち、constructor は内側だけ)', () => {
+  test('Player・物の実体はディレクトリの外で作れない (# の欄を持ち、constructor は内側だけ)', () => {
     const player = spawn()
     // @ts-expect-error — ただのオブジェクトは Player にならない
     const fakePlayer: Player = { ...player }
