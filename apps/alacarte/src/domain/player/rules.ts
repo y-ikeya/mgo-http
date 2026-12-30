@@ -24,8 +24,8 @@ export type BodyRuleId =
   | 'unarmed-no-use'
   /** USE.needsAim: 構えていないと使えない (銃は撃てない、投げる物は投げられない) */
   | 'needs-aim'
-  /** NEEDS: 伏せたまま前へは転がれない */
-  | 'no-roll-prone'
+  /** NEEDS: 転がるのは立ち・しゃがみから (伏せ・ぶら下がり・倒れからは転がれない) */
+  | 'roll-stance'
   /** NEEDS: 構えたまま転がれない */
   | 'no-roll-aiming'
   /** NEEDS: 跳び越えるのは立ち・しゃがみから */
@@ -185,7 +185,7 @@ export interface Need {
  */
 export const NEEDS: Partial<Record<Doing, readonly Need[]>> = {
   roll: [
-    { rule: 'no-roll-prone', stances: ['stand', 'crouch'] },
+    { rule: 'roll-stance', stances: ['stand', 'crouch'] },
     { rule: 'no-roll-aiming', aiming: false },
   ],
   vault: [

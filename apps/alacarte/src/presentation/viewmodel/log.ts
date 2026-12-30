@@ -16,7 +16,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   'unarmed-no-use': '素手では何も使えない',
   'needs-aim': '構えてから (構える → 撃つ・投擲)',
   empty: '残りが無い',
-  'no-roll-prone': '伏せたままは転がれない',
+  'roll-stance': '転がるのは立ち・しゃがみから',
   'no-roll-aiming': '構えたままは転がれない',
   'busy-reload': 'リロードの間はできない',
   'reload-not-gun': 'リロードは銃だけ',

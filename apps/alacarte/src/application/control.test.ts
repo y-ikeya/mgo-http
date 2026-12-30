@@ -54,7 +54,7 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
   test('伏せている時のローリングは domain が断る', () => {
     const prone = run(start(Player.spawn(), false), { type: 'stance', stance: 'prone' })
     expect(entryOf(prone, { type: 'motion', motion: 'roll' }).outcome).toBe('refused')
-    expect(why(prone, { type: 'motion', motion: 'roll' })).toEqual(['domain:no-roll-prone'])
+    expect(why(prone, { type: 'motion', motion: 'roll' })).toEqual(['domain:roll-stance'])
   })
 
   test('ローリング中・構えていない・弾切れで撃つと、記録に理由が全部出る', () => {

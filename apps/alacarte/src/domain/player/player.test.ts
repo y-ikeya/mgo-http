@@ -131,16 +131,16 @@ describe('投げる', () => {
 })
 
 describe('転がる', () => {
-  test('立ち・しゃがみから転がれる。伏せたまま (no-roll-prone)・構えたまま (no-roll-aiming) は転がれない', () => {
+  test('立ち・しゃがみから転がれる。伏せたまま (roll-stance)・構えたまま (no-roll-aiming) は転がれない', () => {
     expect(spawn().roll().ok).toBe(true)
     expect(spawn().change({ stance: 'crouch' }).roll().ok).toBe(true)
-    expect(refused(spawn().change({ stance: 'prone' }).roll())).toEqual(['no-roll-prone'])
+    expect(refused(spawn().change({ stance: 'prone' }).roll())).toEqual(['roll-stance'])
     expect(refused(spawn().change({ aiming: true }).roll())).toEqual(['no-roll-aiming'])
     expect(spawn().change({ stance: 'prone' }).options().roll).toBe(false)
   })
 
-  test('伏せて構えたまま転がろうとすると、要ることの不足が両方返る — no-roll-prone / no-roll-aiming', () => {
-    expect(refused(spawn().change({ stance: 'prone', aiming: true }).roll())).toEqual(['no-roll-prone', 'no-roll-aiming'])
+  test('伏せて構えたまま転がろうとすると、要ることの不足が両方返る — roll-stance / no-roll-aiming', () => {
+    expect(refused(spawn().change({ stance: 'prone', aiming: true }).roll())).toEqual(['roll-stance', 'no-roll-aiming'])
   })
 
   test('転がっている間は姿勢・持ち物・構えを変えられない (busy-roll)。動きは変えられる。撃てない', () => {
@@ -263,7 +263,7 @@ describe('ぶら下がる', () => {
     expect(hanging().explain({ gait: 'run' }).notes.map((n) => n.rule)).toEqual(['hang-no-run'])
     expect(hanging().explain({ aiming: true, stance: 'stand' }).notes.map((n) => n.rule)).toEqual(['hanging', 'hanging'])
     expect(refused(hanging().reload())).toEqual(['hanging', 'magazine-full'])
-    expect(refused(hanging().roll())).toEqual(['hanging', 'no-roll-prone'])
+    expect(refused(hanging().roll())).toEqual(['hanging', 'roll-stance'])
   })
 
   test('まず手を掛ける (grab、重心が落ちる)。落ちきるまで登れない・手を離せない — busy-grab', () => {
@@ -300,7 +300,7 @@ describe('吹き飛ぶ (倒れる・死ぬ)', () => {
     expect(aimedDown.use().ok).toBe(true)
     expect(downed.change({ held: 'grenade' }).held).toBe('grenade')
     expect(downed.explain({ gait: 'run', stance: 'stand' }).notes.map((n) => n.rule)).toEqual(['downed', 'downed'])
-    expect(refused(downed.roll())).toEqual(['downed', 'no-roll-prone'])
+    expect(refused(downed.roll())).toEqual(['downed', 'roll-stance'])
     expect(refused(downed.reload())).toEqual(['downed'])
   })
 

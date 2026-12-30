@@ -166,13 +166,13 @@ describe('ローリング・手榴弾', () => {
 })
 
 describe('記録', () => {
-  test('伏せている時のローリング: fail [domain] 伏せたままは転がれない', () => {
+  test('伏せている時のローリング: fail [domain] 転がるのは立ち・しゃがみから', () => {
     const prone = handle(start(Player.spawn(), false), { type: 'stance', stance: 'prone' }).control
     expect(logLineOf(handle(prone, { type: 'motion', motion: 'roll' }).entry)).toEqual({
       command: 'ローリング',
       outcome: 'refused',
       outcomeText: 'fail',
-      reasons: [{ layer: 'domain', text: '伏せたままは転がれない' }],
+      reasons: [{ layer: 'domain', text: '転がるのは立ち・しゃがみから' }],
       changes: [],
     })
   })
