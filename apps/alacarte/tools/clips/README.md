@@ -13,6 +13,7 @@
 | `idle_unarmed` | 素手で立ち止まる (6 秒の輪)。Mixamo の Breathing Idle をそのまま | `tools/raw/BreathingIdle.fbx` |
 | `crouch_idle_unarmed` | 素手でしゃがんで止まる。体は共有の glb の `crouch_idle` (ライフル)、腕は素手のしゃがみ歩き `crouch_unarmed` の腕を 1 周ならした形 (左手は膝の上、右手は腰の横)。どちらも共有の soldier glb から骨の向きで写した | 共有の `soldier.glb` |
 | `idle_grenade`・`crouch_idle_grenade`・`crawl_f_grenade`・`walk_grenade`・`run_grenade`・`crouch_walk_grenade` | 手榴弾を持つ時。素手の型 (`idle_unarmed`・`crouch_idle_unarmed`・`crawl_f`・`walk_unarmed`・`run_unarmed`・`crouch_unarmed`) の**右手の指だけ**を握りにした。指はライフルの右手 (`rifle_relaxed_idle`) の握りで、人差し指は中指と同じ曲げ (引き金に掛けない)。手榴弾の置き場所は `tools/holds/export_grenade_hold.py` が見本 (`grenade_hold`) から書き出す | 共有の `soldier.glb` / `tools/raw/BreathingIdle.fbx` |
+| `throw_windup`・`throw_release` | 共有の型を直した写し。元は足を前後に入れ替えて 2 歩踏み込む (体の位置は止めるので、その場で足踏みに見えた)。**下半身 (腰・両脚) を投げる構え (左足が前、右足が後ろ。元の構えの最後のコマ) で止めた** — 構えは始めの 8 コマで足を揃えた形から移す。右の上腕が骨の軸まわりに 116° 捻れて肩の皮が絞れていたので、捻りを構え始めと同じくらい (-4°) に戻し、前腕の向きは元のまま (2026-12-31 本人) | 共有の `soldier.glb` |
 
 書き出しは Blender から (2026-12-30)。体の形と絵は入れない (骨格だけ選んで書き出す)。
 
