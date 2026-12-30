@@ -26,7 +26,7 @@ function clipsIn(skin: string): Set<string> {
 
 describe('状態 → 流す型', () => {
   test('立って走る M4 は、銃を持った走りを全身に', () => {
-    expect(poseOf(Player.spawn(firstLoadout()).change({ gait: 'run' }).player)).toEqual({ clip: 'relaxed_run', missing: false, paused: null, onLedge: false, once: false, length: null, hold: 'standHold', holdMissing: false })
+    expect(poseOf(Player.spawn(firstLoadout()).change({ gait: 'run' }).player)).toEqual({ clip: 'relaxed_run', missing: false, paused: null, onLedge: false, once: false, length: null, hold: 'standHold', grenade: false, holdMissing: false })
   })
 
   test('素手で伏せて止まると、這う型の 1 コマ目で止める', () => {
@@ -161,8 +161,10 @@ describe('ローリング・手榴弾', () => {
     expect(poseOf(done(windup.change({ stance: 'prone' }).player.use())).clip).toBe('prone_throw_release')
   })
 
-  test('手榴弾の持ち方は holds に無いと知らせる', () => {
-    expect(previewOf(Player.spawn(firstLoadout()).change({ held: 'grenade' }).player, false).missing).toContain('手榴弾の持ち方が holds にありません')
+  test('手榴弾は右手に出し、右手を握った型を流す (持ち方の知らせは出さない)', () => {
+    const player = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player
+    expect(poseOf(player)).toMatchObject({ clip: 'idle_grenade', grenade: true, holdMissing: false })
+    expect(previewOf(player, false).missing).toBeNull()
   })
 })
 

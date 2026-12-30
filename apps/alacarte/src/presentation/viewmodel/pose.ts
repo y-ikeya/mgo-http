@@ -35,7 +35,12 @@ export interface Pose {
   /** 手の M4 の持ち方 (M4 でなければ null)。名前は mgo の holds の持ち方の名前 */
   readonly hold: 'standHold' | 'crouchHold' | 'proneHold' | null
   /**
-   * **手に持つ物の持ち方が holds に無い** (手榴弾)。持ち方は Blender から書き出す (make holds) — コードで位置を
+   * 右手に手榴弾を出すか。持ち方は 1 つ (scene の GRENADE_HOLD、Blender の見本から書き出す)。
+   * 投げている最中 (throw) は手を離れるので出さない
+   */
+  readonly grenade: boolean
+  /**
+   * **手に持つ物の持ち方が holds に無い** (ぶら下がり・倒れている時)。持ち方は Blender から書き出す (make holds) — コードで位置を
    * 当てて合わせない。届くまで手には何も出さない
    */
   readonly holdMissing: boolean
@@ -109,6 +114,17 @@ const UNARMED: Table = {
  * 手榴弾を振りかぶっている時。throw_windup は振りかぶって止まる型 (1 回流して最後で止める)。
  * しゃがんで振りかぶる型・振りかぶって動く型は無い
  */
+/**
+ * 手榴弾を持って構えていない時。腕は素手と同じで、**右手の指だけ握っている** alacarte の型 (2026-12-31)。
+ * 指はライフルの右手の握り (人差し指は中指と同じ曲げ) — 型のもとは素手の型 (伏せは crawl_f)
+ */
+const GRENADE: Table = {
+  stand: { still: 'idle_grenade', walk: 'walk_grenade', run: 'run_grenade' },
+  crouch: { still: 'crouch_idle_grenade', walk: 'crouch_walk_grenade', run: 'crouch_walk_grenade' },
+  prone: { still: 'crawl_f_grenade', walk: 'crawl_f_grenade', run: 'crawl_f_grenade' },
+  hang: HANG,
+}
+
 const GRENADE_AIM: Table = {
   stand: { still: 'throw_windup', walk: standIn('throw_windup'), run: standIn('throw_windup') },
   crouch: { still: standIn('throw_windup'), walk: standIn('throw_windup'), run: standIn('throw_windup') },
@@ -148,11 +164,11 @@ const ASLEEP = 'sleep'
 const DEATH: Record<Stance, Entry> = { stand: 'death', crouch: 'crouch_death', prone: 'prone_death', hang: 'prone_death' }
 
 
-/** 投げる物を構えていない時は、手の空いた型 (手榴弾は小さく、腕の形は素手と同じ) */
+/** 投げる物を構えていない時は、素手の腕で右手だけ握った型 (GRENADE) */
 const tableOf = (player: Player): Table => {
   const kind = player.kind
   if (kind === 'gun') return player.aiming ? M4_AIM : M4
-  if (kind === 'throwable' && player.aiming) return GRENADE_AIM
+  if (kind === 'throwable') return player.aiming ? GRENADE_AIM : GRENADE
   return UNARMED
 }
 
@@ -175,7 +191,7 @@ const downEntry = (player: Player): Entry | null => {
 }
 
 /** 止まっている時に止めて流す型と、止める所 */
-const PAUSED_STILL: Record<string, 'start' | 'end'> = { crawl_f: 'start', hang_drop: 'end' }
+const PAUSED_STILL: Record<string, 'start' | 'end'> = { crawl_f: 'start', crawl_f_grenade: 'start', hang_drop: 'end' }
 /** 1 回流して最後のコマで止める型 (振りかぶり・倒れる・死ぬ) */
 const ONCE = new Set(['throw_windup', 'prone_throw_windup', DOWNED, ASLEEP, 'death', 'crouch_death', 'prone_death'])
 /**
@@ -200,7 +216,8 @@ export function poseOf(player: Player): Pose {
     once: act !== null || ONCE.has(clip),
     length: player.actLength,
     hold: player.kind === 'gun' && plain ? (HOLDS[holdStance] ?? null) : null,
-    holdMissing: player.kind === 'throwable' || (player.kind === 'gun' && (!plain || holdStance === 'hang')),
+    grenade: player.kind === 'throwable' && plain && player.stance !== 'hang' && player.act !== 'throw',
+    holdMissing: player.kind !== null && (!plain || holdStance === 'hang'),
   }
 }
 

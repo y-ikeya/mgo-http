@@ -11,6 +11,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { Pose, Shot } from '../viewmodel/pose'
 import { M4_HOLDS } from './holds'
+import { GRENADE_HOLD } from './grenadeHold.generated'
 
 /** 銃などの共有の素材は根元の /models/... (mgo と同じ道。vite.config.ts) */
 const MODELS = '/models/'
@@ -51,6 +52,7 @@ export class Character {
   private readonly gunQuaternion = new THREE.Quaternion()
   private hand: THREE.Object3D | null = null
   private gun: THREE.Object3D | null = null
+  private grenade: THREE.Object3D | null = null
   private pose: Pose | null = null
   private skin = ''
   private model: THREE.Object3D | null = null
@@ -62,7 +64,7 @@ export class Character {
   async setSkin(skin: string): Promise<void> {
     if (skin === this.skin) return
     this.skin = skin
-    const [gltf, gun] = await Promise.all([load(`${SKIN_MODELS}${skin}.glb`), load(`${MODELS}m4.glb`)])
+    const [gltf, gun, grenade] = await Promise.all([load(`${SKIN_MODELS}${skin}.glb`), load(`${MODELS}m4.glb`), load(`${MODELS}grenade.glb`)])
     if (skin !== this.skin) return
     this.object.clear()
     // 骨と皮の結び付きごと写す (mgo と同じ SkeletonUtils.clone)。素の clone + 自前の結び直しは、
@@ -84,6 +86,7 @@ export class Character {
     this.ledgeDrop = ledgeDropOf(model, this.clips)
     this.hand = model.getObjectByName('mixamorigRightHand') ?? null
     this.gun = gun.scene.clone(true)
+    this.grenade = grenade.scene.clone(true)
     this.action = null
     const pose = this.pose
     this.pose = null
@@ -124,6 +127,7 @@ export class Character {
       if (pose.paused === 'end') this.action.time = this.action.getClip().duration
     }
     this.placeGun(pose)
+    this.placeGrenade(pose)
     this.ledgeTarget = pose.onLedge ? -this.ledgeDrop : 0
   }
 
@@ -199,6 +203,19 @@ export class Character {
     if (from && !instant) from.crossFadeTo(to, FADE, false)
     else from?.stop()
     return to
+  }
+
+  /** 手榴弾を右手へ。持ち方は Blender の見本から書き出した 1 つ (grenadeHold.generated.ts) */
+  private placeGrenade(pose: Pose): void {
+    if (!this.grenade) return
+    if (!pose.grenade || !this.hand) {
+      this.grenade.removeFromParent()
+      return
+    }
+    this.hand.add(this.grenade)
+    this.grenade.position.fromArray(GRENADE_HOLD.position)
+    this.grenade.quaternion.fromArray(GRENADE_HOLD.quaternion)
+    this.grenade.scale.setScalar(GRENADE_HOLD.scale)
   }
 
   /** 銃を右手へ。持ち方は mgo の holds (右手の骨の空間) をそのまま使う */
