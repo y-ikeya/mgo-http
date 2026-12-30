@@ -118,7 +118,7 @@ export const MOVE_LABEL: Record<Move, string> = { vault: '跳び越える', vaul
 
 /**
  * 試写で選ぶ「縁から足の下の床までの高さ」(m)。**縁という物が決めること** で、試写には縁が無いので選ぶ。
- * 4.1m を超えると受け身になって体力が減る (domain の FALL)。15m は落ちて死ぬ
+ * 4.1m を超えると強着地になって体力が減る (domain の FALL)。15m は落ちて死ぬ
  */
 export const BELOWS = [1, 5, 10, 15] as const
 export type Below = (typeof BELOWS)[number]
@@ -208,7 +208,7 @@ export function previewOf(player: Player, rolling: boolean): PreviewModel {
         : player.act === 'grab'
           ? '手を掛ける'
           : player.act === 'dropHard'
-            ? '手を離す (受け身)'
+            ? '手を離す (強着地)'
           : GAIT_LABEL[motion],
   ].join(' · ')
   // ボタンと domain の「できること」は 1 対 1 (使い回さない。決まりが同じとは限らない)

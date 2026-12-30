@@ -18,7 +18,7 @@ export type Stance = (typeof STANCES)[number]
  *
  * roll 転がる / throw 投げる / reload リロード / vault 跳び越える / vaultUp 乗り越える /
  * grab (縁から体を落として) 手を掛ける / climb (ぶら下がりから) 登る / drop (ぶら下がりから) 手を離して軽く着地する /
- * dropHard (ぶら下がりから) 手を離して受け身で着地する (下まで高い時。体力が減る) / standUp 起き上がる
+ * dropHard (ぶら下がりから) 手を離して強着地する (下まで高い時。体力が減る) / standUp 起き上がる
  */
 export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'grab' | 'climb' | 'drop' | 'dropHard' | 'standUp'
 

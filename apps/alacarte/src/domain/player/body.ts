@@ -276,7 +276,7 @@ export class Body {
   }
 
   /**
-   * (ぶら下がりから) 手を離す。終わると立つ。**下まで高ければ受け身で着地して体力が減る** (dropHard、rules.ts の FALL)。
+   * (ぶら下がりから) 手を離す。終わると立つ。**下まで高ければ強着地して体力が減る** (dropHard、rules.ts の FALL)。
    * 体力が 0 になったら、落ちて死ぬ (伏せ)
    */
   drop(): BodyOutcome {
@@ -405,7 +405,7 @@ function cancels(s: State, doing: Doing): { state: State; note: Note } | null {
 }
 
 /**
- * ぶら下がりから手を離した時。下までの高さで、軽い着地 (drop) か受け身 (dropHard) か、体力がいくつ減るかが決まる (FALL)。
+ * ぶら下がりから手を離した時。下までの高さで、軽い着地 (drop) か強着地 (dropHard) か、体力がいくつ減るかが決まる (FALL)。
  * 体力が 0 になったら、落ちて死ぬ (伏せ・止まる)
  */
 function landing(s: State): { state: State; event: Event; notes: Note[] } {

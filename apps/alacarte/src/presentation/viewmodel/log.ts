@@ -39,7 +39,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   downed: '倒れている間はできない',
   asleep: '眠っている間は何もできない',
   'grip-out': 'ぶら下がっていられる時間 (スタミナで決まる) を過ぎて、手が離れた',
-  fall: '下まで高いので受け身で着地し、体力が減った (4.1m を超えると減る)',
+  fall: '下まで高いので強着地し、体力が減った (4.1m を超えると減る)',
   dead: '死んでいる',
   interrupted: '吹き飛ばされて、していたことが途中で終わった',
 }
@@ -116,7 +116,7 @@ const ACT_TEXT: Record<Act, string> = {
   grab: '手を掛ける',
   climb: '登る',
   drop: '手を離す',
-  dropHard: '手を離す (受け身)',
+  dropHard: '手を離す (強着地)',
   standUp: '起き上がる',
 }
 

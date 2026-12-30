@@ -476,7 +476,7 @@ describe('落ちる (手を離した時の着地)', () => {
     }
   })
 
-  test('それより高いと受け身 (dropHard) で、体力が減る (5m で 14・10m で 75) — fall。終わると立つ', () => {
+  test('それより高いと強着地 (dropHard) で、体力が減る (5m で 14・10m で 75) — fall。終わると立つ', () => {
     const five = hangingOver(5).drop()
     expect(after(five).act).toBe('dropHard')
     expect(after(five).life).toBe(86)
@@ -495,7 +495,7 @@ describe('落ちる (手を離した時の着地)', () => {
     expect(twice.down).toBe('dead')
   })
 
-  test('グリップが尽きて手が離れた時も同じ。高ければ受け身で、体力が減る', () => {
+  test('グリップが尽きて手が離れた時も同じ。高ければ強着地で、体力が減る', () => {
     const out = hangingOver(10).tick(10.1)
     expect(out.events).toEqual(['drop'])
     expect(out.notes.map((n) => n.rule)).toEqual(['grip-out', 'fall'])
