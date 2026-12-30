@@ -95,12 +95,12 @@ const M4_AIM: Table = {
 }
 
 /**
- * 素手の時。**素手で止まる型は無い** — idle・crouch_idle はライフルを構えた腕の全身の型 (mgo は脚にだけ使っていた)。
- * 代わりに、腕が一番下がっている relaxed_idle (腰の高さで銃を持つ形) と crouch_idle を流す (2026-12-28 本人「構えてない?」)
+ * 素手の時。止まる型は alacarte だけの型 (2026-12-30): 立ちは idle_unarmed (Mixamo の Breathing Idle)、
+ * しゃがみは crouch_idle_unarmed (ライフルの crouch_idle の体に、素手のしゃがみ歩き crouch_unarmed の腕をならして載せた物)
  */
 const UNARMED: Table = {
-  stand: { still: standIn('relaxed_idle'), walk: 'walk_unarmed', run: 'run_unarmed' },
-  crouch: { still: standIn('crouch_idle'), walk: 'crouch_unarmed', run: 'crouch_unarmed' },
+  stand: { still: 'idle_unarmed', walk: 'walk_unarmed', run: 'run_unarmed' },
+  crouch: { still: 'crouch_idle_unarmed', walk: 'crouch_unarmed', run: 'crouch_unarmed' },
   prone: { still: 'crawl_f', walk: 'crawl_f', run: 'crawl_f' },
   hang: HANG,
 }
