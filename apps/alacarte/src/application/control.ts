@@ -1,18 +1,18 @@
 /**
- * 操作。**入力 (ボタン) をどう体に渡すか** — 操作の方針はここ、決まり (あり得る状態) は domain。
+ * 操作。**入力 (ボタン) をどう Player に渡すか** — 操作の方針はここ、決まり (あり得る状態) は domain。
  *
  * domain は「残りは 0 未満にならない」「素手では構えない」のように、壊れた状態を作らせない。
  * ここは「残りが 0 の投げる物は振りかぶらない」「投げ終わりに、構えを押したままなら構え直す」のように、
  * ボタンの解釈を決める。ゲームによって変えたくなる所 (2026-12-29 本人)。
  *
- * 画面 (screens) はボタンを Command にして handle に渡し、返ってきた体を描くだけ
+ * 画面 (screens) はボタンを Command にして handle に渡し、返ってきた Player を描くだけ
  */
-import type { Body, Event, Gait, Note, Outcome, RuleId, Stance } from '../domain/player'
+import type { Event, Gait, Note, Outcome, Player, RuleId, Stance } from '../domain/player'
 import type { Held } from '../domain/item'
 
 export interface Control {
-  readonly body: Body
-  /** 構えのボタンを押しているか。**体の構え (body.aiming) とは別** — 押していても構えられない時がある */
+  readonly player: Player
+  /** 構えのボタンを押しているか。**体の構え (player.aiming) とは別** — 押していても構えられない時がある */
   readonly aimHeld: boolean
   /** ローリングを繰り返しているか (試写の見せ方。domain では一度きりの動作) */
   readonly rolling: boolean
@@ -67,8 +67,8 @@ export interface Entry {
   /** した / 決まりに合わせて変えた / 断った / 何も変わらなかった */
   readonly outcome: 'done' | 'changed' | 'refused' | 'same'
   readonly reasons: readonly Reason[]
-  readonly before: Body
-  readonly after: Body
+  readonly before: Player
+  readonly after: Player
   readonly events: readonly Event[]
 }
 
@@ -79,13 +79,13 @@ export interface Result {
   readonly entry: Entry
 }
 
-export function start(body: Body, rolling: boolean): Control {
-  return { body, aimHeld: body.aiming, rolling }
+export function start(player: Player, rolling: boolean): Control {
+  return { player, aimHeld: player.aiming, rolling }
 }
 
-/** 体の変化 (domain の答え) と、足した理由 */
+/** Player の変化 (domain の答え) と、足した理由 */
 interface Step {
-  readonly body: Body
+  readonly player: Player
   readonly reasons: readonly Reason[]
   readonly events?: readonly Event[]
 }
@@ -99,7 +99,7 @@ export function handle(c: Control, cmd: Command): Result {
   const reasons = step.reasons.filter(
     (r, i, all) => all.findIndex((o) => o.layer === r.layer && o.rule === r.rule && o.effect === r.effect) === i,
   )
-  const moved = events.length > 0 || !sameBody(c.body, step.body) || control.rolling !== c.rolling
+  const moved = events.length > 0 || !samePlayer(c.player, step.player) || control.rolling !== c.rolling
   const outcome: Entry['outcome'] = reasons.some((r) => r.effect === 'adjusted')
     ? 'changed'
     : moved
@@ -107,7 +107,7 @@ export function handle(c: Control, cmd: Command): Result {
       : reasons.some((r) => r.effect === 'refused')
         ? 'refused'
         : 'same'
-  return { control, events, entry: { command: cmd, outcome, reasons, before: c.body, after: step.body, events } }
+  return { control, events, entry: { command: cmd, outcome, reasons, before: c.player, after: step.player, events } }
 }
 
 /** 倒れた答え。構えのボタンを押していたら、押し直すまで効かないことを記録に出す */
@@ -117,94 +117,94 @@ function downed(c: Control, o: Outcome): Step {
   return { ...step, reasons: [...step.reasons, { layer: 'application', rule: 'aim-repress-after-down', effect: 'applied' }] }
 }
 
-/** domain の出来事の答えを、体の変化と理由にする */
+/** domain の出来事の答えを、Player の変化と理由にする */
 function tried(c: Control, o: Outcome): Step {
   return o.ok
-    ? { body: o.body, reasons: fromDomain(o.notes), events: [o.event] }
-    : { body: c.body, reasons: o.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const })) }
+    ? { player: o.player, reasons: fromDomain(o.notes), events: [o.event] }
+    : { player: c.player, reasons: o.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const })) }
 }
 
 function apply(c: Control, cmd: Command): { control: Control; step: Step } {
-  const to = (step: Step, patch: Partial<Control> = {}) => ({ control: { ...c, ...patch, body: step.body }, step })
+  const to = (step: Step, patch: Partial<Control> = {}) => ({ control: { ...c, ...patch, player: step.player }, step })
   switch (cmd.type) {
     case 'aim': {
-      const aimed = followAim(c.body, cmd.held)
-      // 今は構えられないが、動作が終わった後の体なら構えられる — 動作が終わってから効く (記録に出す)。
-      // 動作の名前で決めない (動作を足しても直さなくて済むように)。終わった後の体を domain に聞く
-      const later = cmd.held && !aimed.body.aiming && c.body.act !== null && followAim(c.body.finish(), true).body.aiming
+      const aimed = followAim(c.player, cmd.held)
+      // 今は構えられないが、動作が終わった後の Player なら構えられる — 動作が終わってから効く (記録に出す)。
+      // 動作の名前で決めない (動作を足しても直さなくて済むように)。終わった後の Player を domain に聞く
+      const later = cmd.held && !aimed.player.aiming && c.player.act !== null && followAim(c.player.finish(), true).player.aiming
       const reasons: Reason[] = later ? [...aimed.reasons, { layer: 'application', rule: 'aim-after-act', effect: 'applied' }] : [...aimed.reasons]
-      return to({ body: aimed.body, reasons }, { aimHeld: cmd.held })
+      return to({ player: aimed.player, reasons }, { aimHeld: cmd.held })
     }
     case 'fire':
-      return to(tried(c, c.body.use()))
+      return to(tried(c, c.player.use()))
     case 'reload':
-      return to(tried(c, c.body.reload()))
+      return to(tried(c, c.player.reload()))
     case 'vault':
-      return to(tried(c, c.body.vault(cmd.up)))
+      return to(tried(c, c.player.vault(cmd.up)))
     case 'hang':
-      return to(tried(c, c.body.hang()))
+      return to(tried(c, c.player.hang()))
     case 'climb':
-      return to(tried(c, c.body.climb()))
+      return to(tried(c, c.player.climb()))
     case 'drop':
-      return to(tried(c, c.body.drop()))
+      return to(tried(c, c.player.drop()))
     // 吹き飛ばされたら、繰り返しの転がりも止まる。構えのボタンは押し直すまで効かない
     case 'blast':
-      return to(downed(c, c.body.blast()), { rolling: false, ...(c.body.blast().ok && { aimHeld: false }) })
+      return to(downed(c, c.player.blast()), { rolling: false, ...(c.player.blast().ok && { aimHeld: false }) })
     case 'die':
-      return to(downed(c, c.body.die()), { rolling: false, ...(c.body.die().ok && { aimHeld: false }) })
+      return to(downed(c, c.player.die()), { rolling: false, ...(c.player.die().ok && { aimHeld: false }) })
     case 'standUp':
-      return to(tried(c, c.body.standUp()))
+      return to(tried(c, c.player.standUp()))
     case 'tick': {
-      const t = c.body.tick(cmd.dt)
-      return to({ body: t.body, reasons: [], events: t.events })
+      const t = c.player.tick(cmd.dt)
+      return to({ player: t.player, reasons: [], events: t.events })
     }
     case 'motion': {
       if (cmd.motion === 'roll') {
-        const o = c.body.roll()
+        const o = c.player.roll()
         return to(tried(c, o), { rolling: o.ok || c.rolling })
       }
-      const changed = c.body.explain({ gait: cmd.motion })
-      return to({ body: changed.body, reasons: fromDomain(changed.notes) }, { rolling: false })
+      const changed = c.player.explain({ gait: cmd.motion })
+      return to({ player: changed.player, reasons: fromDomain(changed.notes) }, { rolling: false })
     }
     case 'stance': {
-      const changed = c.body.explain({ stance: cmd.stance })
-      return to({ body: changed.body, reasons: fromDomain(changed.notes) })
+      const changed = c.player.explain({ stance: cmd.stance })
+      return to({ player: changed.player, reasons: fromDomain(changed.notes) })
     }
     case 'held': {
       // 持ち替えたら、押したままの構えを新しい物で構え直す
-      const changed = c.body.explain({ held: cmd.held })
-      const aimed = followAim(changed.body, c.aimHeld)
-      return to({ body: aimed.body, reasons: [...fromDomain(changed.notes), ...aimed.reasons] })
+      const changed = c.player.explain({ held: cmd.held })
+      const aimed = followAim(changed.player, c.aimHeld)
+      return to({ player: aimed.player, reasons: [...fromDomain(changed.notes), ...aimed.reasons] })
     }
     case 'actDone': {
-      const act = c.body.act
+      const act = c.player.act
       // リロードの終わりは domain が時間で決める (tick)。型の終わりでは終えない
-      if (act === null || act === 'reload') return to({ body: c.body, reasons: [] })
-      const aimed = followAim(c.body.finish(), c.aimHeld)
+      if (act === null || act === 'reload') return to({ player: c.player, reasons: [] })
+      const aimed = followAim(c.player.finish(), c.aimHeld)
       const reasons: Reason[] = [...aimed.reasons]
-      if (c.aimHeld && aimed.body.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-act', effect: 'applied' })
-      if (!c.rolling || act !== 'roll') return to({ body: aimed.body, reasons })
-      const again = aimed.body.roll()
-      if (!again.ok) return to({ body: aimed.body, reasons: [...reasons, ...again.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] })
-      return to({ body: again.body, reasons: [...reasons, { layer: 'application', rule: 'roll-again', effect: 'applied' }], events: [again.event] })
+      if (c.aimHeld && aimed.player.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-act', effect: 'applied' })
+      if (!c.rolling || act !== 'roll') return to({ player: aimed.player, reasons })
+      const again = aimed.player.roll()
+      if (!again.ok) return to({ player: aimed.player, reasons: [...reasons, ...again.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] })
+      return to({ player: again.player, reasons: [...reasons, { layer: 'application', rule: 'roll-again', effect: 'applied' }], events: [again.event] })
     }
   }
 }
 
 /**
- * 構えのボタンに体を合わせる。**残りが 0 の投げる物は振りかぶらない** (方針)。
+ * 構えのボタンに Player を合わせる。**残りが 0 の投げる物は振りかぶらない** (方針)。
  */
-function followAim(body: Body, held: boolean): Step {
-  const windupEmpty = body.kind === 'throwable' && body.left === 0
+function followAim(player: Player, held: boolean): Step {
+  const windupEmpty = player.kind === 'throwable' && player.left === 0
   const reasons: Reason[] = []
   if (held && windupEmpty) reasons.push({ layer: 'application', rule: 'empty-no-windup', effect: 'refused' })
-  const changed = body.explain({ aiming: held && !windupEmpty })
+  const changed = player.explain({ aiming: held && !windupEmpty })
   reasons.push(...fromDomain(changed.notes))
-  return { body: changed.body, reasons }
+  return { player: changed.player, reasons }
 }
 
-/** 見える所が同じか (メソッドは毎回新しい体を返すので、中身で比べる) */
-function sameBody(a: Body, b: Body): boolean {
+/** 見える所が同じか (メソッドは毎回新しい Player を返すので、中身で比べる) */
+function samePlayer(a: Player, b: Player): boolean {
   return (
     a.gait === b.gait &&
     a.stance === b.stance &&

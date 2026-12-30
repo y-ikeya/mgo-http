@@ -1,48 +1,40 @@
 import { describe, expect, test } from 'bun:test'
-import { Body, type Outcome } from '.'
+import { Body, type BodyOutcome } from '.'
 
 const spawn = () => Body.spawn()
-/** M4 を構えた体 (撃てる) */
-const aimed = () => Body.spawn().change({ aiming: true })
-/** 見たい所だけ取り出す */
-const look = (b: Body) => ({ gait: b.gait, stance: b.stance, held: b.held, aiming: b.aiming, act: b.act, left: b.left })
-/** できたはずの出来事の、後の体 */
-const after = (o: Outcome): Body => {
+const after = (o: BodyOutcome): Body => {
   if (!o.ok) throw new Error(`断られた: ${o.rules.join(', ')}`)
   return o.body
 }
-const refused = (o: Outcome) => (o.ok ? null : o.rules)
+const refused = (o: BodyOutcome) => (o.ok ? null : o.rules)
 
-describe('体の状態', () => {
-  test('湧いた時は立って止まり、M4 を持ち、物は満杯', () => {
-    expect(look(spawn())).toEqual({ gait: 'still', stance: 'stand', held: 'm4', aiming: false, act: null, left: 30 })
-    expect(spawn().change({ held: 'grenade' }).left).toBe(3)
+describe('体だけ (残りは持たない)', () => {
+  test('湧いた時は立って止まり、M4 を持つ。残りは物の実体の仕事なので体には無い', () => {
+    const body = spawn()
+    expect([body.gait, body.stance, body.held, body.kind, body.aiming, body.act]).toEqual(['still', 'stand', 'm4', 'gun', false, null])
+    expect('left' in body).toBe(false)
+    expect('reserve' in body).toBe(false)
   })
 
-  test('伏せたまま走れない。走りながら伏せたら這う (伏せの歩き) に落ちる — prone-no-run', () => {
-    expect(spawn().change({ stance: 'prone' }).options().gaits).toEqual(['still', 'walk'])
-    const fell = spawn().change({ gait: 'run' }).explain({ stance: 'prone' })
-    expect(look(fell.body)).toMatchObject({ gait: 'walk', stance: 'prone' })
-    expect(fell.notes).toEqual([{ rule: 'prone-no-run', effect: 'adjusted', key: 'gait' }])
-    expect(spawn().change({ stance: 'prone' }).change({ gait: 'run' }).gait).toBe('walk')
+  test('使う時の体側の因子だけを見る。構えていない・ローリング中は両方返る。残りは減らない', () => {
+    expect(refused(spawn().useBody())).toEqual(['needs-aim'])
+    const rolling = after(spawn().roll())
+    expect(refused(rolling.useBody())).toEqual(['busy-roll', 'needs-aim'])
+    expect(refused(spawn().change({ held: 'none' }).useBody())).toEqual(['unarmed-no-use'])
+    expect(after(spawn().change({ aiming: true }).useBody()).act).toBeNull()
   })
 
-  test('持ち物を替えても動きと姿勢はそのまま', () => {
-    expect(look(spawn().change({ gait: 'run', stance: 'crouch' }).change({ held: 'none' }))).toMatchObject({ gait: 'run', stance: 'crouch' })
+  test('リロードの体側は状況だけ。銃かどうか・弾倉・予備は物の実体が断る', () => {
+    expect(after(spawn().reloadBody()).act).toBe('reload')
+    expect(after(spawn().change({ held: 'grenade' }).reloadBody()).act).toBe('reload')
+    expect(refused(after(spawn().roll()).reloadBody())).toEqual(['busy-roll'])
   })
 
-  test('構えたまま走れる (構えで動きは制限しない。mgo も速さが落ちるだけ)', () => {
-    const aimed = spawn().change({ gait: 'run' }).explain({ aiming: true })
-    expect(look(aimed.body)).toMatchObject({ gait: 'run', aiming: true })
-    expect(aimed.notes).toEqual([])
-    expect(spawn().change({ aiming: true }).options().gaits).toEqual(['still', 'walk', 'run'])
-  })
-
-  test('素手では構えられない。物を置いたら構えも解ける。手榴弾は構えられる — unarmed-no-aim', () => {
-    expect(spawn().change({ held: 'none' }).explain({ aiming: true }).notes.map((n) => n.rule)).toEqual(['unarmed-no-aim'])
-    expect(spawn().change({ held: 'none' }).options().aim).toBe(false)
-    expect(spawn().change({ aiming: true }).change({ held: 'none' }).aiming).toBe(false)
-    expect(spawn().change({ held: 'grenade', aiming: true }).aiming).toBe(true)
+  test('リロードは型の終わりでは終えず、reloaded() でだけ終わる', () => {
+    const reloading = after(spawn().reloadBody())
+    expect(reloading.finish().act).toBe('reload')
+    expect(reloading.reloaded().act).toBeNull()
+    expect(spawn().reloaded().act).toBeNull()
   })
 
   test('判定の頭の高さは姿勢だけで決まり、構えでは変わらない', () => {
@@ -53,286 +45,7 @@ describe('体の状態', () => {
   test('メソッドは新しい体を返し、元の体は変わらない', () => {
     const before = spawn()
     before.change({ stance: 'prone' })
-    before.use()
-    expect(look(before)).toEqual(look(spawn()))
-  })
-})
-
-describe('撃つ', () => {
-  test('構えないと撃てない — needs-aim', () => {
-    expect(refused(spawn().use())).toEqual(['needs-aim'])
-    expect(spawn().options().use).toEqual({ can: false, event: 'shot' })
-  })
-
-  test('構えて撃つと弾が 1 つ減る。体の動作は変わらない', () => {
-    const shot = aimed().use()
-    expect(shot.ok && shot.event).toBe('shot')
-    expect(look(after(shot))).toMatchObject({ act: null, left: 29, aiming: true })
-  })
-
-  test('弾が無ければ撃てない (0 未満にならない) — empty。リロードで戻る', () => {
-    let body = aimed()
-    for (let i = 0; i < 30; i++) body = after(body.use())
-    expect(body.left).toBe(0)
-    expect(refused(body.use())).toEqual(['empty'])
-    expect(body.options().use).toEqual({ can: false, event: 'shot' })
-    expect(after(after(body.reload()).tick(2.5).body.use()).left).toBe(29)
-  })
-
-  test('素手では何も使えない — unarmed-no-use', () => {
-    expect(refused(spawn().change({ held: 'none' }).use())).toEqual(['unarmed-no-use'])
-    expect(spawn().change({ held: 'none' }).options().use).toBeNull()
-  })
-
-  test('駄目な理由は全部返る。ローリング中・構えていない・弾切れなら 3 つとも (2026-12-30 本人)', () => {
-    let body = aimed()
-    for (let i = 0; i < 30; i++) body = after(body.use())
-    const rolling = after(body.change({ aiming: false }).roll())
-    expect(refused(rolling.use())).toEqual(['busy-roll', 'needs-aim', 'empty'])
-    // 素手なら残りの因子は適用しない (持っていない物の弾切れは出ない)
-    expect(refused(after(spawn().change({ held: 'none' }).roll()).use())).toEqual(['unarmed-no-use', 'busy-roll'])
-  })
-})
-
-describe('投げる', () => {
-  const grenade = () => spawn().change({ held: 'grenade' })
-  const windup = () => grenade().change({ aiming: true })
-
-  test('振りかぶっている時だけ投げられる (構える → 投擲) — needs-aim', () => {
-    expect(refused(grenade().use())).toEqual(['needs-aim'])
-    expect(look(after(windup().use()))).toMatchObject({ act: 'throw', left: 2, aiming: true })
-  })
-
-  test('投げている間は持ち物・姿勢を変えられず、もう 1 つは投げられない — busy-throw。構えのボタンは離せる', () => {
-    const throwing = after(windup().use())
-    const tried = throwing.explain({ held: 'm4', stance: 'crouch' })
-    expect(look(tried.body)).toMatchObject({ held: 'grenade', stance: 'stand' })
-    expect(tried.notes).toEqual([
-      { rule: 'busy-throw', effect: 'refused', key: 'held' },
-      { rule: 'busy-throw', effect: 'refused', key: 'stance' },
-    ])
-    expect(throwing.options()).toMatchObject({ stances: [], helds: [], unaim: true })
-    expect(refused(throwing.use())).toEqual(['busy-throw'])
-    expect(throwing.change({ aiming: false }).aiming).toBe(false)
-  })
-
-  test('投げ終わりは動作が終わるだけ。構えはそのまま (構え直すかは application の方針)', () => {
-    expect(look(after(windup().use()).finish())).toMatchObject({ act: null, aiming: true })
-    expect(look(after(windup().use()).change({ aiming: false }).finish())).toMatchObject({ act: null, aiming: false })
-  })
-})
-
-describe('転がる', () => {
-  test('立ち・しゃがみから転がれる。伏せたまま (no-roll-prone)・構えたまま (no-roll-aiming) は転がれない', () => {
-    expect(spawn().roll().ok).toBe(true)
-    expect(spawn().change({ stance: 'crouch' }).roll().ok).toBe(true)
-    expect(refused(spawn().change({ stance: 'prone' }).roll())).toEqual(['no-roll-prone'])
-    expect(refused(spawn().change({ aiming: true }).roll())).toEqual(['no-roll-aiming'])
-    expect(spawn().change({ stance: 'prone' }).options().roll).toBe(false)
-  })
-
-  test('伏せて構えたまま転がろうとすると、要ることの不足が両方返る — no-roll-prone / no-roll-aiming', () => {
-    expect(refused(spawn().change({ stance: 'prone', aiming: true }).roll())).toEqual(['no-roll-prone', 'no-roll-aiming'])
-  })
-
-  test('転がっている間は姿勢・持ち物・構えを変えられない (busy-roll)。動きは変えられる。撃てない', () => {
-    const rolling = after(spawn().roll())
-    const tried = rolling.explain({ stance: 'prone', held: 'none', aiming: true, gait: 'run' })
-    expect(look(tried.body)).toMatchObject({ stance: 'stand', held: 'm4', aiming: false, gait: 'run' })
-    expect(tried.notes.map((n) => `${n.rule}:${n.key}`)).toEqual(['busy-roll:stance', 'busy-roll:held', 'busy-roll:aiming'])
-    expect(rolling.options()).toMatchObject({ stances: [], helds: [], aim: false, roll: false, use: { can: false } })
-    expect(refused(rolling.use())).toEqual(['busy-roll', 'needs-aim'])
-    expect(refused(rolling.roll())).toEqual(['busy-roll'])
-    expect(rolling.finish().act).toBeNull()
-  })
-})
-
-describe('リロード', () => {
-  /** 5 発撃った体 (弾倉 25・予備 90) */
-  const shot5 = () => {
-    let b = aimed()
-    for (let i = 0; i < 5; i++) b = after(b.use())
-    return b
-  }
-
-  test('銃だけ・弾倉が満杯でない・予備がある時にできる — reload-not-gun / magazine-full / no-reserve', () => {
-    expect(refused(spawn().reload())).toEqual(['magazine-full'])
-    expect(refused(spawn().change({ held: 'grenade' }).reload())).toEqual(['reload-not-gun'])
-    expect(after(shot5().reload()).act).toBe('reload')
-  })
-
-  test('ローリング中に満杯の銃をリロードしようとすると、状況と物の両方が返る — busy-roll / magazine-full', () => {
-    expect(refused(after(spawn().roll()).reload())).toEqual(['busy-roll', 'magazine-full'])
-    expect(refused(after(spawn().change({ held: 'grenade' }).roll()).reload())).toEqual(['reload-not-gun', 'busy-roll'])
-  })
-
-  test('長さ (2.5 秒) まで進めると、空いた分だけ予備から移る。弾倉は装弾数を超えない', () => {
-    const t = after(shot5().reload()).tick(2.5)
-    expect(t.events).toEqual(['loaded', 'reloaded'])
-    expect(look(t.body)).toMatchObject({ act: null, left: 30 })
-    expect(t.body.reserve).toBe(85)
-  })
-
-  test('予備が空いた分より少なければ、予備の分だけ移る (予備は 0 未満にならない)', () => {
-    const empty = (b: Body) => {
-      while ((b.left ?? 0) > 0) b = after(b.use())
-      return b
-    }
-    // 予備 90 → 5 発撃って満たすと 85 → 空にして満たすを 2 回で 25
-    let b = after(shot5().reload()).tick(2.5).body
-    for (let i = 0; i < 2; i++) b = after(empty(b).reload()).tick(2.5).body
-    expect(b.reserve).toBe(25)
-    const last = after(empty(b).reload()).tick(2.5).body
-    expect(last.left).toBe(25)
-    expect(last.reserve).toBe(0)
-    expect(refused(after(last.use()).reload())).toEqual(['no-reserve'])
-  })
-
-  test('弾が移る位置の前に転がると、リロードは止まり、弾は移らない — reload-cancelled', () => {
-    // 構えたままは転がれないので、構えを解いてから
-    const reloading = after(shot5().reload()).tick(2.0).body.change({ aiming: false })
-    const rolled = reloading.roll()
-    expect(rolled.ok && rolled.notes).toEqual([{ rule: 'reload-cancelled', effect: 'adjusted' }])
-    const body = after(rolled)
-    expect(look(body)).toMatchObject({ act: 'roll', left: 25 })
-    expect(body.reserve).toBe(90)
-  })
-
-  test('弾が移る位置の前に持ち替えると、リロードは止まり、弾は移らない', () => {
-    const switched = after(shot5().reload()).tick(1.0).body.explain({ held: 'grenade' })
-    expect(switched.notes).toEqual([{ rule: 'reload-cancelled', effect: 'adjusted' }])
-    const back = switched.body.change({ held: 'm4' })
-    expect(look(back)).toMatchObject({ act: null, left: 25 })
-  })
-
-  test('リロードの間は撃てない (busy-reload)。姿勢・構えは変えられる', () => {
-    const reloading = after(shot5().reload())
-    expect(refused(reloading.use())).toEqual(['busy-reload'])
-    expect(look(reloading.change({ stance: 'crouch', aiming: false }))).toMatchObject({ stance: 'crouch', aiming: false, act: 'reload' })
-  })
-})
-
-describe('跳び越える', () => {
-  test('立ち・しゃがみから、構えていない時だけ — vault-stance / no-vault-aiming。終わると立つ', () => {
-    expect(after(spawn().change({ stance: 'crouch' }).vault(false)).act).toBe('vault')
-    expect(refused(spawn().change({ stance: 'prone' }).vault(false))).toEqual(['vault-stance'])
-    expect(refused(aimed().vault(true))).toEqual(['no-vault-aiming'])
-    expect(look(after(spawn().change({ stance: 'crouch' }).vault(true)).finish())).toMatchObject({ act: null, stance: 'stand' })
-  })
-
-  test('跳び越えている間は撃てない・転がれない — busy-vault', () => {
-    const vaulting = after(spawn().vault(false))
-    expect(refused(vaulting.roll())).toEqual(['busy-vault'])
-    expect(refused(vaulting.use())).toEqual(['busy-vault', 'needs-aim'])
-    expect(vaulting.explain({ aiming: true }).notes.map((n) => n.rule)).toEqual(['busy-vault'])
-  })
-})
-
-describe('ぶら下がる', () => {
-  // 手を掛け終わって、ぶら下がって待つ
-  const hanging = () => after(spawn().hang()).finish()
-
-  test('立ち・しゃがみからぶら下がる。伏せからはできない — hang-stance。構えは解ける', () => {
-    expect(look(hanging())).toMatchObject({ stance: 'hang', gait: 'still', act: null })
-    expect(refused(spawn().change({ stance: 'prone' }).hang())).toEqual(['hang-stance'])
-    const fromAim = aimed().hang()
-    expect(fromAim.ok && look(fromAim.body).aiming).toBe(false)
-  })
-
-  test('姿勢を変えるだけではぶら下がれない — hang-needs-grab。選べる姿勢にも出ない', () => {
-    expect(spawn().explain({ stance: 'hang' }).notes.map((n) => `${n.rule}:${n.effect}`)).toEqual(['hang-needs-grab:refused'])
-    expect(spawn().change({ stance: 'hang' }).stance).toBe('stand')
-    expect(spawn().options().stances).toEqual(['stand', 'crouch', 'prone'])
-  })
-
-  test('歩いていてもぶら下がると止まる。構えも解ける (記録に出す) — hanging', () => {
-    const o = aimed().change({ gait: 'walk' }).hang()
-    expect(o.ok && o.notes.map((n) => `${n.rule}:${n.key}`)).toEqual(['hanging:aiming', 'hanging:gait'])
-  })
-
-  test('ぶら下がっている間は横へ動く (歩く) だけ。走れない・構えられない・撃てない・姿勢を変えられない — hanging', () => {
-    expect(hanging().options().gaits).toEqual(['still', 'walk'])
-    expect(hanging().explain({ gait: 'run' }).notes.map((n) => n.rule)).toEqual(['hang-no-run'])
-    expect(hanging().explain({ aiming: true, stance: 'stand' }).notes.map((n) => n.rule)).toEqual(['hanging', 'hanging'])
-    expect(refused(hanging().reload())).toEqual(['hanging', 'magazine-full'])
-    expect(refused(hanging().roll())).toEqual(['hanging', 'no-roll-prone'])
-  })
-
-  test('まず手を掛ける (grab、重心が落ちる)。落ちきるまで登れない・手を離せない — busy-grab', () => {
-    const grabbing = after(spawn().hang())
-    expect(look(grabbing)).toMatchObject({ stance: 'hang', act: 'grab' })
-    expect(refused(grabbing.climb())).toEqual(['busy-grab'])
-    expect(refused(grabbing.drop())).toEqual(['busy-grab'])
-    expect(after(grabbing.blast()).down).toBe('downed')
-  })
-
-  test('登る・手を離すはぶら下がっている時だけ — not-hanging。登るとしゃがみ、手を離すと立つ', () => {
-    expect(refused(spawn().climb())).toEqual(['not-hanging'])
-    expect(look(after(hanging().climb()).finish())).toMatchObject({ stance: 'crouch', act: null })
-    expect(look(after(hanging().drop()).finish())).toMatchObject({ stance: 'stand', act: null })
-  })
-})
-
-describe('吹き飛ぶ (倒れる・死ぬ)', () => {
-  test('何をしていても、途中でも倒れる — 転がる・跳び越える・ぶら下がる・リロードの途中 (interrupted)', () => {
-    const busy = [after(spawn().roll()), after(spawn().vault(false)), after(spawn().hang()), after(after(aimed().use()).reload())]
-    for (const b of busy) {
-      const o = b.blast()
-      expect(o.ok && o.notes.map((n) => n.rule)).toEqual(['interrupted'])
-      expect(look(after(o))).toMatchObject({ act: null, stance: 'prone', aiming: false })
-      expect(after(o).down).toBe('downed')
-    }
-  })
-
-  test('倒れている間は構える・撃つ・持ち替えるはできる。動く・姿勢・転がる・リロードはできない — downed', () => {
-    const downed = after(after(aimed().use()).blast())
-    expect(downed.headHeight).toBe(0.3)
-    const aimedDown = downed.change({ aiming: true })
-    expect(aimedDown.aiming).toBe(true)
-    expect(aimedDown.use().ok).toBe(true)
-    expect(downed.change({ held: 'grenade' }).held).toBe('grenade')
-    expect(downed.explain({ gait: 'run', stance: 'stand' }).notes.map((n) => n.rule)).toEqual(['downed', 'downed'])
-    expect(refused(downed.roll())).toEqual(['downed', 'no-roll-prone'])
-    expect(refused(downed.reload())).toEqual(['downed'])
-  })
-
-  test('起き上がるのは倒れている時だけ — not-downed。途中では止められない (busy-stand-up)。終わると立つ', () => {
-    expect(refused(spawn().standUp())).toEqual(['not-downed'])
-    const rising = after(after(spawn().blast()).standUp())
-    expect(rising.explain({ aiming: true }).notes.map((n) => n.rule)).toEqual(['busy-stand-up'])
-    const up = rising.finish()
-    expect(look(up)).toMatchObject({ stance: 'stand', act: null })
-    expect(up.down).toBe('none')
-  })
-
-  test('倒れている間・起き上がる途中は、もう吹き飛ばない — downed (mgo と同じ)', () => {
-    const downed = after(spawn().blast())
-    expect(refused(downed.blast())).toEqual(['downed'])
-    expect(refused(after(downed.standUp()).blast())).toEqual(['downed'])
-    expect(downed.options().blast).toBe(false)
-  })
-
-  test('ぶら下がったまま死ぬと、落ちて伏せ', () => {
-    const dead = after(after(spawn().hang()).finish().die())
-    expect([dead.stance, dead.down]).toEqual(['prone', 'dead'])
-  })
-
-  test('死ぬと何もできない — dead。死んだ時の姿勢はそのまま', () => {
-    const dead = after(spawn().change({ stance: 'crouch' }).die())
-    expect(dead.down).toBe('dead')
-    expect(dead.stance).toBe('crouch')
-    expect(refused(dead.blast())).toEqual(['dead'])
-    expect(refused(dead.standUp())).toEqual(['dead', 'not-downed'])
-    expect(dead.explain({ aiming: true }).notes.map((n) => n.rule)).toEqual(['dead'])
-    expect(dead.options()).toMatchObject({ gaits: [], stances: [], helds: [], aim: false, blast: false })
-  })
-})
-
-describe('型の終わり (finish)', () => {
-  test('リロードは型の終わりでは終わらない (弾が移らないまま終わらせない)', () => {
-    let body = aimed()
-    for (let i = 0; i < 5; i++) body = after(body.use())
-    const reloading = after(body.reload())
-    expect(reloading.finish().act).toBe('reload')
+    before.useBody()
+    expect([before.stance, before.act]).toEqual(['stand', null])
   })
 })

@@ -8,7 +8,7 @@
  * 型の名前は素材 (packages/assets/models/soldier*.glb) の中の名前。どの体も同じ名前の型を持つ。
  * three も DOM も読まない。描く側 (scene) はここの答えを流すだけ
  */
-import type { Body, Gait, Stance } from '../../domain/player'
+import type { Player, Gait, Stance } from '../../domain/player'
 
 export interface Pose {
   /** 全身に流す型 */
@@ -142,27 +142,27 @@ const DEATH: Record<Stance, Entry> = { stand: 'death', crouch: 'crouch_death', p
 
 
 /** 投げる物を構えていない時は、手の空いた型 (手榴弾は小さく、腕の形は素手と同じ) */
-const tableOf = (body: Body): Table => {
-  const kind = body.kind
-  if (kind === 'gun') return body.aiming ? M4_AIM : M4
-  if (kind === 'throwable' && body.aiming) return GRENADE_AIM
+const tableOf = (player: Player): Table => {
+  const kind = player.kind
+  if (kind === 'gun') return player.aiming ? M4_AIM : M4
+  if (kind === 'throwable' && player.aiming) return GRENADE_AIM
   return UNARMED
 }
 
 /** 最中の動作の型 (1 回流して、終わったら domain の finish)。投げるは伏せなら伏せて投げる型 */
-const actEntry = (body: Body): Entry | null => {
-  const act = body.act
+const actEntry = (player: Player): Entry | null => {
+  const act = player.act
   if (act === null) return null
   if (act === 'roll') return ROLL
-  if (act === 'throw') return body.stance === 'prone' ? 'prone_throw_release' : 'throw_release'
-  if (act === 'reload') return body.stance === 'hang' ? null : RELOAD[body.stance]
+  if (act === 'throw') return player.stance === 'prone' ? 'prone_throw_release' : 'throw_release'
+  if (act === 'reload') return player.stance === 'hang' ? null : RELOAD[player.stance]
   return MOVE_ACTS[act]
 }
 
 /** 倒れている・死んでいる時の型 (最中の動作より先に見ない。起き上がりは動作) */
-const downEntry = (body: Body): Entry | null => {
-  if (body.down === 'dead') return DEATH[body.stance]
-  if (body.down === 'downed' && body.act === null) return body.aiming ? standIn(DOWNED) : DOWNED
+const downEntry = (player: Player): Entry | null => {
+  if (player.down === 'dead') return DEATH[player.stance]
+  if (player.down === 'downed' && player.act === null) return player.aiming ? standIn(DOWNED) : DOWNED
   return null
 }
 
@@ -176,21 +176,21 @@ const ONCE = new Set(['throw_windup', 'prone_throw_windup', DOWNED, 'death', 'cr
  */
 const HOLDS: Partial<Record<Stance, 'standHold' | 'crouchHold' | 'proneHold'>> = { stand: 'standHold', crouch: 'crouchHold', prone: 'proneHold' }
 
-export function poseOf(body: Body): Pose {
-  const act = body.down === 'dead' ? null : actEntry(body)
-  const entry = downEntry(body) ?? act ?? tableOf(body)[body.stance][body.gait]
+export function poseOf(player: Player): Pose {
+  const act = player.down === 'dead' ? null : actEntry(player)
+  const entry = downEntry(player) ?? act ?? tableOf(player)[player.stance][player.gait]
   const clip = typeof entry === 'string' ? entry : entry.standIn
-  const plain = body.down === 'none'
+  const plain = player.down === 'none'
   return {
     clip,
     missing: typeof entry !== 'string',
     // 這う型を止まっている時に流すなら 1 コマ目、ぶら下がって待つなら手を掛ける型の最後のコマで止める
-    paused: act === null && plain && body.gait === 'still' ? (PAUSED_STILL[clip] ?? null) : null,
-    onLedge: plain && body.act === 'grab',
+    paused: act === null && plain && player.gait === 'still' ? (PAUSED_STILL[clip] ?? null) : null,
+    onLedge: plain && player.act === 'grab',
     once: act !== null || ONCE.has(clip),
-    length: body.actLength,
-    hold: body.kind === 'gun' && plain ? (HOLDS[body.stance] ?? null) : null,
-    holdMissing: body.kind === 'throwable' || (body.kind === 'gun' && (!plain || body.stance === 'hang')),
+    length: player.actLength,
+    hold: player.kind === 'gun' && plain ? (HOLDS[player.stance] ?? null) : null,
+    holdMissing: player.kind === 'throwable' || (player.kind === 'gun' && (!plain || player.stance === 'hang')),
   }
 }
 
