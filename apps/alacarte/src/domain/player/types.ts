@@ -21,8 +21,10 @@ export type Stance = (typeof STANCES)[number]
  */
 export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'grab' | 'climb' | 'drop' | 'standUp'
 
-/** 倒れているか。none 普段 / downed 倒れている (起き上がれる) / dead 死んでいる */
-export type Down = 'none' | 'downed' | 'dead'
+/**
+ * 倒れているか。none 普段 / downed 倒れている (起き上がれる) / asleep 眠っている (スタミナが 0。時間で起きる) / dead 死んでいる
+ */
+export type Down = 'none' | 'downed' | 'asleep' | 'dead'
 
 /** 起きた出来事 (見た目と音の手掛かり)。loaded は弾が弾倉へ移った、reloaded はリロードの動作が終わった */
 export type Event =
@@ -40,3 +42,9 @@ export type Event =
   | 'knocked'
   | 'died'
   | 'standUp'
+  /** 麻酔を受けた (スタミナが減った。眠ってはいない) */
+  | 'sedated'
+  /** 麻酔でスタミナが 0 になり、眠った */
+  | 'slept'
+  /** 眠りから起きた */
+  | 'woke'

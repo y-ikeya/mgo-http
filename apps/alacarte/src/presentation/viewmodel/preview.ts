@@ -117,10 +117,10 @@ export const MOVES: readonly Move[] = ['vault', 'vaultUp', 'hang', 'climb', 'dro
 export const MOVE_LABEL: Record<Move, string> = { vault: '跳び越える', vaultUp: '乗り越える', hang: 'ぶら下がる', climb: '登る', drop: '手を離す' }
 
 /** 吹き飛ぶ・死ぬ (外からの出来事。試写ではボタンで起こす) と、起き上がる */
-export type Hit = 'blast' | 'die' | 'standUp'
-export const HITS: readonly Hit[] = ['blast', 'die', 'standUp']
-export const HIT_LABEL: Record<Hit, string> = { blast: '吹き飛ぶ', die: '死ぬ', standUp: '起き上がる' }
-export const DOWN_LABEL: Record<Down, string> = { none: 'なし', downed: '倒れている', dead: '死んでいる' }
+export type Hit = 'blast' | 'sedate' | 'die' | 'standUp'
+export const HITS: readonly Hit[] = ['blast', 'sedate', 'die', 'standUp']
+export const HIT_LABEL: Record<Hit, string> = { blast: '吹き飛ぶ', sedate: '麻酔を受ける', die: '死ぬ', standUp: '起き上がる' }
+export const DOWN_LABEL: Record<Down, string> = { none: 'なし', downed: '倒れている', asleep: '眠っている', dead: '死んでいる' }
 export const HELD_LABEL: Record<Held, string> = { m4: 'M4', grenade: '手榴弾', none: '素手' }
 
 export interface Choice<T> {
@@ -203,7 +203,7 @@ export function previewOf(player: Player, rolling: boolean): PreviewModel {
   ].join(' · ')
   // ボタンと domain の「できること」は 1 対 1 (使い回さない。決まりが同じとは限らない)
   const moveCan: Record<Move, boolean> = { vault: can.vault, vaultUp: can.vaultUp, hang: can.hang, climb: can.climb, drop: can.drop }
-  const hitCan: Record<Hit, boolean> = { blast: can.blast, die: can.die, standUp: can.standUp }
+  const hitCan: Record<Hit, boolean> = { blast: can.blast, sedate: can.sedate, die: can.die, standUp: can.standUp }
   return {
     gaits: MOTIONS.map((id) => ({
       id,
@@ -216,7 +216,7 @@ export function previewOf(player: Player, rolling: boolean): PreviewModel {
     hits: HITS.map((id) => ({
       id,
       label: HIT_LABEL[id],
-      on: id === 'standUp' ? player.act === 'standUp' : id === 'die' ? player.down === 'dead' : player.down === 'downed',
+      on: id === 'standUp' ? player.act === 'standUp' : id === 'die' ? player.down === 'dead' : id === 'sedate' ? player.down === 'asleep' : player.down === 'downed',
       off: !hitCan[id],
     })),
     helds: HELDS.map((id) => ({ id, label: HELD_LABEL[id], on: player.held === id, off: !can.helds.includes(id) })),

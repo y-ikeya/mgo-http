@@ -37,6 +37,8 @@ const RULE_TEXT: Record<RuleId, string> = {
   'busy-stand-up': '起き上がる間はできない (途中で止められない)',
   hanging: 'ぶら下がっている間はできない',
   downed: '倒れている間はできない',
+  asleep: '眠っている間は何もできない',
+  'grip-out': 'ぶら下がっていられる時間 (スタミナで決まる) を過ぎて、手が離れた',
   dead: '死んでいる',
   interrupted: '吹き飛ばされて、していたことが途中で終わった',
 }
@@ -86,9 +88,18 @@ function commandText(entry: Entry): string {
     case 'blast':
     case 'die':
     case 'standUp':
+    case 'sedate':
       return HIT_LABEL[cmd.type]
     case 'tick':
-      return entry.events.includes('loaded') ? '(弾が移った)' : entry.events.includes('reloaded') ? '(リロード終わり)' : '(時間)'
+      return entry.events.includes('loaded')
+        ? '(弾が移った)'
+        : entry.events.includes('reloaded')
+          ? '(リロード終わり)'
+          : entry.events.includes('woke')
+            ? '(起きた)'
+            : entry.events.includes('drop')
+              ? '(手が離れた)'
+              : '(時間)'
     case 'actDone':
       return entry.before.act === null ? '(型の終わり)' : `(${ACT_TEXT[entry.before.act]}の終わり)`
   }
@@ -117,6 +128,10 @@ function facts(b: Player): Record<string, string> {
     予備: b.reserve === null ? '-' : String(b.reserve),
     最中: b.act === null ? 'なし' : ACT_TEXT[b.act],
     倒れ: DOWN_LABEL[b.down],
+    スタミナ: String(Math.floor(b.stamina)),
+    // ぶら下がっている・眠っている時だけ出す (残り秒)
+    ...(b.gripLeft !== null && { グリップ: `残り ${b.gripLeft.toFixed(1)} 秒` }),
+    ...(b.sleepLeft !== null && { 眠り: `残り ${Math.ceil(b.sleepLeft)} 秒` }),
   }
 }
 
@@ -131,19 +146,24 @@ export function logLineOf(entry: Entry): LogLine {
       layer: r.layer,
       text: r.layer === 'domain' ? RULE_TEXT[r.rule] : POLICY_TEXT[r.rule],
     })),
-    changes: Object.keys(after)
+    // ぶら下がり・眠りの残りのように、片方にしか無い所もある
+    changes: [...new Set([...Object.keys(before), ...Object.keys(after)])]
       .filter((k) => before[k] !== after[k])
-      .map((k) => `${k}: ${before[k]} → ${after[k]}`),
+      .map((k) => `${k}: ${before[k] ?? '-'} → ${after[k] ?? '-'}`),
   }
 }
 
 /**
- * 記録に出すか。**時間が進んだ・型が流れ終わっただけで、何も起きず理由も無いものは出さない** (毎コマ・型ごとに来るので)。
+ * 記録に出すか。**時間が進んだ・型が流れ終わっただけで、出来事も理由も無いものは出さない** (毎コマ・型ごとに来るので)。
+ * 時間でスタミナが戻る・グリップの残りが減るだけの時も出さない (状態の行で見える)。
  * 画面は型の終わりと時間を全部そのまま渡すので、ここで省く
  */
 export function logged(entry: Entry): boolean {
   const passive = entry.command.type === 'tick' || entry.command.type === 'actDone'
-  return !passive || entry.outcome !== 'same' || entry.events.length > 0 || entry.reasons.length > 0
+  if (!passive) return true
+  // 型の終わりは、動作が終わった (最中が変わった) なら出す
+  const ended = entry.command.type === 'actDone' && entry.before.act !== entry.after.act
+  return ended || entry.events.length > 0 || entry.reasons.length > 0
 }
 
 /** 今の体を 1 行で (記録の欄のいちばん下) */

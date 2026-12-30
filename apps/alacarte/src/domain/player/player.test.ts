@@ -394,3 +394,72 @@ describe('作り方', () => {
     expect([typeof makePlayer, typeof makeItem]).toEqual(['function', 'function'])
   })
 })
+
+describe('スタミナ (麻酔・眠り)', () => {
+  const sedated = (p: Player, times: number) => {
+    for (let i = 0; i < times; i++) p = after(p.sedate(25))
+    return p
+  }
+
+  test('麻酔でスタミナが減り、0 で眠る (伏せて止まり、構えは解ける)。眠っている間は何もできない — asleep', () => {
+    const tired = sedated(aimed(), 3)
+    expect(tired.stamina).toBe(25)
+    expect(tired.down).toBe('none')
+    const asleep = after(tired.sedate(25))
+    expect(look(asleep)).toMatchObject({ stance: 'prone', gait: 'still', aiming: false })
+    expect(asleep.down).toBe('asleep')
+    expect(refused(asleep.roll())).toEqual(['asleep', 'roll-stance'])
+    expect(refused(asleep.sedate(25))).toEqual(['asleep'])
+    expect(asleep.options()).toMatchObject({ gaits: [], stances: [], helds: [], aim: false, sedate: false, die: true })
+  })
+
+  test('60 秒で起きる。起きるとスタミナは満タン', () => {
+    const asleep = sedated(spawn(), 4)
+    expect(asleep.sleepLeft).toBe(60)
+    const almost = asleep.tick(59.5)
+    expect(almost.player.down).toBe('asleep')
+    const woke = almost.player.tick(1)
+    expect(woke.events).toEqual(['woke'])
+    expect(woke.player.down).toBe('none')
+    expect(woke.player.stamina).toBe(100)
+  })
+
+  test('しゃがんで止まって 1.5 秒経つと、1 秒に 5 ずつ戻る。立つと待ちからやり直し', () => {
+    const tired = sedated(spawn(), 2).change({ stance: 'crouch' }).player
+    expect(tired.tick(1).player.stamina).toBe(50)
+    expect(tired.tick(1).player.tick(1).player.stamina).toBe(52.5)
+    expect(sedated(spawn(), 2).tick(5).player.stamina).toBe(50)
+  })
+})
+
+describe('グリップ', () => {
+  const hanging = (p: Player = spawn()) => after(p.hang()).finish()
+
+  test('ぶら下がっていられる時間はスタミナで決まる (満タンで 10 秒)。過ぎたら手が離れる — grip-out', () => {
+    const h = hanging()
+    expect(h.gripLeft).toBe(10)
+    const before = h.tick(9.9)
+    expect(before.player.act).toBeNull()
+    const out = before.player.tick(0.2)
+    expect(out.events).toEqual(['drop'])
+    expect(out.notes.map((n) => n.rule)).toEqual(['grip-out'])
+    expect(out.player.act).toBe('drop')
+  })
+
+  test('麻酔でスタミナが少ないと、ぶら下がれる時間も短い。ぶら下がっている間に受けても縮む', () => {
+    expect(hanging(after(spawn().sedate(75))).gripLeft).toBe(2.5)
+    const h = hanging().tick(5).player
+    const hit = after(h.sedate(75))
+    expect(hit.gripLeft).toBe(0)
+    expect(hit.tick(0.01).player.act).toBe('drop')
+  })
+
+  test('グリップでスタミナは減らず、眠らない。地面に足が着いたら数え直す', () => {
+    const fell = hanging().tick(10.1).player
+    expect(fell.stamina).toBe(100)
+    expect(fell.down).toBe('none')
+    const landed = fell.finish()
+    expect(landed.gripLeft).toBeNull()
+    expect(hanging(landed).gripLeft).toBe(10)
+  })
+})

@@ -28,9 +28,11 @@ import {
   GAITS_BY_STANCE,
   HEAD_HEIGHT,
   NO_RUN,
+  STAMINA,
   USE,
   blockedRules,
   checkRules,
+  gripLimit,
   situationsOf,
   type BodyRuleId,
   type ChangeKey,
@@ -79,6 +81,21 @@ interface State {
   readonly aiming: boolean
   readonly act: Act | null
   readonly down: Down
+  /** スタミナ (0〜STAMINA.max)。麻酔で減り、0 で眠る */
+  readonly stamina: number
+  /** ぶら下がってからの時間 (秒)。**地面に足が着いたら 0** (settle がそろえる) */
+  readonly grip: number
+  /** 眠りの残り (秒)。眠っていなければ 0 */
+  readonly sleepLeft: number
+  /** しゃがんで止まってからの時間 (秒)。スタミナが戻り始めるまでの待ちに使う */
+  readonly calm: number
+}
+
+/** 時間を進めた答え (体だけ)。その間に起きた出来事と、決まりで変えた所 (グリップが尽きて手が離れた、など) */
+export interface BodyTicked {
+  readonly body: Body
+  readonly events: readonly Event[]
+  readonly notes: readonly Note[]
 }
 
 export class Body {
@@ -95,7 +112,7 @@ export class Body {
 
   /** 湧いた時の体。立って止まり、渡された種類の物を手に持つ (何を持つかは application が決め、Player が渡す) */
   static spawn(holding: Kind | null): Body {
-    return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, down: 'none' })
+    return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, down: 'none', stamina: STAMINA.max, grip: 0, sleepLeft: 0, calm: 0 })
   }
 
   // Getters
@@ -123,6 +140,18 @@ export class Body {
   /** 倒れているか */
   get down(): Down {
     return this.#s.down
+  }
+  /** スタミナ (0〜100) */
+  get stamina(): number {
+    return this.#s.stamina
+  }
+  /** ぶら下がっていられる残り (秒)。ぶら下がっていなければ null */
+  get gripLeft(): number | null {
+    return this.#s.stance === 'hang' ? Math.max(0, gripLimit(this.#s.stamina) - this.#s.grip) : null
+  }
+  /** 眠りの残り (秒)。眠っていなければ null */
+  get sleepLeft(): number | null {
+    return this.#s.down === 'asleep' ? this.#s.sleepLeft : null
   }
   /** 判定の頭の高さ (m)。姿勢 (と倒れているか) だけで決まり、構えでは変わらない */
   get headHeight(): number {
@@ -265,6 +294,59 @@ export class Body {
     return Body.#done({ ...s, stance, down: 'dead', gait: 'still', aiming: false, act: null }, 'died', interrupted(s))
   }
 
+  /**
+   * 麻酔を受ける (スタミナが amount 減る)。**何をしていても、途中でも** — 外からの出来事なので表を引かない。
+   * 0 になったら眠る: その場に伏せて止まり、構えは解け、していたことは途中で終わる (ぶら下がっていたら落ちて伏せ)。
+   * **眠っている間・死んでいる時は何も起きない** (mgo の drainStamina と同じ)
+   */
+  sedate(amount: number): BodyOutcome {
+    const s = this.#s
+    if (s.down === 'asleep' || s.down === 'dead') return refuse([s.down])
+    const stamina = Math.max(0, s.stamina - amount)
+    if (stamina > 0) return Body.#done({ ...s, stamina, calm: 0 }, 'sedated')
+    const slept: State = { ...s, stamina, calm: 0, down: 'asleep', sleepLeft: STAMINA.sleepSeconds, stance: 'prone', gait: 'still', aiming: false, act: null }
+    return Body.#done(slept, 'slept', interrupted(s))
+  }
+
+  /**
+   * 時間を進める (秒)。体だけで決まる時間の決まりを進める:
+   * - 眠っている: 残りが尽きたら起きる (スタミナは満タンに戻る)
+   * - ぶら下がっている: 時間を数え、スタミナで決まる時間を過ぎたら手が離れる (grip-out)。登る・手を離す最中は数えない
+   * - しゃがんで止まっている: 少し待ってから、スタミナが戻る
+   * リロード (武器の決まり) は Player.tick が進める
+   */
+  tick(dt: number): BodyTicked {
+    const s = this.#s
+    let next: State = s
+    const events: Event[] = []
+    const notes: Note[] = []
+    if (s.down === 'asleep') {
+      const left = s.sleepLeft - dt
+      next = left > 0 ? { ...next, sleepLeft: left } : { ...next, sleepLeft: 0, down: 'none', stamina: STAMINA.max }
+      if (left <= 0) events.push('woke')
+    }
+    if (s.stance === 'hang' && s.act !== 'climb' && s.act !== 'drop') {
+      const grip = s.grip + dt
+      next = { ...next, grip }
+      // 手を掛けている途中は落とさない (掛け終わってから)。過ぎていたら、掛け終わった次の時間で落ちる
+      if (s.act === null && grip >= gripLimit(s.stamina)) {
+        next = { ...next, act: 'drop' }
+        events.push('drop')
+        notes.push({ rule: 'grip-out', effect: 'adjusted' })
+      }
+    }
+    const calmNow = s.down === 'none' && s.stance === 'crouch' && s.gait === 'still' && s.act === null
+    if (calmNow) {
+      const calm = s.calm + dt
+      // 待ちを越えた分だけ戻す
+      const gain = Math.max(0, calm - Math.max(s.calm, STAMINA.recoverDelay)) * STAMINA.recoverRate
+      next = { ...next, calm, stamina: Math.min(STAMINA.max, next.stamina + gain) }
+    } else if (s.calm !== 0) {
+      next = { ...next, calm: 0 }
+    }
+    return { body: next === s ? this : new Body(next), events, notes }
+  }
+
   /** 起き上がる (倒れている時だけ)。途中では止められず、終わると立つ */
   standUp(): BodyOutcome {
     const s = this.#s
@@ -323,5 +405,7 @@ function settleExplained(s: State): { state: State; notes: Note[] } {
     notes.push({ rule: NO_RUN[s.stance] ?? 'prone-no-run', effect: 'adjusted', key: 'gait' })
     gait = FALLBACK_GAIT
   }
-  return { state: { ...s, aiming, gait }, notes }
+  // 地面に足が着いたら (ぶら下がりでなくなったら)、ぶら下がった時間は数え直す
+  const grip = s.stance === 'hang' ? s.grip : 0
+  return { state: { ...s, aiming, gait, grip }, notes }
 }

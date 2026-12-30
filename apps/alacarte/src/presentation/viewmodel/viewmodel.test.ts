@@ -49,7 +49,7 @@ describe('状態 → 流す型', () => {
           const player = Player.spawn(firstLoadout()).change({ held, stance, gait, aiming }).player
           has(player)
           // 最中の動作 (転がる・投げる・跳び越える) と、吹き飛ぶ・死ぬ
-          for (const o of [player.roll(), player.use(), player.vault(false), player.vault(true), player.blast(), player.die()]) has(then(player, o))
+          for (const o of [player.roll(), player.use(), player.vault(false), player.vault(true), player.blast(), player.die(), player.sedate(100)]) has(then(player, o))
           // ぶら下がって待つ・横へ・登る・手を離す
           const grabbing = then(player, player.change({ aiming: false }).player.hang())
           has(grabbing)
@@ -182,7 +182,7 @@ describe('記録', () => {
     const aimed = handle(start(Player.spawn(firstLoadout()), false), { type: 'aim', held: true }).control
     const line = logLineOf(handle(aimed, { type: 'fire' }).entry)
     expect(line).toMatchObject({ command: '撃つ', outcomeText: 'succ', changes: ['残り: 30 → 29'] })
-    expect(stateLineOf(Player.spawn(firstLoadout()))).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし · 倒れ なし')
+    expect(stateLineOf(Player.spawn(firstLoadout()))).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし · 倒れ なし · スタミナ 100')
   })
 })
 
@@ -211,6 +211,6 @@ describe('画面は判断しない', () => {
   test('ボタンの押せる・押せないは domain の答えを 1 つずつ写す (倒れていても死ぬは押せる)', () => {
     const downed = handle(start(Player.spawn(firstLoadout()), false), { type: 'blast' }).control.player
     const hits = previewOf(downed, false).hits
-    expect(hits.map((h) => `${h.id}:${h.off}`)).toEqual(['blast:true', 'die:false', 'standUp:false'])
+    expect(hits.map((h) => `${h.id}:${h.off}`)).toEqual(['blast:true', 'sedate:false', 'die:false', 'standUp:false'])
   })
 })

@@ -138,6 +138,9 @@ const DOWNED = 'sweep'
  * 死んだ時の型 (1 回流して最後で止める)。姿勢ごと。倒れている所から死ぬと伏せの prone_death (うつ伏せ) になる —
  * 仰向けから死ぬ型は無い。ぶら下がったまま死ぬことは domain で起きない (落ちて伏せになる)。表を埋めるためだけの値
  */
+/** 眠っている時の型 (麻酔でスタミナが 0)。素材の sleep をそのまま流す */
+const ASLEEP = 'sleep'
+
 const DEATH: Record<Stance, Entry> = { stand: 'death', crouch: 'crouch_death', prone: 'prone_death', hang: 'prone_death' }
 
 
@@ -162,6 +165,7 @@ const actEntry = (player: Player): Entry | null => {
 /** 倒れている・死んでいる時の型 (最中の動作より先に見ない。起き上がりは動作) */
 const downEntry = (player: Player): Entry | null => {
   if (player.down === 'dead') return DEATH[player.stance]
+  if (player.down === 'asleep') return ASLEEP
   if (player.down === 'downed' && player.act === null) return player.aiming ? standIn(DOWNED) : DOWNED
   return null
 }
@@ -169,7 +173,7 @@ const downEntry = (player: Player): Entry | null => {
 /** 止まっている時に止めて流す型と、止める所 */
 const PAUSED_STILL: Record<string, 'start' | 'end'> = { crawl_f: 'start', hang_drop: 'end' }
 /** 1 回流して最後のコマで止める型 (振りかぶり・倒れる・死ぬ) */
-const ONCE = new Set(['throw_windup', 'prone_throw_windup', DOWNED, 'death', 'crouch_death', 'prone_death'])
+const ONCE = new Set(['throw_windup', 'prone_throw_windup', DOWNED, ASLEEP, 'death', 'crouch_death', 'prone_death'])
 /**
  * M4 の持ち方。**ぶら下がり・倒れている・死んでいる時の持ち方は holds に無い** — 手に何も出さない。
  * 持ち方は Blender から書き出す (make holds)。コードで当てない

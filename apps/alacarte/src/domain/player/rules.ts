@@ -58,8 +58,12 @@ export type BodyRuleId =
   | 'hanging'
   /** BLOCKED_BY: 倒れている間 (構える・撃つ・持ち替える・起き上がるだけ) */
   | 'downed'
+  /** BLOCKED_BY: 眠っている (何もできない。時間で起きる) */
+  | 'asleep'
   /** BLOCKED_BY: 死んでいる (何もできない) */
   | 'dead'
+  /** GRIP: ぶら下がっていられる時間 (スタミナで決まる) を過ぎて、手が離れた */
+  | 'grip-out'
   /** CANCELLED_BY: リロードが止まった。弾が移る位置の前なら弾は移らない */
   | 'reload-cancelled'
   /** 吹き飛ばされて (倒れて・死んで)、していたことが途中で終わった */
@@ -104,7 +108,7 @@ export type ChangeKey = 'gait' | 'stance' | 'held' | 'aiming'
 export type Doing = ChangeKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp'
 
 /** 体の状況。表の行。最中の動作と、ぶら下がり・倒れている・死んでいる */
-export type Situation = Act | 'hanging' | 'downed' | 'dead'
+export type Situation = Act | 'hanging' | 'downed' | 'asleep' | 'dead'
 
 const ALL: readonly Doing[] = ['gait', 'stance', 'held', 'aiming', 'use', 'reload', 'roll', 'vault', 'hang', 'climb', 'standUp']
 const allBut = (...allowed: Doing[]) => ALL.filter((d) => !allowed.includes(d))
@@ -135,6 +139,7 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   standUp: { rule: 'busy-stand-up', blocks: allBut('gait') },
   hanging: { rule: 'hanging', blocks: allBut('gait', 'climb') },
   downed: { rule: 'downed', blocks: allBut('held', 'aiming', 'use', 'standUp') },
+  asleep: { rule: 'asleep', blocks: ALL },
   dead: { rule: 'dead', blocks: ALL },
 }
 
@@ -206,14 +211,42 @@ export const NEEDS: Partial<Record<Doing, readonly Need[]>> = {
  * **ぶら下がりは mgo に値が無い** — 縁の高さで決まるので、舞台を作る時に決める (今は立ちと同じ仮の値)
  */
 export const HEAD_HEIGHT: Record<Stance, number> = { stand: 1.47, crouch: 0.94, prone: 0.5, hang: 1.47 }
-/** 倒れている・死んでいる時の頭の高さ (mgo の HEAD_HEIGHT.down) */
+/** 倒れている・眠っている・死んでいる時の頭の高さ (mgo の HEAD_HEIGHT.down) */
 export const DOWN_HEAD_HEIGHT = 0.3
+
+/**
+ * スタミナ。**麻酔で減り、0 になると眠る** (mgo の domain/player/stamina.ts と同じ物・同じ数)。
+ * 戻るのは、しゃがんで止まっている間だけ (少し待ってから)
+ */
+export const STAMINA = {
+  /** 上限 (湧いた時・起きた時) */
+  max: 100,
+  /** 眠っている長さ (秒)。mgo の SLEEP_SECONDS (もがいて縮めるのはまだ無い) */
+  sleepSeconds: 60,
+  /** しゃがんで止まってから、戻り始めるまで (秒)。mgo の STAMINA_RECOVER_DELAY */
+  recoverDelay: 1.5,
+  /** 戻る速さ (毎秒)。mgo の STAMINA_RECOVER_RATE */
+  recoverRate: 5,
+} as const
+
+/**
+ * グリップ。**ぶら下がっていられる時間は、その時のスタミナで決まる** (2026-12-30 本人)。
+ * スタミナが満タンならこの秒数、半分なら半分。**ぶら下がってもスタミナは減らない** (グリップで眠ることはない)。
+ * 時間を過ぎたら手が離れて落ちる (grip-out)。**地面に足が着いたら数え直す** (ぶら下がりでなくなったら 0)
+ */
+export const GRIP_SECONDS_AT_MAX = 10
+
+/** そのスタミナで、ぶら下がっていられる時間 (秒) */
+export function gripLimit(stamina: number): number {
+  return (GRIP_SECONDS_AT_MAX * stamina) / STAMINA.max
+}
 
 /** 今の状況 (最中の動作・ぶら下がり・倒れている・死んでいる) */
 export function situationsOf(s: { readonly down: Down; readonly stance: Stance; readonly act: Act | null }): Situation[] {
   const out: Situation[] = []
   if (s.down === 'dead') out.push('dead')
   if (s.down === 'downed') out.push('downed')
+  if (s.down === 'asleep') out.push('asleep')
   if (s.stance === 'hang') out.push('hanging')
   if (s.act !== null) out.push(s.act)
   return out

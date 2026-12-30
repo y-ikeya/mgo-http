@@ -33,6 +33,7 @@ export default function CharacterPreview() {
   const model = () => previewOf(player(), control().rolling)
   let host!: HTMLDivElement
   let stage: PreviewStage | null = null
+  let replayPending = false
 
   onSettled(() => {
     stage = new PreviewStage(host)
@@ -50,6 +51,9 @@ export default function CharacterPreview() {
 
   createEffect(player, (next) => {
     stage?.character.setPose(poseOf(next))
+    // 出来事が起きた後なら、1 回流し終えた型を流し直す (同じ型のまま、また転がった時)
+    if (replayPending) stage?.character.replay()
+    replayPending = false
     // 物差しを見せるかは view の effect が受け持つ。ここでは今の値を読むだけ (追わない)
     stage?.setRuler(rulerOf(next), rulerShown(untrack(view)))
   })
@@ -85,6 +89,9 @@ export default function CharacterPreview() {
   /** ボタンを application に渡す。撃った時は銃を跳ねさせる (見た目) */
   const send = (cmd: Command) => {
     const result = handle(current, cmd)
+    // 出来事が起きたら、次に体を描く時に止まっている型を流し直す (流し直すかは型の側が決める)。
+    // 体を描く effect より先に立てる。消すのは effect だけ (出来事の無い送信で消さない)
+    if (result.events.length > 0) replayPending = true
     current = result.control
     setControl(current)
     // 時間・型の終わりで何も起きなければ記録しない (毎コマ・型ごとに来る。log.ts の logged)

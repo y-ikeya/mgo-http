@@ -35,6 +35,8 @@ export type Command =
   | { readonly type: 'blast' }
   /** 死ぬ (同上) */
   | { readonly type: 'die' }
+  /** 麻酔を 1 発受ける (スタミナが SEDATE_HIT 減る。0 で眠る) */
+  | { readonly type: 'sedate' }
   | { readonly type: 'standUp' }
   /** 時間が進んだ (秒)。リロードは domain が時間で進める */
   | { readonly type: 'tick'; readonly dt: number }
@@ -78,6 +80,12 @@ export interface Result {
   readonly events: readonly Event[]
   readonly entry: Entry
 }
+
+/**
+ * 試写の麻酔 1 発で減るスタミナ。**どこに当たったかはまだ無い** ので、mgo の胴 1 発 (25、4 発で眠る) にしておく。
+ * 武器 (麻酔銃) と当たった所を入れたら、そちらの数に替える
+ */
+export const SEDATE_HIT = 25
 
 export function start(player: Player, rolling: boolean): Control {
   return { player, aimHeld: player.aiming, rolling }
@@ -156,9 +164,15 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       return to(downed(c, c.player.die()), { rolling: false, ...(c.player.die().ok && { aimHeld: false }) })
     case 'standUp':
       return to(tried(c, c.player.standUp()))
+    // 眠ったら、吹き飛ばされた時と同じく繰り返しの転がりも止まり、構えのボタンは押し直すまで効かない
+    case 'sedate': {
+      const o = c.player.sedate(SEDATE_HIT)
+      if (o.ok && o.event === 'slept') return to(downed(c, o), { rolling: false, aimHeld: false })
+      return to(tried(c, o))
+    }
     case 'tick': {
       const t = c.player.tick(cmd.dt)
-      return to({ player: t.player, reasons: [], events: t.events })
+      return to({ player: t.player, reasons: fromDomain(t.notes), events: t.events })
     }
     case 'motion': {
       if (cmd.motion === 'roll') {
@@ -215,6 +229,9 @@ function samePlayer(a: Player, b: Player): boolean {
     a.act === b.act &&
     a.left === b.left &&
     a.reserve === b.reserve &&
-    a.down === b.down
+    a.down === b.down &&
+    a.stamina === b.stamina &&
+    a.gripLeft === b.gripLeft &&
+    a.sleepLeft === b.sleepLeft
   )
 }

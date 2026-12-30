@@ -66,6 +66,8 @@ export interface Options {
   readonly standUp: boolean
   /** 吹き飛ばされ得るか (倒れていなければ、何をしていても) */
   readonly blast: boolean
+  /** 麻酔を受け得るか (眠っていない・死んでいなければ) */
+  readonly sedate: boolean
   /** 死に得るか (死んでいなければ、何をしていても。倒れていても) */
   readonly die: boolean
 }
@@ -74,6 +76,8 @@ export interface Options {
 export interface Ticked {
   readonly player: Player
   readonly events: readonly Event[]
+  /** 決まりで変えた所 (グリップが尽きて手が離れた、など) */
+  readonly notes: readonly Note[]
 }
 
 /** リロードの進み具合。体がリロードの最中の時だけある */
@@ -136,6 +140,18 @@ export class Player {
   get headHeight(): number {
     return this.#body.headHeight
   }
+  /** スタミナ (0〜100) */
+  get stamina(): number {
+    return this.#body.stamina
+  }
+  /** ぶら下がっていられる残り (秒)。ぶら下がっていなければ null */
+  get gripLeft(): number | null {
+    return this.#body.gripLeft
+  }
+  /** 眠りの残り (秒)。眠っていなければ null */
+  get sleepLeft(): number | null {
+    return this.#body.sleepLeft
+  }
   /** 手に持っている武器 (素手なら null)。集約の中身なので外には出さない */
   private get heldWeapon(): Weapon | null {
     return this.#held === 'none' ? null : (this.#weapons[this.#held] ?? null)
@@ -176,6 +192,7 @@ export class Player {
       drop: this.drop().ok,
       standUp: this.standUp().ok,
       blast: this.blast().ok,
+      sedate: this.sedate(1).ok,
       die: this.die().ok,
     }
   }
@@ -245,13 +262,17 @@ export class Player {
    * 長さと移る位置は銃の決まり (武器)、忙しさは体の act、合わせるのはここ
    */
   tick(dt: number): Ticked {
+    // 体だけで決まる時間 (眠り・グリップ・スタミナの戻り) を先に進め、そのあとリロード (武器の決まり) を進める
+    const ticked = this.#body.tick(dt)
+    const body = ticked.body
     const weapon = this.heldWeapon
     const length = weapon?.reloadLength ?? null
     const loadsAt = weapon?.loadsAt ?? null
-    if (this.#body.act !== 'reload' || this.#reloading === null || weapon === null || length === null || loadsAt === null) {
-      return { player: this, events: [] }
+    if (body.act !== 'reload' || this.#reloading === null || weapon === null || length === null || loadsAt === null) {
+      const player = body === this.#body ? this : new Player(body, this.#weapons, this.#held, this.#reloading)
+      return { player, events: ticked.events, notes: ticked.notes }
     }
-    const events: Event[] = []
+    const events: Event[] = [...ticked.events]
     const elapsed = this.#reloading.elapsed + dt
     let weapons = this.#weapons
     let loaded = this.#reloading.loaded
@@ -262,9 +283,9 @@ export class Player {
     }
     if (elapsed >= length) {
       events.push('reloaded')
-      return { player: new Player(this.#body.reloaded(), weapons, this.#held), events }
+      return { player: new Player(body.reloaded(), weapons, this.#held), events, notes: ticked.notes }
     }
-    return { player: new Player(this.#body, weapons, this.#held, { elapsed, loaded }), events }
+    return { player: new Player(body, weapons, this.#held, { elapsed, loaded }), events, notes: ticked.notes }
   }
 
   /** 転がる。リロードの間なら、リロードは止まる (弾が移る位置の前なら移らない) */
@@ -295,6 +316,11 @@ export class Player {
   /** 吹き飛ばされて倒れる (爆風など) */
   blast(): Outcome {
     return this.wrap(this.#body.blast())
+  }
+
+  /** 麻酔を受ける (スタミナが減る。0 で眠る) */
+  sedate(amount: number): Outcome {
+    return this.wrap(this.#body.sedate(amount))
   }
 
   /** 死ぬ */

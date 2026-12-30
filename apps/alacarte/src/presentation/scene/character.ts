@@ -139,6 +139,15 @@ export class Character {
    */
   onFinished: ((clip: string) => void) | null = null
 
+  /**
+   * 1 回流し終えて止まっている型を、頭から流し直す (転がり終えて、また転がる)。
+   * 型を頼み直しただけでは流し直さない — 眠っている間のように、時間が進むたびに同じ型を頼み直すことがあるから
+   */
+  replay(): void {
+    const action = this.action
+    if (action && this.pose?.once && !action.isRunning()) action.reset().play()
+  }
+
   /** 1 発撃つ。銃を引いて銃口を上げ、すぐ戻す (型は替えない。viewmodel の SHOT) */
   shoot(shot: Shot): void {
     this.recoil = { amount: 1, shot }
@@ -182,11 +191,8 @@ export class Character {
     const clip = this.clips.get(key)
     if (!clip || !this.mixer) return from
     const to = this.mixer.clipAction(clip)
-    if (to === from) {
-      // 1 回流し終えた型をもう一度 (転がり終えて、また転がる)
-      if (once && !to.isRunning()) to.reset().play()
-      return from
-    }
+    // 同じ型なら何もしない。1 回流し終えた型を流し直すのは replay (出来事が起きた時だけ。眠っている間の時間では流し直さない)
+    if (to === from) return from
     to.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity)
     to.clampWhenFinished = once
     to.reset().play()
