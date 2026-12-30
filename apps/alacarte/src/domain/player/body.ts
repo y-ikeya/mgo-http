@@ -50,7 +50,7 @@ export type BodyChange = Partial<{ gait: Gait; stance: Stance; held: Kind | null
  */
 export type RuleId = BodyRuleId | WeaponRuleId
 
-/** 体の出来事を試した答え。**できたら後の体、できなければ駄目だった体側の決まり全部** (explain の notes と同じく複数) */
+/** 体の出来事を試した答え。**できたら後の体、できなければ駄目だった体側の決まり全部** (change の notes と同じく複数) */
 export type BodyOutcome =
   | { readonly ok: true; readonly body: Body; readonly event: Event; readonly notes: readonly Note[] }
   | { readonly ok: false; readonly rules: readonly BodyRuleId[] }
@@ -130,13 +130,11 @@ export class Body {
   }
 
   // Setters
-  /** 自分で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす** */
-  change(change: BodyChange): Body {
-    return this.explain(change).body
-  }
-
-  /** change と同じ。断った・変えた所を、決まりの名前付きで返す */
-  explain(change: BodyChange): BodyChanged {
+  /**
+   * 自分で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす。**
+   * 後の体と一緒に、断った所・変えた所を決まりの名前付きで返す (撃つ・転がるが断った決まりを返すのと同じ。domain の答えの一部)
+   */
+  change(change: BodyChange): BodyChanged {
     const s = this.#s
     const notes: Note[] = []
     let next: State = s

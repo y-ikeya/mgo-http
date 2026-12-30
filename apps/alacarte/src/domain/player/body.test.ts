@@ -20,13 +20,13 @@ describe('体だけ (残りは持たない)', () => {
     expect(refused(spawn().useBody())).toEqual(['needs-aim'])
     const rolling = after(spawn().roll())
     expect(refused(rolling.useBody())).toEqual(['busy-roll', 'needs-aim'])
-    expect(refused(spawn().change({ held: null }).useBody())).toEqual(['unarmed-no-use'])
-    expect(after(spawn().change({ aiming: true }).useBody()).act).toBeNull()
+    expect(refused(spawn().change({ held: null }).body.useBody())).toEqual(['unarmed-no-use'])
+    expect(after(spawn().change({ aiming: true }).body.useBody()).act).toBeNull()
   })
 
   test('リロードの体側は状況だけ。銃かどうか・弾倉・予備は武器が断る', () => {
     expect(after(spawn().reloadBody()).act).toBe('reload')
-    expect(after(spawn().change({ held: 'throwable' }).reloadBody()).act).toBe('reload')
+    expect(after(spawn().change({ held: 'throwable' }).body.reloadBody()).act).toBe('reload')
     expect(refused(after(spawn().roll()).reloadBody())).toEqual(['busy-roll'])
   })
 
@@ -38,13 +38,13 @@ describe('体だけ (残りは持たない)', () => {
   })
 
   test('判定の頭の高さは姿勢だけで決まり、構えでは変わらない', () => {
-    expect(spawn().headHeight).toBe(spawn().change({ aiming: true }).headHeight)
-    expect(spawn().change({ stance: 'crouch' }).headHeight).toBe(0.94)
+    expect(spawn().headHeight).toBe(spawn().change({ aiming: true }).body.headHeight)
+    expect(spawn().change({ stance: 'crouch' }).body.headHeight).toBe(0.94)
   })
 
   test('メソッドは新しい体を返し、元の体は変わらない', () => {
     const before = spawn()
-    before.change({ stance: 'prone' })
+    before.change({ stance: 'prone' }).body
     before.useBody()
     expect([before.stance, before.act]).toEqual(['stand', null])
   })

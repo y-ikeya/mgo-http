@@ -165,16 +165,16 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
         const o = c.player.roll()
         return to(tried(c, o), { rolling: o.ok || c.rolling })
       }
-      const changed = c.player.explain({ gait: cmd.motion })
+      const changed = c.player.change({ gait: cmd.motion })
       return to({ player: changed.player, reasons: fromDomain(changed.notes) }, { rolling: false })
     }
     case 'stance': {
-      const changed = c.player.explain({ stance: cmd.stance })
+      const changed = c.player.change({ stance: cmd.stance })
       return to({ player: changed.player, reasons: fromDomain(changed.notes) })
     }
     case 'held': {
       // 持ち替えたら、押したままの構えを新しい物で構え直す
-      const changed = c.player.explain({ held: cmd.held })
+      const changed = c.player.change({ held: cmd.held })
       const aimed = followAim(changed.player, c.aimHeld)
       return to({ player: aimed.player, reasons: [...fromDomain(changed.notes), ...aimed.reasons] })
     }
@@ -200,7 +200,7 @@ function followAim(player: Player, held: boolean): Step {
   const windupEmpty = player.kind === 'throwable' && player.left === 0
   const reasons: Reason[] = []
   if (held && windupEmpty) reasons.push({ layer: 'application', rule: 'empty-no-windup', effect: 'refused' })
-  const changed = player.explain({ aiming: held && !windupEmpty })
+  const changed = player.change({ aiming: held && !windupEmpty })
   reasons.push(...fromDomain(changed.notes))
   return { player: changed.player, reasons }
 }

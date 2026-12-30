@@ -109,8 +109,7 @@ export class Player {
     return new Player(Body.spawn(kindOf(loadout.held)), weapons, loadout.held)
   }
 
-  // ── 読む ──
-
+  // Getters
   get gait(): Gait {
     return this.#body.gait
   }
@@ -154,7 +153,7 @@ export class Player {
     return this.#body.act === 'reload' ? (this.heldWeapon?.reloadLength ?? null) : null
   }
 
-  /** 今できること。**できない所の理由は、試せば分かる** (explain の notes・各出来事の rules) */
+  /** 今できること。**できない所の理由は、試せば分かる** (change の notes・各出来事の rules) */
   options(): Options {
     const body = this.#body
     const free = (d: Doing) => blockedRules(situationsOf(body), body.act, d).length === 0
@@ -183,20 +182,18 @@ export class Player {
 
   // ── 変える (新しい Player を返す) ──
 
-  /** 自分で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす** */
-  change(change: Change): Player {
-    return this.explain(change).player
-  }
-
-  /** change と同じ。断った・変えた所を、決まりの名前付きで返す */
-  explain(change: Change): Changed {
+  /**
+   * 自分で変える。**できない状況の所は無視する。できない組み合わせになったら、動きの方を落とす。**
+   * 後の Player と一緒に、断った所・変えた所を決まりの名前付きで返す (撃つ・転がるが断った決まりを返すのと同じ。domain の答えの一部)
+   */
+  change(change: Change): Changed {
     const held = change.held
     // 持ち替えは、別の物を頼まれた時だけ。体には持つ物の種類で聞く (同じ種類でも持ち替え)。頼まれた順のまま渡す
     const switching = held !== undefined && held !== this.#held
     // 持っていない物には持ち替えない。体には頼まず、状況で断る理由と合わせて全部返す
     if (switching && held !== 'none' && this.#weapons[held] === undefined) {
       const { held: _, ...rest } = change
-      const changed = this.explain(rest)
+      const changed = this.change(rest)
       const busy = blockedRules(situationsOf(this.#body), this.#body.act, 'held')
       const notes: Note[] = [...busy, 'not-carried' as const].map((rule) => ({ rule, effect: 'refused', key: 'held' }))
       return { player: changed.player, notes: [...changed.notes, ...notes] }
@@ -206,7 +203,7 @@ export class Player {
         key !== 'held' ? [[key, value]] : switching ? [[key, kindOf(held)]] : [],
       ),
     )
-    const changed = this.#body.explain(forBody)
+    const changed = this.#body.change(forBody)
     const refused = changed.notes.some((n) => n.key === 'held' && n.effect === 'refused')
     const next = switching && !refused ? held : this.#held
     return { player: new Player(changed.body, this.#weapons, next, this.#reloading), notes: changed.notes }

@@ -171,7 +171,7 @@ export function startFrom(query: URLSearchParams): { player: Player; rolling: bo
   const held = pick('held', HELDS)
   const aiming = query.get('aim') === '1'
   const patch = { ...(stance && { stance }), ...(gait && { gait }), ...(held && { held }), aiming }
-  const player = Player.spawn(firstLoadout()).change(patch)
+  const player = Player.spawn(firstLoadout()).change(patch).player
   // ?gait=roll はローリングの繰り返し (domain では動きではなく動作)
   const rolled = query.get('gait') === 'roll' ? player.roll() : null
   return {
