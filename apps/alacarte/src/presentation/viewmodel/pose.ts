@@ -77,11 +77,12 @@ const ROLL = standIn('roll')
 
 /**
  * M4 を持っている時。rifle_*_relaxed は 1 コマだけの構えの型 (止まっている時)。
- * 銃を持って歩く型は無い — 素手の歩き (walk・crouch_f) を代わりに流す (腕が銃に合っていない)
+ * 銃を持って立って歩く型は無い — 素手の歩き (walk) を代わりに流す (腕が銃に合っていない)。
+ * しゃがんで歩くは、上半身を rifle_crouch_relaxed、下半身を crouch_f にして混ぜた alacarte の型 (tools/compose、頭の上がりは 15cm)
  */
 const M4: Table = {
   stand: { still: 'rifle_relaxed_idle', walk: standIn('walk'), run: 'relaxed_run' },
-  crouch: { still: 'rifle_crouch_relaxed', walk: standIn('crouch_f'), run: 'rifle_crouch_run' },
+  crouch: { still: 'rifle_crouch_relaxed', walk: 'rifle_crouch_walk', run: 'rifle_crouch_run' },
   // 伏せて走ることはない (domain の gaitsFor)。表を埋めるためだけの値
   prone: { still: 'rifle_prone_relaxed', walk: 'crawl_f', run: 'crawl_f' },
   hang: HANG,

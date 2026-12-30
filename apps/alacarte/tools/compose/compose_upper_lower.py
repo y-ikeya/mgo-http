@@ -37,6 +37,8 @@ TABLE = {
     'rifle_aim_run': ('glb_rifle_aim', 1, 'glb_relaxed_run'),
     'rifle_crouch_aim_walk': ('glb_rifle_crouch_aim', 1, 'glb_crouch_f', 0.15),
     'rifle_crouch_aim_run': ('glb_rifle_crouch_aim', 1, 'glb_rifle_crouch_run', 0.15),
+    # M4 を持ってしゃがんで歩く (構えていない)。今までは素手の crouch_f を代わりに流していた
+    'rifle_crouch_walk': ('glb_rifle_crouch_relaxed', 1, 'glb_crouch_f', 0.15),
 }
 # 作る型を名前で絞る (引数の 2 つ目から。無ければ全部)
 ONLY = set(argv[1:])
