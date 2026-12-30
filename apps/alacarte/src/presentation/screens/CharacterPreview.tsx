@@ -124,17 +124,21 @@ export default function CharacterPreview() {
   createEffect(boneView, (next) => stage?.setBones(next, bonesOf(next).bodyOpacity))
   createEffect(skin, (next) => void stage?.character.setSkin(next))
 
-  const row = <T extends string>(title: string, choices: readonly Choice<T>[], pick: (id: T) => void) => (
+  /**
+   * ボタンの段。**選択肢は読む関数で受け、ボタンは id で見分けて使い回す** — 体の状態は毎コマ変わることがある
+   * (ぶら下がりのグリップの残り)。作り直すと、押してから離すまでの間にボタンが差し替わってクリックにならない
+   */
+  const row = <T extends string>(title: string, choices: () => readonly Choice<T>[], pick: (id: T) => void) => (
     <div class="cp-row">
       <div class="cp-title">{title}</div>
       <div class="cp-choices">
-        <For each={choices}>
+        <For each={choices()} keyed={(choice) => choice.id}>
           {(choice) => (
             <button
-              class={{ 'cp-choice': true, on: choice.on, off: choice.off }}
-              onClick={() => pick(choice.id)}
+              class={{ 'cp-choice': true, on: choice().on, off: choice().off }}
+              onClick={() => pick(choice().id)}
             >
-              {choice.label}
+              {choice().label}
             </button>
           )}
         </For>
@@ -154,28 +158,28 @@ export default function CharacterPreview() {
           <div class="cp-title">見方</div>
           <ViewCube choices={viewsOf(view())} pick={setView} />
         </div>
-        {row('骨', bonesOf(boneView()).choices, setBoneView)}
+        {row('骨', () => bonesOf(boneView()).choices, setBoneView)}
         <div class="cp-row">
           <div class="cp-title">明かり</div>
           <LightingPanel lighting={lighting()} change={setLighting} />
         </div>
         {row(
           '体',
-          SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),
+          () => SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),
           setSkin,
         )}
-        {row('アクション', model().gaits, (motion) => send({ type: 'motion', motion }))}
-        {row('姿勢', model().stances, (stance) => send({ type: 'stance', stance }))}
-        {row('持ち物', model().helds, (held) => send({ type: 'held', held }))}
-        {row('物', model().moves, (move) => send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : { type: move }))}
-        {row('被弾', model().hits, (hit) => send({ type: hit }))}
+        {row('アクション', () => model().gaits, (motion) => send({ type: 'motion', motion }))}
+        {row('姿勢', () => model().stances, (stance) => send({ type: 'stance', stance }))}
+        {row('持ち物', () => model().helds, (held) => send({ type: 'held', held }))}
+        {row('物', () => model().moves, (move) => send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : { type: move }))}
+        {row('被弾', () => model().hits, (hit) => send({ type: hit }))}
         <div class="cp-row">
           <div class="cp-title">構え</div>
           <div class="cp-choices">
-            <For each={model().aims}>
+            <For each={model().aims} keyed={(choice) => choice.id}>
               {(choice) => (
-                <button class={{ 'cp-choice': true, on: choice.on, off: choice.off }} onClick={() => send({ type: 'aim', held: choice.id })}>
-                  {choice.label}
+                <button class={{ 'cp-choice': true, on: choice().on, off: choice().off }} onClick={() => send({ type: 'aim', held: choice().id })}>
+                  {choice().label}
                 </button>
               )}
             </For>
