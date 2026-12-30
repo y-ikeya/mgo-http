@@ -151,10 +151,14 @@ const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch
  * 起き上がるは stand_front (仰向けから起きる。mgo の STAND_CLIP、2.4 秒)
  */
 /**
- * 伏せ ⇔ しゃがみ。型は M4 を持って伏せからしゃがむ Prone2Crouch (alacarte の型、2026-12-31)。しゃがみから伏せるは同じ型を逆に並べた物。
- * **素手・手榴弾の型はまだ無い** — M4 の型を代わりに流す (本人「素手と grenade の時も専用の作りたいけど一旦 m4 だけで」)
+ * 伏せ ⇔ しゃがみ (alacarte の型、2026-12-31)。M4 は伏せからしゃがむ Prone2Crouch、しゃがみから伏せるは同じ型を逆に並べた物。
+ * 素手・手榴弾は体が同じ型で、腕だけ伏せの形 (crawl_f) からしゃがみの形へ移す
  */
-const PRONE_ACTS = { proneRise: 'prone_to_crouch', proneDown: 'crouch_to_prone' } as const
+const PRONE_ACTS: Record<'gun' | 'throwable' | 'none', Record<'proneRise' | 'proneDown', string>> = {
+  gun: { proneRise: 'prone_to_crouch', proneDown: 'crouch_to_prone' },
+  throwable: { proneRise: 'prone_to_crouch_grenade', proneDown: 'crouch_to_prone_grenade' },
+  none: { proneRise: 'prone_to_crouch_unarmed', proneDown: 'crouch_to_prone_unarmed' },
+}
 
 const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', dropFatal: 'hang_release_fatal', standUp: 'stand_front' } as const
 
@@ -189,7 +193,7 @@ const actEntry = (player: Player): Entry | null => {
   if (act === 'roll') return ROLL
   if (act === 'throw') return player.stance === 'prone' ? 'prone_throw_release' : 'throw_release'
   if (act === 'reload') return player.stance === 'hang' ? null : RELOAD[player.stance]
-  if (act === 'proneRise' || act === 'proneDown') return player.kind === 'gun' ? PRONE_ACTS[act] : standIn(PRONE_ACTS[act])
+  if (act === 'proneRise' || act === 'proneDown') return PRONE_ACTS[player.kind ?? 'none'][act]
   return MOVE_ACTS[act]
 }
 
