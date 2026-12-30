@@ -277,7 +277,7 @@ export class Body {
 
   /**
    * (ぶら下がりから) 手を離す。終わると立つ。**下まで高ければ強着地して体力が減る** (dropHard、rules.ts の FALL)。
-   * 体力が 0 になったら、落ちて死ぬ (伏せ)
+   * 体力が 0 になる高さなら、着地してから死ぬ (dropFatal。終わると死んでいる)
    */
   drop(): BodyOutcome {
     const s = this.#s
@@ -347,7 +347,7 @@ export class Body {
       next = left > 0 ? { ...next, sleepLeft: left } : { ...next, sleepLeft: 0, down: 'none', stamina: STAMINA.max }
       if (left <= 0) events.push('woke')
     }
-    if (s.stance === 'hang' && s.act !== 'climb' && s.act !== 'drop' && s.act !== 'dropHard') {
+    if (s.stance === 'hang' && s.act !== 'climb' && s.act !== 'drop' && s.act !== 'dropHard' && s.act !== 'dropFatal') {
       const grip = s.grip + dt
       next = { ...next, grip }
       // 手を掛けている途中は落とさない (掛け終わってから)。過ぎていたら、掛け終わった次の時間で落ちる
@@ -389,8 +389,9 @@ export class Body {
     const s = this.#s
     if (s.act === null || s.act === 'reload') return this
     const stance = AFTER[s.act] ?? s.stance
-    const down: Down = s.act === 'standUp' ? 'none' : s.down
-    return new Body({ ...s, stance, down, act: null })
+    // 起き上がりが終われば倒れていない。落ちて死ぬところが終われば (着地した後で) 死んでいる
+    const down: Down = s.act === 'standUp' ? 'none' : s.act === 'dropFatal' ? 'dead' : s.down
+    return new Body({ ...s, stance, down, act: null, gait: s.act === 'dropFatal' ? 'still' : s.gait })
   }
 }
 
@@ -406,15 +407,14 @@ function cancels(s: State, doing: Doing): { state: State; note: Note } | null {
 
 /**
  * ぶら下がりから手を離した時。下までの高さで、軽い着地 (drop) か強着地 (dropHard) か、体力がいくつ減るかが決まる (FALL)。
- * 体力が 0 になったら、落ちて死ぬ (伏せ・止まる)
+ * 体力が 0 になる高さなら、まず着地する (dropFatal)。死ぬのはそれが終わった時 (finish)
  */
 function landing(s: State): { state: State; event: Event; notes: Note[] } {
   const damage = fallDamage(s.below)
   if (damage === 0) return { state: { ...s, act: 'drop' }, event: 'drop', notes: [] }
   const life = Math.max(0, s.life - damage)
   const notes: Note[] = [{ rule: 'fall', effect: 'adjusted' }]
-  if (life > 0) return { state: { ...s, life, act: 'dropHard' }, event: 'drop', notes }
-  return { state: { ...s, life, stance: 'prone', down: 'dead', gait: 'still', aiming: false, act: null }, event: 'died', notes }
+  return { state: { ...s, life, act: life > 0 ? 'dropHard' : 'dropFatal', gait: 'still' }, event: 'drop', notes }
 }
 
 /** 吹き飛ばされて途中で終わったこと */

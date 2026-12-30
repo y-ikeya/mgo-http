@@ -126,9 +126,11 @@ const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch
  * 手を離すは hang_release (alacarte だけの型、2026-12-30)。ぶら下がりから手を離して銃を持ち、膝で受けて着地し、銃を持って立つ。
  * グリップが尽きて手が離れた時も同じ型。
  * 下まで高い時の強着地 (dropHard) は hang_release_hard (alacarte だけの型、2026-12-30)。手を離して足が着いたら深くかがんで堪え、起き上がって立つ。
+ * 落ちて死ぬ時 (dropFatal) は hang_release_fatal。着地して堪え、しゃがんで死ぬ型 (crouch_death) の始めの形で終わる — 終わると
+ * domain がしゃがみで死んでいるにするので、そのまま crouch_death が流れて崩れる (2026-12-30 本人「しっかり着地した上で死んで欲しい」)。
  * 起き上がるは stand_front (仰向けから起きる。mgo の STAND_CLIP、2.4 秒)
  */
-const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', standUp: 'stand_front' } as const
+const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', dropFatal: 'hang_release_fatal', standUp: 'stand_front' } as const
 
 /**
  * 倒れている時。**爆風で倒れる sweep を 1 回流して、最後のコマ (仰向け) で止める** (mgo と同じ)。
@@ -188,7 +190,7 @@ export function poseOf(player: Player): Pose {
   const clip = typeof entry === 'string' ? entry : entry.standIn
   const plain = player.down === 'none'
   // 手を離している間は、姿勢はまだぶら下がり。型 (hang_release・hang_release_hard) は途中から銃を持つので、立ちの持ち方で銃を出す
-  const holdStance = player.stance === 'hang' && (player.act === 'drop' || player.act === 'dropHard') ? 'stand' : player.stance
+  const holdStance = player.stance === 'hang' && (player.act === 'drop' || player.act === 'dropHard' || player.act === 'dropFatal') ? 'stand' : player.stance
   return {
     clip,
     missing: typeof entry !== 'string',

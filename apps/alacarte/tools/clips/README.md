@@ -9,6 +9,7 @@
 | `hang_left` / `hang_right` | 腰を 0.59m 下げて、始めの手を 1.75m にそろえた。動きは変えていない | `tools/raw/BracedHangLeft.fbx` / `BracedHangRight.fbx` を `tools/retarget_clip.py` に通した物 |
 | `hang_release` | 新しく組んだ型 (宿題 11)。ぶら下がって待つ形から 0.2 秒で手を離して足を下ろし、`jump down` の 10 コマ目 (足が床に着く直前) へつないで、膝で受けて立つ。宙で脚を縮める `jump loop` は入れない (試写では体が落ちないので、宙に浮いて見えた。2026-12-30 本人「落下中のモーションになってる」)。腕は足が床に着くまでに `rifle_relaxed_idle` の腕 (共有の soldier.glb から取った) で、持ち方 (standHold) が合い、立つ型へ腕が跳ばずにつながる。腰の前後はぶら下がりの位置にそろえた。グリップが尽きた時も同じ型 | `tools/raw/ProRiflePack/jump down.fbx` |
 | `hang_release_hard` | 新しく組んだ型 (宿題 12、強着地)。ぶら下がりから 0.2 秒で `hardLanding` の 3 コマ目 (足が床に着く所) へつなぎ、深くかがんで堪えて起き上がる (2.13 秒)。腕は `rifle_relaxed_idle` の腕。宙の形 (1〜2 コマ目) は使わない | `tools/raw/HardLanding.fbx` |
+| `hang_release_fatal` | 落ちて死ぬ時の着地 (dropFatal)。ぶら下がりから 0.2 秒で `hardLanding` の 3 コマ目へつなぎ、12 コマ目まで堪えて、0.27 秒で `crouch_death` の始めの形へ移して終わる (0.77 秒)。終わると domain がしゃがみで死んでいるにするので、そのまま `crouch_death` が流れて崩れる (2026-12-30 本人「しっかり着地した上で死んで欲しい」) | `tools/raw/HardLanding.fbx` / `CrouchFrontDeath.fbx` |
 
 書き出しは Blender から (2026-12-30)。体の形と絵は入れない (骨格だけ選んで書き出す)。
 

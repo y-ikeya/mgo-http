@@ -207,7 +207,7 @@ export function previewOf(player: Player, rolling: boolean): PreviewModel {
         ? '起き上がる'
         : player.act === 'grab'
           ? '手を掛ける'
-          : player.act === 'dropHard'
+          : player.act === 'dropHard' || player.act === 'dropFatal'
             ? '手を離す (強着地)'
           : GAIT_LABEL[motion],
   ].join(' · ')
@@ -222,7 +222,7 @@ export function previewOf(player: Player, rolling: boolean): PreviewModel {
       off: id === 'roll' ? !rolling && !can.roll : !can.gaits.includes(id),
     })),
     stances: STANCE_BUTTONS.map((id) => ({ id, label: STANCE_LABEL[id], on: player.stance === id, off: !can.stances.includes(id) })),
-    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? player.stance === 'hang' && player.act !== 'climb' && player.act !== 'drop' && player.act !== 'dropHard' : id === 'drop' ? player.act === 'drop' || player.act === 'dropHard' : player.act === id, off: !moveCan[id] })),
+    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? player.stance === 'hang' && player.act !== 'climb' && player.act !== 'drop' && player.act !== 'dropHard' && player.act !== 'dropFatal' : id === 'drop' ? player.act === 'drop' || player.act === 'dropHard' || player.act === 'dropFatal' : player.act === id, off: !moveCan[id] })),
     hits: HITS.map((id) => ({
       id,
       label: HIT_LABEL[id],

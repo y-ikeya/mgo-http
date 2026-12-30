@@ -485,14 +485,18 @@ describe('落ちる (手を離した時の着地)', () => {
     expect(after(hangingOver(10).drop()).life).toBe(25)
   })
 
-  test('体力が 0 になったら落ちて死ぬ (伏せ)。減った分は残る', () => {
+  test('体力が 0 になる高さでも、まず着地する (dropFatal)。死ぬのは着地が終わった時で、しゃがんだまま死んでいる。減った分は残る', () => {
     const out = hangingOver(15).drop()
-    expect(out.ok && out.event).toBe('died')
-    expect(look(after(out))).toMatchObject({ stance: 'prone', act: null })
-    expect(after(out).down).toBe('dead')
+    expect(out.ok && out.event).toBe('drop')
+    expect(after(out).act).toBe('dropFatal')
+    expect(after(out).down).toBe('none')
     expect(after(out).life).toBe(0)
+    expect(after(out).options().gaits).toEqual([])
+    const dead = after(out).finish()
+    expect(look(dead)).toMatchObject({ stance: 'crouch', act: null, gait: 'still' })
+    expect(dead.down).toBe('dead')
     const twice = after(hangingOver(10, after(hangingOver(10).drop()).finish()).drop())
-    expect(twice.down).toBe('dead')
+    expect(twice.act).toBe('dropFatal')
   })
 
   test('グリップが尽きて手が離れた時も同じ。高ければ強着地で、体力が減る', () => {

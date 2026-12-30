@@ -117,6 +117,7 @@ const ACT_TEXT: Record<Act, string> = {
   climb: '登る',
   drop: '手を離す',
   dropHard: '手を離す (強着地)',
+  dropFatal: '手を離す (強着地で死ぬ)',
   standUp: '起き上がる',
 }
 
