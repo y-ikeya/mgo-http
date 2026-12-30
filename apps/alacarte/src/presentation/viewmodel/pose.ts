@@ -89,12 +89,12 @@ const M4: Table = {
 
 /**
  * M4 を構えている時。rifle_*_aim は 1 コマだけの構えの型。
- * **構えて歩く・這う型は無い** (mgo は上半身だけ構えの型にして脚を歩きに任せていた。全身 1 本にしたので無い)。
- * 構えたまま走る型も無い (構えたまま走れる。mgo は速さが落ちるだけ)
+ * **構えて歩く・走る型は、上半身を構えの型、下半身を歩き・走りの型にして混ぜた alacarte の型** (tools/compose、2026-12-31)。
+ * 胸の向きは構えの型と同じにそろえてある。**構えて這う型は無い** (腕で這うので混ぜられない)
  */
 const M4_AIM: Table = {
-  stand: { still: 'rifle_aim', walk: standIn('rifle_aim'), run: standIn('rifle_aim') },
-  crouch: { still: 'rifle_crouch_aim', walk: standIn('rifle_crouch_aim'), run: standIn('rifle_crouch_aim') },
+  stand: { still: 'rifle_aim', walk: 'rifle_aim_walk', run: 'rifle_aim_run' },
+  crouch: { still: 'rifle_crouch_aim', walk: 'rifle_crouch_aim_walk', run: 'rifle_crouch_aim_run' },
   prone: { still: 'rifle_prone_aim', walk: standIn('rifle_prone_aim'), run: standIn('rifle_prone_aim') },
   hang: HANG,
 }

@@ -1,7 +1,7 @@
 """
 上半身と下半身を混ぜた型を作る (2026-12-31 本人「B かな」)。試写は全身 1 本の型を流すだけなので、混ぜるのは前もってここで。
 
-    開いている Blender (MCP) で:  exec(open(<この道具>).read())   ← 書き出し先は OUT_DIR
+    開いている Blender (MCP) で:  sys.argv = ['blender', '--', <ROOT>, <作る型>...]; exec(open(<この道具>).read())
     手で:  $BLENDER -b tools/raw/hangfixing.blend --python apps/alacarte/tools/compose/compose_upper_lower.py -- <ROOT>
 
 --- 混ぜ方 ---
@@ -15,21 +15,31 @@
 
 Soldier の骨格に書き、書き出す。.blend は保存しない
 """
-import bpy, sys, os, json, struct
-from mathutils import Quaternion
+import bpy, sys, os, json, struct, math
+from mathutils import Matrix, Quaternion, Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ROOT = argv[0] if argv else '/Users/yuma/workspace/mgo2http'
 OUT_DIR = os.path.join(ROOT, 'apps/alacarte/tools/clips')
 ARMATURE = 'Soldier'
 
-# 作る型 → (上半身の型, その型の何コマ目 (-1 = 最後), 下半身の型)
+# 作る型 → (上半身の型, その型の何コマ目 (-1 = 最後), 下半身の型[, 頭の上がり (m)])
+# 頭の上がり: 動く間の頭の高さ (平均) を、上半身の型 (止まって構える全身の形) の頭よりこれだけ上までに抑える。
+# 腰を下げ、足は元の位置に残して膝を深く曲げる (2 本の骨の IK)。共有のしゃがみ歩きは高く、構えて止まる時より
+# 頭が 25cm 上がったので 15cm に抑えた (2026-12-31 本人「15cm くらいの上げにしてくれない？」)
 TABLE = {
     'throw_windup_walk': ('throw_windup', -1, 'walk_grenade'),
     'throw_windup_run': ('throw_windup', -1, 'run_grenade'),
     'throw_windup_crouch': ('throw_windup', -1, 'crouch_idle_grenade'),
     'throw_windup_crouch_walk': ('throw_windup', -1, 'crouch_walk_grenade'),
+    # M4 を構えて動く (2026-12-31)。元は共有の glb の型 (import_glb_clips.py で glb_<名前> に写す)。伏せて這うのは腕で這うので混ぜない
+    'rifle_aim_walk': ('glb_rifle_aim', 1, 'glb_walk'),
+    'rifle_aim_run': ('glb_rifle_aim', 1, 'glb_relaxed_run'),
+    'rifle_crouch_aim_walk': ('glb_rifle_crouch_aim', 1, 'glb_crouch_f', 0.15),
+    'rifle_crouch_aim_run': ('glb_rifle_crouch_aim', 1, 'glb_rifle_crouch_run', 0.15),
 }
+# 作る型を名前で絞る (引数の 2 つ目から。無ければ全部)
+ONLY = set(argv[1:])
 SPINE = ['mixamorig:Spine', 'mixamorig:Spine1', 'mixamorig:Spine2']
 CHEST = 'mixamorig:Spine2'
 
@@ -90,6 +100,64 @@ def compose(upper, lower):
     return out
 
 
+def basis(l, r):
+    return Matrix.Translation(l) @ r.to_matrix().to_4x4()
+
+
+def mat_of(p, n):
+    """骨格の空間での骨の行列 (位置は骨の根元)"""
+    b = bones[n]
+    m = rest_rel(n) @ basis(*p[n])
+    return mat_of(p, b.parent.name) @ m if b.parent else m
+
+
+def set_world_rot(p, n, world):
+    parent = rot_of(p, bones[n].parent.name) @ rest_rel(n).to_quaternion()
+    p[n] = (p[n][0], (parent.inverted() @ world).normalized())
+
+
+def head_z(p):
+    return (arm.matrix_world @ mat_of(p, 'mixamorig:Head').translation).z
+
+
+def lower_hips(seq, ref_head, rise):
+    """腰を下げて頭の平均を ref_head + rise に。足は元の位置・向きに残し、膝を曲げて届かせる"""
+    mean = sum(head_z(p) for p in seq) / len(seq)
+    drop = mean - (ref_head + rise)
+    if drop <= 0:
+        return seq, 0.0
+    down = arm.matrix_world.inverted().to_3x3() @ Vector((0, 0, -drop))
+    hips = bones['mixamorig:Hips']
+    out = []
+    for p in seq:
+        p = dict(p)
+        legs = {}
+        for side in ('Left', 'Right'):
+            up, knee, foot = (f'mixamorig:{side}{k}' for k in ('UpLeg', 'Leg', 'Foot'))
+            legs[side] = (mat_of(p, up).translation, mat_of(p, knee).translation, mat_of(p, foot).translation, rot_of(p, foot))
+        l, r = p[hips.name]
+        p[hips.name] = (l + hips.matrix_local.to_3x3().inverted() @ down, r)
+        for side, (a0, b0, c0, foot_rot) in legs.items():
+            up, knee, foot = (f'mixamorig:{side}{k}' for k in ('UpLeg', 'Leg', 'Foot'))
+            l1, l2 = (b0 - a0).length, (c0 - b0).length
+            a = mat_of(p, up).translation
+            to = c0 - a
+            d = min(to.length, l1 + l2 - 1e-4)
+            u = to.normalized()
+            bend = (b0 - a0) - (b0 - a0).dot((c0 - a0).normalized()) * (c0 - a0).normalized()
+            perp = (bend - bend.dot(u) * u).normalized()
+            ang = math.acos(max(-1.0, min(1.0, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))))
+            knee_at = a + l1 * (math.cos(ang) * u + math.sin(ang) * perp)
+            cur = mat_of(p, knee).translation - a
+            set_world_rot(p, up, cur.rotation_difference(knee_at - a) @ rot_of(p, up))
+            kb = mat_of(p, knee).translation
+            cur = mat_of(p, foot).translation - kb
+            set_world_rot(p, knee, cur.rotation_difference(c0 - kb) @ rot_of(p, knee))
+            set_world_rot(p, foot, foot_rot)
+        out.append(p)
+    return out, drop
+
+
 def write(name, seq):
     old = A.get(name)
     if old:
@@ -124,10 +192,19 @@ pins = [c for b in pb for c in b.constraints if c.name.startswith('pin_')]
 for c in pins:
     c.mute = True
 keep = arm.animation_data.action
-for name, (up, frame, low) in TABLE.items():
-    seq = compose(read(up, [frame])[0], read(low))
+for name, (up, frame, low, *rest) in TABLE.items():
+    if ONLY and name not in ONLY:
+        continue
+    upper = read(up, [frame])[0]
+    seq = compose(upper, read(low))
+    note = ''
+    if rest:
+        before = sum(head_z(p) for p in seq) / len(seq) - head_z(upper)
+        seq, drop = lower_hips(seq, head_z(upper), rest[0])
+        after = sum(head_z(p) for p in seq) / len(seq) - head_z(upper)
+        note = f' (頭の上がり {before * 100:.0f}cm → {after * 100:.0f}cm、腰を {drop * 100:.0f}cm 下げた)'
     write(name, seq)
-    print(f'COMPOSE {name}: {len(seq)} コマ → {export(name, len(seq))}')
+    print(f'COMPOSE {name}: {len(seq)} コマ{note} → {export(name, len(seq))}')
 arm.animation_data.action = keep
 for c in pins:
     c.mute = False

@@ -107,9 +107,11 @@ describe('試写の画面', () => {
 
   test('型が素材に無い状態は知らせる (Blender で作ってもらう)', () => {
     expect(previewOf(Player.spawn(firstLoadout()), false).missing).toBeNull()
-    const aimWalk = previewOf(Player.spawn(firstLoadout()).change({ aiming: true, gait: 'walk' }).player, false)
-    expect(aimWalk.missing).toBe('「M4 · 構える · 立つ · 歩く」の型が glb にありません。Blender で作ってください (今は rifle_aim を代わりに流しています)')
-    expect(aimWalk.verdict).toBe('M4 · 構える · 立つ · 歩く → rifle_aim (代わり)')
+    // 構えて這う型は無い (構えて歩く・走るは混ぜた型がある)
+    const aimCrawl = previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player.change({ aiming: true, gait: 'walk' }).player, false)
+    expect(aimCrawl.missing).toBe('「M4 · 構える · 伏せる · 歩く」の型が glb にありません。Blender で作ってください (今は rifle_prone_aim を代わりに流しています)')
+    expect(aimCrawl.verdict).toBe('M4 · 構える · 伏せる · 歩く → rifle_prone_aim (代わり)')
+    expect(previewOf(Player.spawn(firstLoadout()).change({ aiming: true, gait: 'walk' }).player, false).missing).toBeNull()
   })
 
   test('素手では構えも撃つも押せない', () => {
