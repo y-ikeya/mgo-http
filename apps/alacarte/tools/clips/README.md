@@ -9,3 +9,5 @@
 | `hang_left` / `hang_right` | 腰を 0.59m 下げて、始めの手を 1.75m にそろえた。動きは変えていない | `tools/raw/BracedHangLeft.fbx` / `BracedHangRight.fbx` を `tools/retarget_clip.py` に通した物 |
 
 書き出しは Blender から (2026-12-30)。体の形と絵は入れない (骨格だけ選んで書き出す)。
+
+X Bot は体つきを soldier の骨に合わせて作り直した体 (`../bodies/soldier_xbot.glb`) を使うので、ここの型がそのまま合う。

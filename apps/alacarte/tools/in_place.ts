@@ -13,6 +13,10 @@
  * 差し替えは根元の tools/merge_clip.js を呼ぶ (書き換えない)。soldier の骨格で焼いた型なので、ほかの体へは
  * --rotation-only で入れる (共有の glb へ入れる時と同じ。tools/README.md)
  *
+ * **alacarte だけの体** (tools/bodies/<体>.glb) があれば、共有の glb の代わりにその体を使い、soldier の型を全部移す
+ * (根元の tools/merge_all_clips.js を呼ぶ)。X Bot は体つきを soldier の骨に合わせて作り直してある (2026-12-30 本人
+ * 「soldier に合わせる」)。骨の長さが同じなので、soldier で直した型 (手を縁に留める) がそのまま合う
+ *
  * 使い方: bun apps/alacarte/tools/in_place.ts [--write]
  *   --write を付けない時は数えるだけ (書き出さない)
  */
@@ -31,6 +35,12 @@ const CLIPS = path.join(import.meta.dir, 'clips')
 /** 型を焼いた骨格の体。ほかの体へは回転だけ移す */
 const CLIP_SKELETON = 'soldier'
 const MERGE_CLIP = path.join(ROOT, 'tools', 'merge_clip.js')
+const MERGE_ALL_CLIPS = path.join(ROOT, 'tools', 'merge_all_clips.js')
+/** alacarte だけの体 (soldier の骨格に付け直した物。型は持たない) */
+const BODIES = path.join(import.meta.dir, 'bodies')
+if (SKINS[0] !== CLIP_SKELETON) throw new Error(`${CLIP_SKELETON} を先に作る (ほかの体はその型を移す)`)
+/** 型を全部持った soldier (alacarte の型を差し替えた後、腰をそろえる前) */
+let skeletonClips = ''
 /** 根元の tools/gltfpack_flags.js と同じ加工のフラグ (読むだけ。往復で型のキーが間引かれないように) */
 const { GLTFPACK_FLAGS } = (await import(path.join(ROOT, 'tools', 'gltfpack_flags.js'))) as { GLTFPACK_FLAGS: string[] }
 const GLTFPACK = path.join(ROOT, 'node_modules', '.bin', 'gltfpack')
@@ -95,13 +105,22 @@ function hipsValues(glb: Glb, accessorIndex: number): Float32Array {
 for (const skin of SKINS) {
   const shared = path.join(SHARED, `${skin}.glb`)
   const unpacked = path.join(work, `${skin}.unpacked.glb`)
-  gltfpack(shared, unpacked, false)
-  const own = existsSync(CLIPS) ? readdirSync(CLIPS).filter((f) => f.endsWith('.glb')) : []
+  const body = path.join(BODIES, `${skin}.glb`)
+  if (existsSync(body)) {
+    const proc = Bun.spawnSync(['bun', MERGE_ALL_CLIPS, skeletonClips, body, unpacked])
+    if (proc.exitCode !== 0) throw new Error(`${skin}: 型を移せない: ${proc.stderr.toString().slice(0, 300)}`)
+    console.log(`${skin}: alacarte の体 (soldier の骨格) へ ${CLIP_SKELETON} の型を全部移した — ${proc.stdout.toString().trim().split('\n').pop()}`)
+  } else gltfpack(shared, unpacked, false)
+  const own = existsSync(CLIPS) && !existsSync(body) ? readdirSync(CLIPS).filter((f) => f.endsWith('.glb')) : []
   for (const file of own) {
     const name = path.basename(file, '.glb')
     const proc = Bun.spawnSync(['bun', MERGE_CLIP, unpacked, path.join(CLIPS, file), name, unpacked, ...(skin === CLIP_SKELETON ? [] : ['--rotation-only'])])
     if (proc.exitCode !== 0) throw new Error(`${skin}: ${name} を差し替えられない: ${proc.stderr.toString().slice(0, 300)}`)
     console.log(`${skin}: alacarte の型 ${name} → ${proc.stdout.toString().trim().split('\n').pop()}`)
+  }
+  if (skin === CLIP_SKELETON) {
+    skeletonClips = path.join(work, `${skin}.clips.glb`)
+    writeFileSync(skeletonClips, readFileSync(unpacked))
   }
   const glb = readGlb(unpacked)
   const hipsNodes = new Set<number>(glb.json.nodes.flatMap((n: any, i: number) => (/Hips$/.test(n.name ?? '') ? [i] : [])))
