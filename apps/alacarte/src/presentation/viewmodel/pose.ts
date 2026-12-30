@@ -123,10 +123,11 @@ const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch
  * 跳び越える・登る・手を離す・起き上がるの型 (どれも 1 回流して、終わったら domain の finish)。
  * 跳び越えるは vault、上へ乗り越えるは vault_up (mgo と同じ)。手を掛けるは hang_drop (縁から体を落として手を掛ける。
  * mgo が縁から降りる時に流す型)。登るは hang_climb (登り切ってしゃがむ)。
- * **手を離して降りる型は無い** — mgo の hang_drop は逆向き (縁から落ちて手を掛ける) なので、着地の landing を代わりに流す。
+ * 手を離すは hang_release (alacarte だけの型、2026-12-30)。ぶら下がりから手を離して銃を持ち、膝で受けて着地し、銃を持って立つ。
+ * グリップが尽きて手が離れた時も同じ型。
  * 起き上がるは stand_front (仰向けから起きる。mgo の STAND_CLIP、2.4 秒)
  */
-const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: standIn('landing'), standUp: 'stand_front' } as const
+const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', standUp: 'stand_front' } as const
 
 /**
  * 倒れている時。**爆風で倒れる sweep を 1 回流して、最後のコマ (仰向け) で止める** (mgo と同じ)。
@@ -185,6 +186,8 @@ export function poseOf(player: Player): Pose {
   const entry = downEntry(player) ?? act ?? tableOf(player)[player.stance][player.gait]
   const clip = typeof entry === 'string' ? entry : entry.standIn
   const plain = player.down === 'none'
+  // 手を離している間は、姿勢はまだぶら下がり。型 (hang_release) は途中から銃を持って立つので、立ちの持ち方で銃を出す
+  const holdStance = player.stance === 'hang' && player.act === 'drop' ? 'stand' : player.stance
   return {
     clip,
     missing: typeof entry !== 'string',
@@ -193,8 +196,8 @@ export function poseOf(player: Player): Pose {
     onLedge: plain && player.act === 'grab',
     once: act !== null || ONCE.has(clip),
     length: player.actLength,
-    hold: player.kind === 'gun' && plain ? (HOLDS[player.stance] ?? null) : null,
-    holdMissing: player.kind === 'throwable' || (player.kind === 'gun' && (!plain || player.stance === 'hang')),
+    hold: player.kind === 'gun' && plain ? (HOLDS[holdStance] ?? null) : null,
+    holdMissing: player.kind === 'throwable' || (player.kind === 'gun' && (!plain || holdStance === 'hang')),
   }
 }
 
