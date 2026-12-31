@@ -234,6 +234,8 @@ function samePlayer(a: Player, b: Player): boolean {
     a.down === b.down &&
     a.stamina === b.stamina &&
     a.gripLeft === b.gripLeft &&
-    a.sleepLeft === b.sleepLeft
+    a.sleepLeft === b.sleepLeft &&
+    // リロードの進みも見る。見ないと、ほかに何も変わらない時 (伏せて止まっている時など) の tick を捨てて、リロードが終わらない
+    a.reloadElapsed === b.reloadElapsed
   )
 }

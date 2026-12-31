@@ -146,10 +146,11 @@ describe('明かり', () => {
 })
 
 describe('ローリング・手榴弾', () => {
-  test('転がっている間は型を 1 回流す (M4 は構えずに立つ rifle_roll、素手は代わりの roll。終わったら domain の finish)。伏せていると押せない', () => {
+  test('転がっている間は型を 1 回流す (M4 は rifle_roll、素手は roll_unarmed、手榴弾は roll_grenade。終わったら domain の finish)。伏せていると押せない', () => {
     const rolling = done(Player.spawn(firstLoadout()).roll())
     expect(poseOf(rolling)).toMatchObject({ clip: 'rifle_roll', once: true, missing: false })
-    expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'none' }).player.roll()))).toMatchObject({ clip: 'roll', once: true, missing: true })
+    expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'none' }).player.roll()))).toMatchObject({ clip: 'roll_unarmed', once: true, missing: false })
+    expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'grenade' }).player.roll()))).toMatchObject({ clip: 'roll_grenade', once: true, missing: false })
     expect(previewOf(rolling, true).gaits.find((g) => g.id === 'roll')).toMatchObject({ on: true, off: false })
     expect(previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player, false).gaits.find((g) => g.id === 'roll')?.off).toBe(true)
   })
@@ -192,11 +193,11 @@ describe('記録', () => {
 })
 
 describe('リロード', () => {
-  test('立ちは reload、伏せは prone_reload、しゃがみは代わり。長さは domain の 2.5 秒', () => {
+  test('立ちは reload、伏せは prone_reload、しゃがみは reload_crouch。長さは domain の 2.5 秒', () => {
     const shot = done(Player.spawn(firstLoadout()).change({ aiming: true }).player.use())
     expect(poseOf(done(shot.reload()))).toMatchObject({ clip: 'reload', once: true, length: 2.5, missing: false })
     expect(poseOf(done(shot.change({ stance: 'prone' }).player.reload())).clip).toBe('prone_reload')
-    expect(poseOf(done(shot.change({ stance: 'crouch' }).player.reload()))).toMatchObject({ clip: 'reload', missing: true })
+    expect(poseOf(done(shot.change({ stance: 'crouch' }).player.reload()))).toMatchObject({ clip: 'reload_crouch', missing: false })
   })
 
   test('残りの表示に予備が出る', () => {

@@ -18,8 +18,10 @@
 | `throw_release_crouch` | しゃがんで投げる。混ぜる道具で上半身は `throw_release` をコマごとに、下半身は `crouch_idle_grenade` の 1 コマ目で止めた。今までは立って投げる型を流していて、投げる間だけ立ち上がっていた | 上の型から |
 | `rifle_aim_walk`・`rifle_aim_run`・`rifle_crouch_aim_walk`・`rifle_crouch_aim_run` | M4 を構えて動く。`tools/compose/compose_upper_lower.py` が作る: 上半身は `rifle_aim`・`rifle_crouch_aim`、下半身は `walk`・`relaxed_run`・`crouch_f`・`rifle_crouch_run` (どれも共有の glb の型を `tools/compose/import_glb_clips.py` で `glb_<名前>` に写した物)。**しゃがんで構えて歩くは頭が 24cm 上がったので、腰を下げて膝を曲げ 15cm に抑えた** (表の「頭の上がり」) | 共有の `soldier.glb` |
 | `rifle_roll` | M4 を持って転がる。共有の `roll` は起き上がりで M4 を目の高さに構えるので、混ぜる道具 (TAIL) で、腕は 28 コマ目から、背骨・首は 40 コマ目から `rifle_relaxed_idle` の形へ移し、最後のコマでそろえた。**始めも元は構えている (手が 1.25m) ので、1 コマ目は腕を `rifle_relaxed_idle` の形にし、8 コマ目までに元の型の腕へ移した**。体 (腰の位置・向き、背骨・首) も同じく 1 コマ目を立つ形にし、8 コマ目までに元の型へ移す (足は元の位置に残して膝で合わせる)。元は前かがみ (頭 1.30m) で始まり、続けて転がると頭が跳んだ。終わりも腰の向きと高さを 40 コマ目から立つ形へ移した | 共有の `soldier.glb` |
-| `rifle_walk` | M4 を持って立って歩く (構えていない)。混ぜる道具で上半身は `rifle_relaxed_idle`、下半身は `walk`。今までは素手の `walk` を代わりに流していた | 共有の `soldier.glb` |
-| `rifle_crouch_walk` | M4 を持ってしゃがんで歩く (構えていない)。混ぜる道具で上半身は `rifle_crouch_relaxed`、下半身は `crouch_f`。頭の上がりは 15cm に抑えた | 共有の `soldier.glb` |
+| `reload_crouch` | しゃがんでリロードする。混ぜる道具で上半身は `reload` をコマごとに、下半身は `rifle_crouch_relaxed` で止めた。今までは立ちの `reload` を流していて、リロードの間だけ立ち上がっていた | 共有の `soldier.glb` |
+| `roll_unarmed`・`roll_grenade` | 素手・手榴弾で転がる。体は共有の `roll`、腕は Mixamo の DiveRoll (`tools/raw/DiveRoll.fbx`。跳び込む型なので体は使わない) から借りた。手が床に着く・頭が一番低い・立ち上がる所でコマを対応させた (混ぜる道具の ARMS_FROM)。始めと終わりは `rifle_roll` と同じく立つ形 (`idle_unarmed`・`idle_grenade`) にそろえた。手榴弾は右手の指を握ったまま | 共有の `soldier.glb`・Mixamo |
+| `rifle_walk` | M4 を持って立って歩く (構えていない)。混ぜる道具で上半身は `rifle_relaxed_idle`、下半身は `walk`。今までは素手の `walk` を代わりに流していた。胸は `walk_grenade` の揺れを足の運びに合わせて借りる (肩と M4 も揺れる) | 共有の `soldier.glb` |
+| `rifle_crouch_walk` | M4 を持ってしゃがんで歩く (構えていない)。混ぜる道具で上半身は `rifle_crouch_relaxed`、下半身は `crouch_f`。頭の上がりは 15cm に抑えた。胸は手榴弾のしゃがみ歩きの揺れを借りる | 共有の `soldier.glb` |
 | `prone_to_crouch`・`crouch_to_prone` | 伏せ ⇔ しゃがみ (domain の proneRise・proneDown)。M4 を持って伏せから片膝を突くまで起き上がる Mixamo の型 (35 コマ)。**型の腰の高さがこの体に合わず床に 6〜14cm 埋まっていたので、コマごとに体の一番低い点が床 (+1cm) に来るよう腰を上げた** (前後 5 コマでならす)。しゃがみから伏せるは、同じコマを逆に並べた物 (2026-12-31 本人「一旦これつかっちゃうか」) | `tools/raw/Prone2Crouch.fbx` |
 | `prone_to_crouch_unarmed`・`crouch_to_prone_unarmed`・`prone_to_crouch_grenade`・`crouch_to_prone_grenade` | 素手・手榴弾の伏せ ⇔ しゃがみ。体 (腕より外) は上の M4 の型 (床に埋めない直しの後)。腕は、伏せの形 (`crawl_f_grenade` の 1 コマ目) からしゃがみの形 (`crouch_idle_unarmed`・`crouch_idle_grenade` の 1 コマ目) へ、型の進みに合わせて移す。素手は右手の指を開いた形、手榴弾は握ったまま | 上の型から |
 

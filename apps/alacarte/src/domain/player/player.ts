@@ -183,6 +183,10 @@ export class Player {
   get actLength(): number | null {
     return this.#body.act === 'reload' ? (this.heldWeapon?.reloadLength ?? null) : null
   }
+  /** リロードを始めてからの時間 (秒)。リロード中でなければ null */
+  get reloadElapsed(): number | null {
+    return this.#reloading?.elapsed ?? null
+  }
 
   /** 今できること。**できない所の理由は、試せば分かる** (change の notes・各出来事の rules) */
   options(): Options {

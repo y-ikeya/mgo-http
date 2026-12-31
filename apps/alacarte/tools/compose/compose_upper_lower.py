@@ -36,6 +36,8 @@ TABLE = {
     'throw_windup_crouch_walk': ('throw_windup', -1, 'src_crouch_walk_grenade', 0.15, 'throw_windup_crouch'),
     # しゃがんで投げる。今までは立って投げる throw_release を流していて、投げる間だけ立ち上がっていた (本人「crouch しながら granade を throw できてないよ」)
     'throw_release_crouch': ('throw_release', '*', 'crouch_idle_grenade'),
+    # しゃがんでリロードする。今までは立ちの reload を流していて、リロードの間だけ立ち上がっていた (本人「しゃがんでリロードやって」)
+    'reload_crouch': ('glb_reload', '*', 'glb_rifle_crouch_relaxed'),
     # M4 を構えて動く (2026-12-31)。元は共有の glb の型 (import_glb_clips.py で glb_<名前> に写す)。伏せて這うのは腕で這うので混ぜない
     'rifle_aim_walk': ('glb_rifle_aim', 1, 'glb_walk'),
     'rifle_aim_run': ('glb_rifle_aim', 1, 'glb_relaxed_run'),
@@ -45,6 +47,14 @@ TABLE = {
     'rifle_walk': ('glb_rifle_relaxed_idle', 1, 'glb_walk'),
     # M4 を持ってしゃがんで歩く (構えていない)。今までは素手の crouch_f を代わりに流していた
     'rifle_crouch_walk': ('glb_rifle_crouch_relaxed', 1, 'glb_crouch_f', 0.15),
+}
+# 胸の揺れを別の型から借りる → 揺れの型。上の混ぜ方だと胸は 1 コマの向きのまま止まるので、揺れの型の胸が
+# 平均の向きからどれだけ回っているか (骨格の空間) を、コマごとに胸の向きへ足す。腕は胸に付いているので M4 も一緒に揺れる。
+# 歩く速さが違うので、左足が一番前に出るコマ同士を対応させ、間は線形に割る
+# (2026-12-31 本人「granade をもって walk する時の肩の動きを m4 にもいれてくれる？m4 の時上半身が静止しててこわい」)
+SWAY = {
+    'rifle_walk': 'walk_grenade',
+    'rifle_crouch_walk': 'src_crouch_walk_grenade',
 }
 # 混ぜずに、頭の上がりだけ抑える型 → (元の型, 基準の型, 頭の上がり (m))。元の型は同じ名前で書き戻さないよう src_ にとっておく
 # (src_crouch_walk_grenade は、共有の crouch_unarmed を写して右手の指を握りにした物。2026-12-31 本人「granade の walk さ、なんか頭高くない？」)
@@ -66,6 +76,18 @@ LOWER_ONLY = {
 # (本人「roll を連続で行うと前の motion の終わりと次のスタートでズレるっていうのが気持ち悪い」)
 TAIL = {
     'rifle_roll': ('glb_roll', 'glb_rifle_relaxed_idle', 28, 40, 8, 8),
+    # 素手・手榴弾のローリング。元の型は下の ARMS_FROM で作る (roll の体に DiveRoll の腕)
+    'roll_unarmed': ('arms_roll_unarmed', 'idle_unarmed', 28, 40, 8, 8),
+    'roll_grenade': ('arms_roll_grenade', 'idle_grenade', 28, 40, 8, 8),
+}
+# 体は 1 つの型、腕だけ別の型から借りる → (体の型, 腕の型, コマの対応 [(体のコマ, 腕のコマ)...], 右手の指の型 or None)。
+# 長さや進み方の違う型の腕を借りるので、手が床に着く・頭が一番低い・立ち上がる所でコマを対応させ、間は線形に割る。
+# 指の型を書くと、右手の指はずっとその型の 1 コマ目 (手榴弾の握り)。作った型は TAIL の元になる (書き出さない)。
+# mx_dive_roll は Mixamo の DiveRoll (tools/raw/DiveRoll.fbx) を Soldier に写した物。跳び込む型なので体は使わず、腕だけ借りる
+# (2026-12-31 本人「DiveRoll を素手/granade 時の roll に。そのまま使うっていうよりかは bone の動きを真似できるかも」)
+ARMS_FROM = {
+    'arms_roll_unarmed': ('glb_roll', 'mx_dive_roll', [(1, 1), (19, 37), (37, 67), (48, 79)], None),
+    'arms_roll_grenade': ('glb_roll', 'mx_dive_roll', [(1, 1), (19, 37), (37, 67), (48, 79)], 'idle_grenade'),
 }
 # 作る型を名前で絞る (引数の 2 つ目から。無ければ全部)
 ONLY = set(argv[1:])
@@ -112,12 +134,14 @@ def rot_of(p, n):
     return rot_of(p, b.parent.name) @ q if b.parent else q
 
 
-def compose(upper, lower):
-    """upper は 1 コマ (dict) か、lower と同じ長さのコマの列"""
+def compose(upper, lower, sway=None):
+    """upper は 1 コマ (dict) か、lower と同じ長さのコマの列。sway は lower と同じ長さの、胸に足す回り (骨格の空間) の列"""
     uppers = upper if isinstance(upper, list) else [upper] * len(lower)
     out = []
-    for up, low in zip(uppers, lower):
+    for i, (up, low) in enumerate(zip(uppers, lower)):
         target = rot_of(up, CHEST)
+        if sway:
+            target = sway[i] @ target
         p = dict(low)
         for n in UPPER_BONES:
             p[n] = (low[n][0], up[n][1])
@@ -128,6 +152,37 @@ def compose(upper, lower):
             world = step @ rot_of(p, n)
             p[n] = (p[n][0], (parent.inverted() @ world).normalized())
         out.append(p)
+    return out
+
+
+def foot_front(seq):
+    """左足が一番前に出るコマ (腰から見た z が山になる所。前へ進む型もあるので腰からの差で見る)"""
+    z = [(mat_of(p, 'mixamorig:LeftFoot').translation - mat_of(p, 'mixamorig:Hips').translation).z for p in seq]
+    return [i for i in range(1, len(z) - 1) if z[i] >= z[i - 1] and z[i] > z[i + 1]]
+
+
+def chest_sway(lower, src):
+    """src の胸の、平均の向きからの回りを、lower の足の運びに合わせて lower の各コマに割り当てる"""
+    chest = [rot_of(p, CHEST) for p in src]
+    acc = Quaternion((0, 0, 0, 0))
+    for q in chest:
+        acc = acc + (q if q.dot(chest[0]) >= 0 else -q)
+    mean = acc.normalized()
+    dev = [q @ mean.inverted() for q in chest]
+    a, b = foot_front(lower), foot_front(src)
+    # 揺れの型の 1 周 (山が 1 つしかなければ型の長さ)
+    span_b = b[1] - b[0] if len(b) > 1 else len(src) - 1
+    # 型は輪で、最後のコマは 1 コマ目と同じ。前後の輪の山も足して、つなぎ目で揺れが跳ばないようにする
+    loop = len(lower) - 1
+    a = [a[-1] - loop] + a + [a[0] + loop]
+    out = []
+    for i in range(len(lower)):
+        k = max(j for j in range(len(a)) if a[j] <= i)
+        t = (i - a[k]) / (a[k + 1] - a[k])
+        f = b[0] + (t % 1) * span_b
+        f0 = int(f) % (len(src) - 1)
+        q = dev[f0].slerp(dev[f0 + 1], f - int(f))
+        out.append(q)
     return out
 
 
@@ -302,10 +357,39 @@ def ease_tail(seq, end, arm_from, spine_from, arm_until=0, body_until=0):
     return out
 
 
+FINGER_BONES = {b.name for b in bones if under(b.name, 'mixamorig:RightHand') and b.name != 'mixamorig:RightHand'}
+
+
+def borrow_arms(body, arms, pairs, grip):
+    out = []
+    for i, p in enumerate(body):
+        f = i + 1
+        k = next(j for j in range(len(pairs) - 1) if pairs[j][0] <= f <= pairs[j + 1][0]) if f <= pairs[-1][0] else len(pairs) - 2
+        (b0, a0), (b1, a1) = pairs[k], pairs[k + 1]
+        x = a0 + (a1 - a0) * (f - b0) / (b1 - b0)
+        x = min(max(x, 1), len(arms))
+        lo = int(x)
+        hi = min(lo + 1, len(arms))
+        t = x - lo
+        p = dict(p)
+        for n in ARM_BONES:
+            p[n] = (p[n][0], slerp_to(arms[lo - 1][n][1], arms[hi - 1][n][1], t))
+        if grip:
+            for n in FINGER_BONES:
+                p[n] = (p[n][0], grip[n][1])
+        out.append(p)
+    return out
+
+
+MADE = {}
+for name, (body, arms, pairs, grip) in ARMS_FROM.items():
+    if ONLY and not any(TAIL.get(o, (None,))[0] == name for o in ONLY):
+        continue
+    MADE[name] = borrow_arms(read(body), read(arms), pairs, read(grip, [1])[0] if grip else None)
 for name, (src, end, arm_from, spine_from, *head) in TAIL.items():
     if ONLY and name not in ONLY:
         continue
-    seq = ease_tail(read(src), read(end, [1])[0], arm_from, spine_from, *head)
+    seq = ease_tail(MADE[src] if src in MADE else read(src), read(end, [1])[0], arm_from, spine_from, *head)
     write(name, seq)
     print(f'TAIL {name}: {len(seq)} コマ → {export(name, len(seq))}')
 for name, (src, ref, rise) in LOWER_ONLY.items():
@@ -323,7 +407,8 @@ for name, (up, frame, low, *rest) in TABLE.items():
         seq = compose(ups, read(low, [1]) * len(ups))
     else:
         upper = read(up, [frame])[0]
-        seq = compose(upper, read(low))
+        lows = read(low)
+        seq = compose(upper, lows, chest_sway(lows, read(SWAY[name])) if name in SWAY else None)
     note = ''
     if rest:
         seq, note = limited(seq, rest[1] if len(rest) > 1 else upper, rest[0])

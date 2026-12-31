@@ -118,6 +118,19 @@ describe('リロード', () => {
     expect(rolled.control.player.left).toBe(25)
   })
 
+  test('毎コマの小さな tick でもリロードは進んで終わる (伏せて止まっていて、ほかに何も変わらない時も)', () => {
+    let c = run(start(Player.spawn(firstLoadout()), false), { type: 'stance', stance: 'prone' })
+    c = run(c, { type: 'aim', held: true }, { type: 'fire' }, { type: 'aim', held: false }, { type: 'reload' })
+    const events: string[] = []
+    for (let i = 0; i < 160; i++) {
+      const r = handle(c, { type: 'tick', dt: 1 / 60 })
+      events.push(...r.events)
+      c = r.control
+    }
+    expect(events).toEqual(['loaded', 'reloaded'])
+    expect(c.player).toMatchObject({ act: null, left: 30 })
+  })
+
   test('型の終わり (actDone) ではリロードは終わらない (domain が時間で決める)', () => {
     let c = start(Player.spawn(firstLoadout()), false)
     c = run(c, { type: 'aim', held: true }, { type: 'fire' }, { type: 'reload' }, { type: 'actDone' })

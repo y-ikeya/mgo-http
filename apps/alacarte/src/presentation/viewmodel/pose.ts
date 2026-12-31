@@ -71,10 +71,10 @@ const standIn = (clip: string): Entry => ({ standIn: clip })
 /**
  * 転がる型。共有の roll は起き上がりで M4 を目の高さに構える作りで、「転がって構える」はおかしい
  * (2026-12-29 本人「シンプルなローリングだけが欲しい」)。
- * M4 は、終わりの腕・背骨を M4 を持って立つ形へ移した rifle_roll (alacarte の型、tools/compose の TAIL)。
- * **素手・手榴弾の型はまだ無い** — roll を代わりに流す
+ * どれも始めと終わりを持ち物ごとの立つ形にした alacarte の型 (tools/compose の TAIL。続けて転がっても頭が跳ばない)。
+ * M4 は rifle_roll。素手・手榴弾は、体は roll、腕は Mixamo の DiveRoll から借りた roll_unarmed・roll_grenade
  */
-const ROLL = (kind: Player['kind']): Entry => (kind === 'gun' ? 'rifle_roll' : standIn('roll'))
+const ROLL = (kind: Player['kind']): Entry => ({ gun: 'rifle_roll', throwable: 'roll_grenade', none: 'roll_unarmed' } as const)[kind ?? 'none']
 
 /**
  * M4 を持っている時。rifle_*_relaxed は 1 コマだけの構えの型 (止まっている時)。
@@ -138,8 +138,11 @@ const GRENADE_AIM: Table = {
   hang: HANG,
 }
 
-/** リロードの型。**しゃがんでリロードする型は無い** — 立ちの型を代わりに流す */
-const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch: standIn('reload'), prone: 'prone_reload' }
+/**
+ * リロードの型。しゃがみは、上半身を reload のコマごと、下半身を rifle_crouch_relaxed で止めて混ぜた alacarte の型
+ * (tools/compose、2026-12-31)。長さは reload と同じ
+ */
+const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch: 'reload_crouch', prone: 'prone_reload' }
 
 /**
  * 跳び越える・登る・手を離す・起き上がるの型 (どれも 1 回流して、終わったら domain の finish)。
