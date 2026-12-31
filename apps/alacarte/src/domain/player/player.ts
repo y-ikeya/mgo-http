@@ -157,15 +157,8 @@ export class Player {
   get life(): number {
     return this.#body.life
   }
-  /** 手を離したら落ちる高さ (m)。ぶら下がっていなければ null */
-  /** はしごで、上端までの高さ (m)。はしごに掴まっていなければ null */
-  get above(): number | null {
-    return this.#body.above
-  }
-
-  get below(): number | null {
-    return this.#body.below
-  }
+  // 縁から床までの高さ・はしご上端までの高さは持たない — 舞台の事実だから (2027-01-01 本人)。
+  // 落ちた高さは fell(height)、上端に着いたことは ladderTop() で外から与えられ、反応だけを答える
   get stamina(): number {
     return this.#body.stamina
   }
@@ -217,9 +210,8 @@ export class Player {
       reload: this.reload().ok,
       vault: this.vault(false, body.stance).ok,
       vaultUp: this.vault(true, body.stance).ok,
-      // 下までの高さは縁が決めること。手を掛けられるかには関わらないので 0 で問う
-      hang: this.hang(0).ok,
-      ladder: this.ladder(0).ok,
+      hang: this.hang().ok,
+      ladder: this.ladder().ok,
       climb: this.climb().ok,
       drop: this.drop().ok,
       standUp: this.standUp().ok,
@@ -342,14 +334,14 @@ export class Player {
     return this.wrap(this.#body.vault(up, ends))
   }
 
-  /** はしごを (下で) 掴む。above ははしごの上端までの高さ (m)。登ってこれだけ上がったら登り切る */
-  ladder(above: number): Outcome {
-    return this.wrap(this.#body.ladder(above))
+  /** はしごを (下で) 掴む。上端までの高さは持たない (舞台の事実)。上端に着いたら ladderTop() で知らせる */
+  ladder(): Outcome {
+    return this.wrap(this.#body.ladder())
   }
 
-  /** 縁にぶら下がる。below は縁から足の下の床までの高さ (m)。手を離したらこれだけ落ちる */
-  hang(below: number): Outcome {
-    return this.wrap(this.#body.hang(below))
+  /** 縁にぶら下がる。床までの高さは持たない (舞台の事実)。落ちた高さは fell(height) で与える */
+  hang(): Outcome {
+    return this.wrap(this.#body.hang())
   }
 
   /** (ぶら下がりから) 登る */
@@ -357,9 +349,23 @@ export class Player {
     return this.wrap(this.#body.climb())
   }
 
-  /** (ぶら下がりから) 手を離す */
+  /** (ぶら下がりから) 手を離す。落ち始めるだけ — 着地の反応は fell(height) */
   drop(): Outcome {
     return this.wrap(this.#body.drop())
+  }
+
+  /**
+   * 落ちた。**height (何m落ちたか) を外から与えられ、反応だけを答える** (2027-01-01 本人):
+   * 強着地か、体力がどうなったか、死ぬか。出来事は起きない (手を離した時に drop が出ている)
+   */
+  fell(height: number): { readonly ok: true; readonly player: Player; readonly notes: readonly Note[] } | { readonly ok: false; readonly rules: readonly RuleId[] } {
+    const o = this.#body.fell(height)
+    return o.ok ? { ok: true, player: new Player(o.body, this.#weapons, this.#held, this.#reloading), notes: o.notes } : o
+  }
+
+  /** はしごの上端に着いた (舞台が知っている事実)。登り切る動作で答える */
+  ladderTop(): Outcome {
+    return this.wrap(this.#body.ladderTop())
   }
 
   /** 吹き飛ばされて倒れる (爆風など) */

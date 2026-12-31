@@ -51,7 +51,7 @@ describe('状態 → 流す型', () => {
           // 最中の動作 (転がる・投げる・跳び越える) と、吹き飛ぶ・死ぬ
           for (const o of [player.roll(player.stance), player.use(), player.vault(false, player.stance), player.vault(true, player.stance), player.blast(), player.die(), player.sedate(100)]) has(then(player, o))
           // ぶら下がって待つ・横へ・登る・手を離す
-          const grabbing = then(player, player.change({ aiming: false }).player.hang(1))
+          const grabbing = then(player, player.change({ aiming: false }).player.hang())
           has(grabbing)
           const hanging = grabbing.finish()
           for (const b of [hanging, hanging.change({ gait: 'walk' }).player, then(hanging, hanging.climb()), then(hanging, hanging.drop())]) has(b)
@@ -191,17 +191,19 @@ describe('ローリング・手榴弾', () => {
   })
 
   test('はしご: 掴む ladder_mount → 登る ladder_climb (止まると 1 コマ目) → 登り切る ladder_top。間は武器を見せない (持ち方が無いとは言わない)', () => {
-    const mounting = Player.spawn(firstLoadout()).ladder(3)
+    const mounting = Player.spawn(firstLoadout()).ladder()
     if (!mounting.ok) throw new Error('掴めない')
     expect(poseOf(mounting.player)).toMatchObject({ clip: 'ladder_mount', missing: false, hold: null, holdMissing: false })
     const on = mounting.player.finish()
     expect(poseOf(on)).toMatchObject({ clip: 'ladder_climb', paused: 'start', hold: null })
     const climbing = on.change({ gait: 'walk' }).player
     expect(poseOf(climbing)).toMatchObject({ clip: 'ladder_climb', paused: null })
-    const top = climbing.tick(4).player
+    const topOutcome = climbing.ladderTop()
+    if (!topOutcome.ok) throw new Error('登り切れない')
+    const top = topOutcome.player
     expect(poseOf(top)).toMatchObject({ clip: 'ladder_top', hold: null })
     expect(poseOf(top.finish()).hold).toBe('standHold')
-    const grenade = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player.ladder(3)
+    const grenade = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player.ladder()
     if (!grenade.ok) throw new Error('掴めない')
     expect(poseOf(grenade.player)).toMatchObject({ grenade: false, holdMissing: false })
   })
@@ -239,7 +241,7 @@ describe('記録', () => {
     const aimed = handle(start(Player.spawn(firstLoadout())), { type: 'aim', held: true }).control
     const line = logLineOf(handle(aimed, { type: 'fire' }).entry)
     expect(line).toMatchObject({ command: '撃つ', outcomeText: 'succ', changes: ['残り: 30 → 29'] })
-    expect(stateLineOf(Player.spawn(firstLoadout()))).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし · 倒れ なし · 体力 100 · スタミナ 100')
+    expect(stateLineOf(Player.spawn(firstLoadout()), null)).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし · 倒れ なし · 体力 100 · スタミナ 100')
   })
 })
 

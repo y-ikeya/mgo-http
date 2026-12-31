@@ -36,7 +36,6 @@ import {
   checkRules,
   fallDamage,
   gripLimit,
-  LADDER_SPEED,
   situationsOf,
   STANCE_ACTS,
   type BodyRuleId,
@@ -98,10 +97,8 @@ interface State {
   readonly calm: number
   /** 体力 (0〜LIFE_MAX)。落ちて減り、0 で死ぬ */
   readonly life: number
-  /** ぶら下がっている縁から、足の下の床までの高さ (m)。手を離すとこれだけ落ちる。**ぶら下がっていなければ 0** (settle がそろえる) */
-  readonly below: number
-  /** はしごで、上端までの高さ (m)。登ると減り、0 で登り切る。**はしごに掴まっていなければ 0** (settle がそろえる) */
-  readonly above: number
+  // 縁から床までの高さ・はしご上端までの高さは持たない — 舞台の事実だから (2027-01-01 本人)。
+  // 何m落ちたかを与えられたら反応を答える (fell)。上端に着いたことを与えられたら登り切る (ladderTop)
 }
 
 /** 時間を進めた答え (体だけ)。その間に起きた出来事と、決まりで変えた所 (グリップが尽きて手が離れた、など) */
@@ -125,7 +122,7 @@ export class Body {
 
   /** 湧いた時の体。立って止まり、渡された種類の物を手に持つ (何を持つかは application が決め、Player が渡す) */
   static spawn(holding: Kind | null): Body {
-    return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, ends: null, down: 'none', stamina: STAMINA.max, grip: 0, sleepLeft: 0, calm: 0, life: LIFE_MAX, below: 0, above: 0 })
+    return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, ends: null, down: 'none', stamina: STAMINA.max, grip: 0, sleepLeft: 0, calm: 0, life: LIFE_MAX })
   }
 
   // Getters
@@ -169,14 +166,6 @@ export class Body {
   /** 体力 (0〜100) */
   get life(): number {
     return this.#s.life
-  }
-  /** 手を離したら落ちる高さ (m)。ぶら下がっていなければ null */
-  get above(): number | null {
-    return this.#s.stance === 'ladder' ? this.#s.above : null
-  }
-
-  get below(): number | null {
-    return this.#s.stance === 'hang' ? this.#s.below : null
   }
   /** 眠りの残り (秒)。眠っていなければ null */
   get sleepLeft(): number | null {
@@ -292,9 +281,10 @@ export class Body {
    * 縁にぶら下がる。**立ち・しゃがみから**。構えは解ける (手は縁に掛かる)。
    * **まず縁から体を落として手を掛ける (grab)** — 重心が落ちきるまでの一度きりの動作で、その間は何もできない
    * (2026-12-29 本人「ぶら下がる時に重心が下に落ちてない」)。終わるとぶら下がって待つ。
-   * below は縁から足の下の床までの高さ (m) — 縁という物が決めることなので、外から渡す。手を離したらこれだけ落ちる
+   * 縁から床までの高さは持たない — 縁という物 (舞台) が決めることだから。落ちた高さは、手を離した後に
+   * 外から与えられ、反応だけを答える (fell。2027-01-01 本人「落下した結果の反応だけを domain は語る」)
    */
-  hang(below: number): BodyOutcome {
+  hang(): BodyOutcome {
     const s = this.#s
     const rules = checkRules(s, 'hang')
     if (rules.length > 0) return refuse(rules)
@@ -303,14 +293,15 @@ export class Body {
       ...(s.aiming ? [{ rule: 'hanging', effect: 'adjusted', key: 'aiming' } as const] : []),
       ...(s.gait !== 'still' ? [{ rule: 'hanging', effect: 'adjusted', key: 'gait' } as const] : []),
     ]
-    return Body.#done({ ...s, stance: 'hang', aiming: false, gait: 'still', act: 'grab', below: Math.max(0, below) }, 'hang', notes)
+    return Body.#done({ ...s, stance: 'hang', aiming: false, gait: 'still', act: 'grab' }, 'hang', notes)
   }
 
   /**
    * はしごを (下で) 掴む。**立ち・しゃがみから**。構えは解け、動きは止まる (両手は桟に掛かる)。まず掴む動作 (ladderMount) で、
-   * 終わるとはしごに掴まって止まる。above ははしごの上端までの高さ (m) — はしごという物が決めることなので、外から渡す
+   * 終わるとはしごに掴まって止まる。上端までの高さと登る速さは持たない — はしごという物 (舞台) が決めることだから。
+   * 上端に着いたことは外から与えられ、登り切る動作で答える (ladderTop)
    */
-  ladder(above: number): BodyOutcome {
+  ladder(): BodyOutcome {
     const s = this.#s
     const rules = checkRules(s, 'ladder')
     if (rules.length > 0) return refuse(rules)
@@ -318,7 +309,7 @@ export class Body {
       ...(s.aiming ? [{ rule: 'on-ladder', effect: 'adjusted', key: 'aiming' } as const] : []),
       ...(s.gait !== 'still' ? [{ rule: 'on-ladder', effect: 'adjusted', key: 'gait' } as const] : []),
     ]
-    return Body.#done({ ...s, stance: 'ladder', aiming: false, gait: 'still', act: 'ladderMount', above: Math.max(0, above) }, 'ladder', notes)
+    return Body.#done({ ...s, stance: 'ladder', aiming: false, gait: 'still', act: 'ladderMount' }, 'ladder', notes)
   }
 
   /** (ぶら下がりから) 登る。終わるとしゃがむ */
@@ -327,15 +318,38 @@ export class Body {
   }
 
   /**
-   * (ぶら下がりから) 手を離す。終わると立つ。**下まで高ければ強着地して体力が減る** (dropHard、rules.ts の FALL)。
-   * 体力が 0 になる高さなら、着地してから死ぬ (dropFatal。終わると死んでいる)
+   * (ぶら下がりから) 手を離す。落ち始めるだけで、**着地の反応はまだ無い** — 何m落ちたかは舞台が知っていて、
+   * 与えられたら fell が答える (強着地・体力・死)。終わると立つ
    */
   drop(): BodyOutcome {
     const s = this.#s
     const rules = checkRules(s, 'climb')
     if (rules.length > 0) return refuse(rules)
-    const landed = landing(s)
-    return Body.#done(landed.state, landed.event, landed.notes)
+    return Body.#done({ ...s, act: 'drop' }, 'drop')
+  }
+
+  /**
+   * 落ちた。**height (何m落ちたか) を外から与えられ、反応だけを答える** (2027-01-01 本人):
+   * 下まで高ければ強着地して体力が減る (dropHard、rules.ts の FALL)。体力が 0 になる高さなら、
+   * まず着地する (dropFatal)。死ぬのはそれが終わった時 (finish)。
+   * 手を離した直後 (drop の最中で、まだぶら下がりの姿勢) でなければ断る — 反応は 1 回だけ。
+   * 足が着いたので姿勢は立つ (型はそのまま流れ、終わると AFTER の姿勢)
+   */
+  fell(height: number): { readonly ok: true; readonly body: Body; readonly notes: readonly Note[] } | { readonly ok: false; readonly rules: readonly BodyRuleId[] } {
+    const s = this.#s
+    if (s.act !== 'drop' || s.stance !== 'hang') return { ok: false, rules: ['not-falling'] }
+    const landed = landing(s, height)
+    return { ok: true, body: new Body(landed.state), notes: landed.notes }
+  }
+
+  /**
+   * はしごの上端に着いた。**着いたことは舞台が知っていて、外から与えられる** — domain は登り切る動作で答える。
+   * はしごに掴まって止まっている時でなければ断る。終わると縁の上に立つ (AFTER)
+   */
+  ladderTop(): BodyOutcome {
+    const s = this.#s
+    if (s.stance !== 'ladder' || s.act !== null) return refuse(['not-on-ladder'])
+    return Body.#done({ ...s, act: 'ladderTop', gait: 'still' }, 'ladderTop')
   }
 
   private leaveHang(act: 'climb'): BodyOutcome {
@@ -401,20 +415,16 @@ export class Body {
     if (s.stance === 'hang' && s.act !== 'climb' && s.act !== 'drop' && s.act !== 'dropHard' && s.act !== 'dropFatal') {
       const grip = s.grip + dt
       next = { ...next, grip }
-      // 手を掛けている途中は落とさない (掛け終わってから)。過ぎていたら、掛け終わった次の時間で落ちる
+      // 手を掛けている途中は落とさない (掛け終わってから)。過ぎていたら、掛け終わった次の時間で落ちる。
+      // 落ち始めるだけ — 何m落ちたかは舞台が知っていて、与えられたら fell が反応を答える
       if (s.act === null && grip >= gripLimit(s.stamina)) {
-        const landed = landing(next)
-        next = landed.state
-        events.push(landed.event)
-        notes.push({ rule: 'grip-out', effect: 'adjusted' }, ...landed.notes)
+        next = { ...next, act: 'drop' }
+        events.push('drop')
+        notes.push({ rule: 'grip-out', effect: 'adjusted' })
       }
     }
-    // はしごを登っている: 上端までの高さを減らし、着いたら登り切る (止まって、終わると縁の上に立つ)
-    if (s.stance === 'ladder' && s.act === null && s.gait === 'walk') {
-      const above = s.above - LADDER_SPEED * dt
-      next = above > 0 ? { ...next, above } : { ...next, above: 0, act: 'ladderTop', gait: 'still' }
-      if (above <= 0) events.push('ladderTop')
-    }
+    // はしごを登る進みは、ここでは進めない — 上端までの高さは舞台の事実だから。
+    // 上端に着いたら、外が ladderTop() で知らせる
     const calmNow = s.down === 'none' && s.stance === 'crouch' && s.gait === 'still' && s.act === null
     if (calmNow) {
       const calm = s.calm + dt
@@ -463,15 +473,16 @@ function cancels(s: State, doing: Doing): { state: State; note: Note } | null {
 }
 
 /**
- * ぶら下がりから手を離した時。下までの高さで、軽い着地 (drop) か強着地 (dropHard) か、体力がいくつ減るかが決まる (FALL)。
- * 体力が 0 になる高さなら、まず着地する (dropFatal)。死ぬのはそれが終わった時 (finish)
+ * 落ちた時の反応。落ちた高さ (height、外から与えられる) で、軽い着地 (drop) か強着地 (dropHard) か、
+ * 体力がいくつ減るかが決まる (FALL)。体力が 0 になる高さなら、まず着地する (dropFatal)。
+ * 死ぬのはそれが終わった時 (finish)。足が着いたので姿勢は立つ
  */
-function landing(s: State): { state: State; event: Event; notes: Note[] } {
-  const damage = fallDamage(s.below)
-  if (damage === 0) return { state: { ...s, act: 'drop' }, event: 'drop', notes: [] }
+function landing(s: State, height: number): { state: State; notes: Note[] } {
+  const damage = fallDamage(Math.max(0, height))
+  if (damage === 0) return { state: { ...s, stance: 'stand' }, notes: [] }
   const life = Math.max(0, s.life - damage)
   const notes: Note[] = [{ rule: 'fall', effect: 'adjusted' }]
-  return { state: { ...s, life, act: life > 0 ? 'dropHard' : 'dropFatal', gait: 'still' }, event: 'drop', notes }
+  return { state: { ...s, stance: 'stand', life, act: life > 0 ? 'dropHard' : 'dropFatal', gait: 'still' }, notes }
 }
 
 /** 吹き飛ばされて途中で終わったこと */
@@ -500,9 +511,7 @@ function settleExplained(s: State): { state: State; notes: Note[] } {
   }
   // 地面に足が着いたら (ぶら下がりでなくなったら)、ぶら下がった時間は数え直す
   const grip = s.stance === 'hang' ? s.grip : 0
-  const below = s.stance === 'hang' ? s.below : 0
-  const above = s.stance === 'ladder' ? s.above : 0
   // 動作が無ければ、終えた後の姿勢も無い
   const ends = s.act === null ? null : s.ends
-  return { state: { ...s, aiming, gait, grip, below, above, ends }, notes }
+  return { state: { ...s, aiming, gait, grip, ends }, notes }
 }

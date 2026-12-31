@@ -38,6 +38,8 @@ const RULE_TEXT: Record<RuleId, string> = {
   'busy-ladder': 'はしごを掴んでいる・登り切っている間はできない',
   'on-ladder': 'はしごの上では登る・止まるだけ (両手が塞がる)',
   'not-hanging': 'ぶら下がっていない',
+  'not-falling': '落ちていない (落下の反応は手を離した直後だけ)',
+  'not-on-ladder': 'はしごに掴まって止まっていない',
   'not-downed': '倒れていない',
   'busy-vault': '跳び越えている間はできない',
   'busy-grab': '手を掛けている間はできない (体が落ちきるまで)',
@@ -143,7 +145,7 @@ const ACT_TEXT: Record<Act, string> = {
 }
 
 /** 体の見える所を、名前と文の組にする */
-function facts(b: Player): Record<string, string> {
+function facts(b: Player, above: number | null): Record<string, string> {
   return {
     姿勢: STANCE_LABEL[b.stance],
     動き: GAIT_LABEL[b.gait],
@@ -157,14 +159,14 @@ function facts(b: Player): Record<string, string> {
     スタミナ: String(Math.floor(b.stamina)),
     // ぶら下がっている・眠っている時だけ出す (残り秒)
     ...(b.gripLeft !== null && { グリップ: `残り ${b.gripLeft.toFixed(1)} 秒` }),
-    ...(b.above !== null && { 上端まで: `${b.above.toFixed(1)}m` }),
+    ...(above !== null && { 上端まで: `${above.toFixed(1)}m` }),
     ...(b.sleepLeft !== null && { 眠り: `残り ${Math.ceil(b.sleepLeft)} 秒` }),
   }
 }
 
 export function logLineOf(entry: Entry): LogLine {
-  const before = facts(entry.before)
-  const after = facts(entry.after)
+  const before = facts(entry.before, entry.aboveBefore)
+  const after = facts(entry.after, entry.aboveAfter)
   return {
     command: commandText(entry),
     outcome: entry.outcome,
@@ -194,8 +196,8 @@ export function logged(entry: Entry): boolean {
 }
 
 /** 今の体を 1 行で (記録の欄のいちばん下) */
-export function stateLineOf(player: Player): string {
-  return Object.entries(facts(player))
+export function stateLineOf(player: Player, above: number | null): string {
+  return Object.entries(facts(player, above))
     .map(([k, v]) => `${k} ${v}`)
     .join(' · ')
 }

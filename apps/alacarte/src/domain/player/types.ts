@@ -17,7 +17,7 @@ export type Stance = (typeof STANCES)[number]
  * **リロードだけは長さを domain が持つ** (銃の決まり、weapon/specs.ts の reload)。時間で進み (Body.tick)、弾が移る位置を過ぎたら移る
  *
  * roll 転がる / throw 投げる / reload リロード / vault 跳び越える / vaultUp 乗り越える /
- * grab (縁から体を落として) 手を掛ける / climb (ぶら下がりから) 登る / drop (ぶら下がりから) 手を離して軽く着地する /
+ * grab (縁から体を落として) 手を掛ける / climb (ぶら下がりから) 登る / drop (ぶら下がりから) 手を離して落ちる (着地の反応は、落ちた高さを与えられて fell が答える) /
  * dropHard (ぶら下がりから) 手を離して強着地する (下まで高い時。体力が減る) /
  * dropFatal (ぶら下がりから) 手を離して強着地し、死ぬ (体力が 0 になる高さ。着地してから死ぬ) / standUp 起き上がる /
  * proneRise 伏せからしゃがむ / proneDown しゃがみから伏せる / proneStand 伏せから立つ / crouchStand しゃがみから立つ (姿勢の段で伏せ ⇔ しゃがみを変えた時。終わるまで姿勢は前のまま) /
