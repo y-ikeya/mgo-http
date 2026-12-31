@@ -141,6 +141,10 @@ export class Player {
   get act(): Act | null {
     return this.#body.act
   }
+  /** 最中の動作を終えた後の姿勢 (転がる・跳び越える時に頼まれた)。頼まれない動作なら null */
+  get actEnds(): Stance | null {
+    return this.#body.ends
+  }
   get down(): Down {
     return this.#body.down
   }
@@ -202,10 +206,11 @@ export class Player {
       aim: free('aiming') && kind !== null && AIMABLE.includes(kind),
       unaim: free('aiming'),
       use: kind === null ? null : { can: this.use().ok, event: USE[kind].event },
-      roll: this.roll().ok,
+      // 終わり方は始めた姿勢のまま、で問う (ほかの終わり方は application が頼む時に分かる)
+      roll: this.roll(body.stance).ok,
       reload: this.reload().ok,
-      vault: this.vault(false).ok,
-      vaultUp: this.vault(true).ok,
+      vault: this.vault(false, body.stance).ok,
+      vaultUp: this.vault(true, body.stance).ok,
       // 下までの高さは縁が決めること。手を掛けられるかには関わらないので 0 で問う
       hang: this.hang(0).ok,
       climb: this.climb().ok,
@@ -308,14 +313,17 @@ export class Player {
     return { player: new Player(body, weapons, this.#held, { elapsed, loaded }), events, notes: ticked.notes }
   }
 
-  /** 転がる。リロードの間なら、リロードは止まる (弾が移る位置の前なら移らない) */
-  roll(): Outcome {
-    return this.wrap(this.#body.roll())
+  /**
+   * 転がって、ends の姿勢で終える。リロードの間なら、リロードは止まる (弾が移る位置の前なら移らない)。
+   * どの姿勢で終われるかは始めた姿勢で決まる (今は始めた姿勢のまま)。どれを頼むかは application (ボタンの押し方)
+   */
+  roll(ends: Stance): Outcome {
+    return this.wrap(this.#body.roll(ends))
   }
 
-  /** 跳び越える (up: 上へ乗り越える) */
-  vault(up: boolean): Outcome {
-    return this.wrap(this.#body.vault(up))
+  /** 跳び越えて (up: 上へ乗り越えて)、ends の姿勢で終える (今は始めた姿勢のまま) */
+  vault(up: boolean, ends: Stance): Outcome {
+    return this.wrap(this.#body.vault(up, ends))
   }
 
   /** 縁にぶら下がる。below は縁から足の下の床までの高さ (m)。手を離したらこれだけ落ちる */

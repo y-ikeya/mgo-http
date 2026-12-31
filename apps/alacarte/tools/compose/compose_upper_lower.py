@@ -60,6 +60,8 @@ SWAY = {
 # (src_crouch_walk_grenade は、共有の crouch_unarmed を写して右手の指を握りにした物。2026-12-31 本人「granade の walk さ、なんか頭高くない？」)
 LOWER_ONLY = {
     'crouch_walk_grenade': ('src_crouch_walk_grenade', 'crouch_idle_grenade', 0.15),
+    # 素手のしゃがみ歩き (しゃがんで走る時も)。共有の型は頭が 42cm 上がった (2026-12-31 本人「素手のしゃがむが頭の高さ高いかも」)
+    'crouch_unarmed': ('glb_crouch_unarmed', 'crouch_idle_unarmed', 0.15),
 }
 # 型の始めと終わりを別の形にする → (元の型, 形の型 (1 コマ目), 腕を移し始めるコマ, 背骨・首を移し始めるコマ, 腕を元の型へ移し終えるコマ)。
 # 終わり: 移し始めのコマから最後のコマまで、骨の向きを smoothstep で移し、最後のコマで形の型にそろえる
@@ -79,6 +81,20 @@ TAIL = {
     # 素手・手榴弾のローリング。元の型は下の ARMS_FROM で作る (roll の体に DiveRoll の腕)
     'roll_unarmed': ('arms_roll_unarmed', 'idle_unarmed', 28, 40, 8, 8),
     'roll_grenade': ('arms_roll_grenade', 'idle_grenade', 28, 40, 8, 8),
+}
+# 全身の始めと終わりを別の形にする → (元の型, 始めの形の型, 終わりの形の型, 始めの形から元の型へ移し終えるコマ, 終わりの形へ移し始めるコマ)。
+# TAIL と違い、脚も含めて全部の骨を移す (しゃがむ形で始めて・終えるには脚の形も変わるから)。腰の高さは足の高さからの差で合わせる
+# (上へ乗り越える型は台の上で終わる)。前後左右の位置は元の型のまま。
+# しゃがんで転がる・跳び越えると、しゃがんで終わる (2026-12-31 本人「しゃがんだまま roll した場合は crouch で終わって欲しい」)。
+# 転がる型は 25 コマ目で腰が一番低く (0.19m)、そこから起き上がるので、22 コマ目からしゃがむ形へ移す。
+# 6 つ目を書くと、そのコマから後は頭を終わりの形の頭より上げない (腰を下げ、足は残して膝を曲げる)。
+# 形を移すだけだと起き上がりの勢いで頭が 1.18m (しゃがむ形より 21cm 上) まで上がった (2026-12-31 本人「後半でもっと立たないように」)
+EASE = {
+    'rifle_roll_crouch': ('glb_roll', 'rifle_crouch_relaxed', 'rifle_crouch_relaxed', 8, 22, 25),
+    'roll_unarmed_crouch': ('arms_roll_unarmed', 'crouch_idle_unarmed', 'crouch_idle_unarmed', 8, 22, 25),
+    'roll_grenade_crouch': ('arms_roll_grenade', 'crouch_idle_grenade', 'crouch_idle_grenade', 8, 22, 25),
+    'vault_crouch': ('glb_vault', 'rifle_crouch_relaxed', 'rifle_crouch_relaxed', 6, 26),
+    'vault_up_crouch': ('glb_vault_up', 'rifle_crouch_relaxed', 'rifle_crouch_relaxed', 6, 22),
 }
 # 体は 1 つの型、腕だけ別の型から借りる → (体の型, 腕の型, コマの対応 [(体のコマ, 腕のコマ)...], 右手の指の型 or None)。
 # 長さや進み方の違う型の腕を借りるので、手が床に着く・頭が一番低い・立ち上がる所でコマを対応させ、間は線形に割る。
@@ -409,6 +425,52 @@ def ease_tail(seq, end, arm_from, spine_from, arm_until=0, body_until=0):
     return out
 
 
+def foot_z(p):
+    mw = arm.matrix_world
+    return min((mw @ mat_of(p, f'mixamorig:{side}Foot').translation).z for side in ('Left', 'Right'))
+
+
+def ease_pose(seq, first, last, first_until, last_from, cap_from=0):
+    """全身を、1 コマ目は first の形に、最後のコマは last の形にする (間は smoothstep で元の型へ・から移す)"""
+    hips = 'mixamorig:Hips'
+    mw = arm.matrix_world
+    smooth = lambda t: t * t * (3 - 2 * t)
+    # 腰の高さは足からの差で持つ (台の上で終わる型もあるので)
+    z_first = (mw @ mat_of(first, hips).translation).z - foot_z(first) + foot_z(seq[0])
+    z_last = (mw @ mat_of(last, hips).translation).z - foot_z(last) + foot_z(seq[-1])
+    out = []
+    for i, p in enumerate(seq):
+        f = i + 1
+        a = 1 - smooth((f - 1) / (first_until - 1)) if f < first_until else 0.0
+        b = smooth((f - last_from) / max(1, len(seq) - last_from)) if f > last_from else 0.0
+        src = (mw @ mat_of(p, hips).translation)
+        q = dict(p)
+        for n in p:
+            r = p[n][1]
+            if a:
+                r = slerp_to(r, first[n][1], a)
+            if b:
+                r = slerp_to(r, last[n][1], b)
+            q[n] = (p[n][0], r)
+        z = src.z + (z_first - src.z) * a
+        z = z + (z_last - z) * b
+        want = mw.inverted() @ Vector((src.x, src.y, z))
+        delta = want - mat_of(q, hips).translation
+        l, r = q[hips]
+        q[hips] = (l + bones[hips].matrix_local.to_3x3().inverted() @ delta, r)
+        if cap_from and f >= cap_from:
+            over = head_z(q) - head_z(last)
+            if over > 0:
+                q = move_hips(q, -over, True)
+        if a or b:
+            # 形を移している間に脚の形が混ざって、床にめり込むことがある (転がり終わりで 6cm)。元の型より低くなった分だけ腰を上げる
+            sink = min(lowest([p]), lowest([first if a else last])) - lowest([q])
+            if sink > 0:
+                q = move_hips(q, sink, False)
+        out.append(q)
+    return out
+
+
 FINGER_BONES = {b.name for b in bones if under(b.name, 'mixamorig:RightHand') and b.name != 'mixamorig:RightHand'}
 
 
@@ -457,7 +519,7 @@ for name, (src, ref, slack) in HEAD_MATCH.items():
     print(f'HEAD {name}: 頭 {mean:.3f} → {after:.3f}m (構えない時 {ref_head:.3f}m)、腰を {dz * 100:+.1f}cm → {export(name, len(seq))}')
 MADE = {}
 for name, (body, arms, pairs, grip) in ARMS_FROM.items():
-    if ONLY and not any(TAIL.get(o, (None,))[0] == name for o in ONLY):
+    if ONLY and not any(TAIL.get(o, (None,))[0] == name or EASE.get(o, (None,))[0] == name for o in ONLY):
         continue
     MADE[name] = borrow_arms(read(body), read(arms), pairs, read(grip, [1])[0] if grip else None)
 for name, (src, end, arm_from, spine_from, *head) in TAIL.items():
@@ -466,6 +528,12 @@ for name, (src, end, arm_from, spine_from, *head) in TAIL.items():
     seq = ease_tail(MADE[src] if src in MADE else read(src), read(end, [1])[0], arm_from, spine_from, *head)
     write(name, seq)
     print(f'TAIL {name}: {len(seq)} コマ → {export(name, len(seq))}')
+for name, (src, first, last, first_until, last_from, *cap) in EASE.items():
+    if ONLY and name not in ONLY:
+        continue
+    seq = ease_pose(MADE[src] if src in MADE else read(src), read(first, [1])[0], read(last, [1])[0], first_until, last_from, *cap)
+    write(name, seq)
+    print(f'EASE {name}: {len(seq)} コマ → {export(name, len(seq))}')
 for name, (src, ref, rise) in LOWER_ONLY.items():
     if ONLY and name not in ONLY:
         continue

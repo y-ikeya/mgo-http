@@ -151,7 +151,7 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
     case 'reload':
       return to(tried(c, c.player.reload()))
     case 'vault':
-      return to(tried(c, c.player.vault(cmd.up)))
+      return to(tried(c, c.player.vault(cmd.up, endsOf(c.player))))
     case 'hang':
       return to(tried(c, c.player.hang(cmd.below)))
     case 'climb':
@@ -177,7 +177,7 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
     }
     case 'motion': {
       if (cmd.motion === 'roll') {
-        const o = c.player.roll()
+        const o = c.player.roll(endsOf(c.player))
         return to(tried(c, o), { rolling: o.ok || c.rolling })
       }
       const changed = c.player.change({ gait: cmd.motion })
@@ -201,11 +201,20 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       const reasons: Reason[] = [...aimed.reasons]
       if (c.aimHeld && aimed.player.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-act', effect: 'applied' })
       if (!c.rolling || act !== 'roll') return to({ player: aimed.player, reasons })
-      const again = aimed.player.roll()
+      const again = aimed.player.roll(endsOf(aimed.player))
       if (!again.ok) return to({ player: aimed.player, reasons: [...reasons, ...again.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] })
       return to({ player: again.player, reasons: [...reasons, { layer: 'application', rule: 'roll-again', effect: 'applied' }], events: [again.event] })
     }
   }
+}
+
+/**
+ * 転がる・跳び越える時に、どの姿勢で終えるかを頼む。**今は始めた姿勢のまま** (しゃがんで転がればしゃがんで終わる)。
+ * あり得る終わり方は domain の表 (ENDS)。ボタンの押し方で分けるのはここ — 長押しなら伏せて終わる、などは
+ * Command に押した長さを載せて、ここで分ける (2026-12-31 本人「application でローリング開始時の姿勢や押した秒数とかを分岐させる」)
+ */
+function endsOf(player: Player): Stance {
+  return player.stance
 }
 
 /**
@@ -225,6 +234,7 @@ function samePlayer(a: Player, b: Player): boolean {
   return (
     a.gait === b.gait &&
     a.stance === b.stance &&
+    a.actEnds === b.actEnds &&
     a.held === b.held &&
     a.aiming === b.aiming &&
     a.act === b.act &&

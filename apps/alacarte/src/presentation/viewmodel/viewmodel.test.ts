@@ -49,7 +49,7 @@ describe('状態 → 流す型', () => {
           const player = Player.spawn(firstLoadout()).change({ held, stance, gait, aiming }).player
           has(player)
           // 最中の動作 (転がる・投げる・跳び越える) と、吹き飛ぶ・死ぬ
-          for (const o of [player.roll(), player.use(), player.vault(false), player.vault(true), player.blast(), player.die(), player.sedate(100)]) has(then(player, o))
+          for (const o of [player.roll(player.stance), player.use(), player.vault(false, player.stance), player.vault(true, player.stance), player.blast(), player.die(), player.sedate(100)]) has(then(player, o))
           // ぶら下がって待つ・横へ・登る・手を離す
           const grabbing = then(player, player.change({ aiming: false }).player.hang(1))
           has(grabbing)
@@ -147,12 +147,22 @@ describe('明かり', () => {
 
 describe('ローリング・手榴弾', () => {
   test('転がっている間は型を 1 回流す (M4 は rifle_roll、素手は roll_unarmed、手榴弾は roll_grenade。終わったら domain の finish)。伏せていると押せない', () => {
-    const rolling = done(Player.spawn(firstLoadout()).roll())
+    const rolling = done(Player.spawn(firstLoadout()).roll('stand'))
     expect(poseOf(rolling)).toMatchObject({ clip: 'rifle_roll', once: true, missing: false })
-    expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'none' }).player.roll()))).toMatchObject({ clip: 'roll_unarmed', once: true, missing: false })
-    expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'grenade' }).player.roll()))).toMatchObject({ clip: 'roll_grenade', once: true, missing: false })
+    expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'none' }).player.roll('stand')))).toMatchObject({ clip: 'roll_unarmed', once: true, missing: false })
+    expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'grenade' }).player.roll('stand')))).toMatchObject({ clip: 'roll_grenade', once: true, missing: false })
     expect(previewOf(rolling, true).gaits.find((g) => g.id === 'roll')).toMatchObject({ on: true, off: false })
     expect(previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player, false).gaits.find((g) => g.id === 'roll')?.off).toBe(true)
+  })
+
+  test('しゃがんで転がる・跳び越えると、しゃがんで終わる型 (<型>_crouch)。終わるとしゃがみのまま', () => {
+    const crouched = (held: 'm4' | 'none' | 'grenade') => Player.spawn(firstLoadout()).change({ held, stance: 'crouch' }).player
+    expect(poseOf(done(crouched('m4').roll('crouch')))).toMatchObject({ clip: 'rifle_roll_crouch', missing: false })
+    expect(poseOf(done(crouched('none').roll('crouch')))).toMatchObject({ clip: 'roll_unarmed_crouch', missing: false })
+    expect(poseOf(done(crouched('grenade').roll('crouch')))).toMatchObject({ clip: 'roll_grenade_crouch', missing: false })
+    expect(poseOf(done(crouched('m4').vault(false, 'crouch')))).toMatchObject({ clip: 'vault_crouch', missing: false })
+    expect(poseOf(done(crouched('m4').vault(true, 'crouch')))).toMatchObject({ clip: 'vault_up_crouch', missing: false })
+    expect(done(crouched('m4').roll('crouch')).finish().stance).toBe('crouch')
   })
 
   test('手榴弾は構える (振りかぶって止まる) → 投擲 (投げる型を 1 回)。伏せは伏せて投げる型', () => {

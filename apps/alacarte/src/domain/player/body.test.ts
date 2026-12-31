@@ -18,7 +18,7 @@ describe('体だけ (残りは持たない)', () => {
 
   test('使う時の体側の因子だけを見る。構えていない・ローリング中は両方返る。残りは減らない', () => {
     expect(refused(spawn().useBody())).toEqual(['needs-aim'])
-    const rolling = after(spawn().roll())
+    const rolling = after(spawn().roll('stand'))
     expect(refused(rolling.useBody())).toEqual(['busy-roll', 'needs-aim'])
     expect(refused(spawn().change({ held: null }).body.useBody())).toEqual(['unarmed-no-use'])
     expect(after(spawn().change({ aiming: true }).body.useBody()).act).toBeNull()
@@ -27,7 +27,7 @@ describe('体だけ (残りは持たない)', () => {
   test('リロードの体側は状況だけ。銃かどうか・弾倉・予備は武器が断る', () => {
     expect(after(spawn().reloadBody()).act).toBe('reload')
     expect(after(spawn().change({ held: 'throwable' }).body.reloadBody()).act).toBe('reload')
-    expect(refused(after(spawn().roll()).reloadBody())).toEqual(['busy-roll'])
+    expect(refused(after(spawn().roll('stand')).reloadBody())).toEqual(['busy-roll'])
   })
 
   test('リロードは型の終わりでは終えず、reloaded() でだけ終わる', () => {

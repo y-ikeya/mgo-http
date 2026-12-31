@@ -32,6 +32,7 @@ import {
   STAMINA,
   USE,
   blockedRules,
+  checkEnds,
   checkRules,
   fallDamage,
   gripLimit,
@@ -83,6 +84,8 @@ interface State {
   readonly holding: Kind | null
   readonly aiming: boolean
   readonly act: Act | null
+  /** 最中の動作を終えた後の姿勢 (始める時に頼まれた。ENDS)。頼まれない動作・動作が無ければ null (settle がそろえる) */
+  readonly ends: Stance | null
   readonly down: Down
   /** スタミナ (0〜STAMINA.max)。麻酔で減り、0 で眠る */
   readonly stamina: number
@@ -119,7 +122,7 @@ export class Body {
 
   /** 湧いた時の体。立って止まり、渡された種類の物を手に持つ (何を持つかは application が決め、Player が渡す) */
   static spawn(holding: Kind | null): Body {
-    return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, down: 'none', stamina: STAMINA.max, grip: 0, sleepLeft: 0, calm: 0, life: LIFE_MAX, below: 0 })
+    return new Body({ gait: 'still', stance: 'stand', holding, aiming: false, act: null, ends: null, down: 'none', stamina: STAMINA.max, grip: 0, sleepLeft: 0, calm: 0, life: LIFE_MAX, below: 0 })
   }
 
   // Getters
@@ -143,6 +146,10 @@ export class Body {
   /** 最中の動作 (無ければ null) */
   get act(): Act | null {
     return this.#s.act
+  }
+  /** 最中の動作を終えた後の姿勢 (始める時に頼まれた)。頼まれない動作なら null */
+  get ends(): Stance | null {
+    return this.#s.ends
   }
   /** 倒れているか */
   get down(): Down {
@@ -242,21 +249,25 @@ export class Body {
     return s.act === 'reload' ? new Body({ ...s, act: null }) : this
   }
 
-  /** 転がる。**伏せたまま・構えたまま・できない状況では転がれない。リロードの間なら、リロードは止まる** */
-  roll(): BodyOutcome {
+  /**
+   * 転がって、ends の姿勢で終える。**伏せたまま・構えたまま・できない状況では転がれない。リロードの間なら、リロードは止まる**。
+   * 終われる姿勢は始めた姿勢で決まる (ENDS。今は始めた姿勢のまま)
+   */
+  roll(ends: Stance): BodyOutcome {
     const s = this.#s
-    const rules = checkRules(s, 'roll')
+    const rules = [...checkRules(s, 'roll'), ...checkEnds(s, 'roll', ends)]
     if (rules.length > 0) return refuse(rules)
     const cancelled = cancels(s, 'roll')
-    return Body.#done({ ...(cancelled?.state ?? s), act: 'roll' }, 'roll', cancelled ? [cancelled.note] : [])
+    return Body.#done({ ...(cancelled?.state ?? s), act: 'roll', ends }, 'roll', cancelled ? [cancelled.note] : [])
   }
 
-  /** 跳び越える (up: 上へ乗り越える)。**立ち・しゃがみから、構えていない時だけ** (mgo の movesTable と同じ) */
-  vault(up: boolean): BodyOutcome {
+  /** 跳び越えて (up: 上へ乗り越えて)、ends の姿勢で終える。**立ち・しゃがみから、構えていない時だけ** (mgo の movesTable と同じ) */
+  vault(up: boolean, ends: Stance): BodyOutcome {
     const s = this.#s
-    const rules = checkRules(s, 'vault')
+    const act = up ? 'vaultUp' : 'vault'
+    const rules = [...checkRules(s, 'vault'), ...checkEnds(s, act, ends)]
     if (rules.length > 0) return refuse(rules)
-    return Body.#done({ ...s, act: up ? 'vaultUp' : 'vault' }, up ? 'vaultUp' : 'vault')
+    return Body.#done({ ...s, act, ends }, act)
   }
 
   /**
@@ -395,7 +406,7 @@ export class Body {
   finish(): Body {
     const s = this.#s
     if (s.act === null || s.act === 'reload') return this
-    const stance = AFTER[s.act] ?? s.stance
+    const stance = s.ends ?? AFTER[s.act] ?? s.stance
     // 起き上がりが終われば倒れていない。落ちて死ぬところが終われば (着地した後で) 死んでいる
     const down: Down = s.act === 'standUp' ? 'none' : s.act === 'dropFatal' ? 'dead' : s.down
     return new Body({ ...s, stance, down, act: null, gait: s.act === 'dropFatal' ? 'still' : s.gait })
@@ -451,5 +462,7 @@ function settleExplained(s: State): { state: State; notes: Note[] } {
   // 地面に足が着いたら (ぶら下がりでなくなったら)、ぶら下がった時間は数え直す
   const grip = s.stance === 'hang' ? s.grip : 0
   const below = s.stance === 'hang' ? s.below : 0
-  return { state: { ...s, aiming, gait, grip, below }, notes }
+  // 動作が無ければ、終えた後の姿勢も無い
+  const ends = s.act === null ? null : s.ends
+  return { state: { ...s, aiming, gait, grip, below, ends }, notes }
 }

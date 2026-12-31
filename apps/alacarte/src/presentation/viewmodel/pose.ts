@@ -74,7 +74,18 @@ const standIn = (clip: string): Entry => ({ standIn: clip })
  * どれも始めと終わりを持ち物ごとの立つ形にした alacarte の型 (tools/compose の TAIL。続けて転がっても頭が跳ばない)。
  * M4 は rifle_roll。素手・手榴弾は、体は roll、腕は Mixamo の DiveRoll から借りた roll_unarmed・roll_grenade
  */
-const ROLL = (kind: Player['kind']): Entry => ({ gun: 'rifle_roll', throwable: 'roll_grenade', none: 'roll_unarmed' } as const)[kind ?? 'none']
+const ROLL_BY_KIND = { gun: 'rifle_roll', throwable: 'roll_grenade', none: 'roll_unarmed' } as const
+/**
+ * 始めた姿勢 → 終える姿勢 (domain の ENDS) ごとの型。しゃがんで転がってしゃがんで終わるのは、始めと終わりをしゃがんで止まる形に
+ * そろえた <型>_crouch (tools/compose の TAIL、2026-12-31 本人「しゃがんだまま roll した場合は crouch で終わって欲しい」)。
+ * 表に無い組み合わせは、立って転がる型を代わりに流して知らせる
+ */
+const ROLL_BY_ENDS: Partial<Record<string, (base: string) => string>> = { 'stand>stand': (b) => b, 'crouch>crouch': (b) => `${b}_crouch` }
+const ROLL = (player: Player): Entry => {
+  const base = ROLL_BY_KIND[player.kind ?? 'none']
+  const name = ROLL_BY_ENDS[`${player.stance}>${player.actEnds ?? player.stance}`]
+  return name ? name(base) : standIn(base)
+}
 
 /**
  * M4 を持っている時。rifle_*_relaxed は 1 コマだけの構えの型 (止まっている時)。
@@ -153,7 +164,8 @@ const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch
  * 下まで高い時の強着地 (dropHard) は hang_release_hard (alacarte だけの型、2026-12-30)。手を離して足が着いたら深くかがんで堪え、起き上がって立つ。
  * 落ちて死ぬ時 (dropFatal) は hang_release_fatal。着地して堪え、しゃがんで死ぬ型 (crouch_death) の始めの形で終わる — 終わると
  * domain がしゃがみで死んでいるにするので、そのまま crouch_death が流れて崩れる (2026-12-30 本人「しっかり着地した上で死んで欲しい」)。
- * 起き上がるは stand_front (仰向けから起きる。mgo の STAND_CLIP、2.4 秒)
+ * 起き上がるは stand_front (仰向けから起きる。mgo の STAND_CLIP、2.4 秒)。
+ * しゃがんで跳び越えてしゃがんで終わる時は vault_crouch・vault_up_crouch (始めと終わりをしゃがんで止まる形にそろえた alacarte の型)
  */
 /**
  * 伏せ ⇔ しゃがみ (alacarte の型、2026-12-31)。M4 は伏せからしゃがむ Prone2Crouch、しゃがみから伏せるは同じ型を逆に並べた物。
@@ -195,7 +207,8 @@ const tableOf = (player: Player): Table => {
 const actEntry = (player: Player): Entry | null => {
   const act = player.act
   if (act === null) return null
-  if (act === 'roll') return ROLL(player.kind)
+  if (act === 'roll') return ROLL(player)
+  if ((act === 'vault' || act === 'vaultUp') && player.stance === 'crouch' && player.actEnds === 'crouch') return `${MOVE_ACTS[act]}_crouch`
   if (act === 'throw') return { prone: 'prone_throw_release', crouch: 'throw_release_crouch' }[player.stance as string] ?? 'throw_release'
   if (act === 'reload') return player.stance === 'hang' ? null : RELOAD[player.stance]
   if (act === 'proneRise' || act === 'proneDown') return PRONE_ACTS[player.kind ?? 'none'][act]

@@ -28,6 +28,8 @@ const RULE_TEXT: Record<RuleId, string> = {
   'vault-stance': '跳び越えるのは立ち・しゃがみから',
   'hang-needs-grab': 'ぶら下がるのは縁に手を掛けてから (物の段の「ぶら下がる」)',
   'no-vault-aiming': '構えたままは跳び越えられない',
+  'roll-end': 'その姿勢からは、その姿勢で転がり終われない',
+  'vault-end': 'その姿勢からは、その姿勢で跳び越え終われない',
   'hang-stance': 'ぶら下がるのは立ち・しゃがみから',
   'not-hanging': 'ぶら下がっていない',
   'not-downed': '倒れていない',

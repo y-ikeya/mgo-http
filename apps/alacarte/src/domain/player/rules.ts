@@ -32,6 +32,10 @@ export type BodyRuleId =
   | 'vault-stance'
   /** NEEDS: 構えたまま跳び越えられない */
   | 'no-vault-aiming'
+  /** ENDS: 転がり始めた姿勢からは、頼まれた姿勢で終われない */
+  | 'roll-end'
+  /** ENDS: 跳び越え始めた姿勢からは、頼まれた姿勢で終われない */
+  | 'vault-end'
   /** ENTERED_BY_ACT: 姿勢を変えるだけではぶら下がれない (縁に手を掛ける動作でだけ入る) */
   | 'hang-needs-grab'
   /** NEEDS: ぶら下がるのは立ち・しゃがみから */
@@ -160,10 +164,23 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
 export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['roll', 'held'] }
 
 /**
- * 動作が終わった後の姿勢 (変わらない動作は書かない)。跳び越え・手を離す・起き上がるは立って終わる。
+ * 動作が終わった後の姿勢 (変わらない動作・終わり方を頼む動作 (ENDS) は書かない)。手を離す・起き上がるは立って終わる。
  * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
  */
-export const AFTER: Partial<Record<Act, Stance>> = { vault: 'stand', vaultUp: 'stand', climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone' }
+export const AFTER: Partial<Record<Act, Stance>> = { climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone' }
+
+/**
+ * **終わり方を頼む動作の、あり得る終わり方** (始めた姿勢 → 終われる姿勢)。どれで終えるかは、始める時に頼まれる
+ * (ボタンの押し方・始めた姿勢で分けるのは application。2026-12-31 本人「domain にありうるパターンをステートマシーン的な感じで、
+ * application で実際にローリング開始時の姿勢や押した秒数とかを分岐させる」)。
+ * 今は始めた姿勢のまま終わるだけ (しゃがんで転がる・跳び越えると、しゃがんで終わる。2026-12-31 本人「そのまま crouch で終わって欲しい」)。
+ * 長押しで伏せて終わる、などはここに行を足す。書いていない始めの姿勢は、NEEDS の姿勢の決まり (roll-stance など) が断る
+ */
+export const ENDS: Partial<Record<Act, { readonly rule: BodyRuleId; readonly from: Partial<Record<Stance, readonly Stance[]>> }>> = {
+  roll: { rule: 'roll-end', from: { stand: ['stand'], crouch: ['crouch'] } },
+  vault: { rule: 'vault-end', from: { stand: ['stand'], crouch: ['crouch'] } },
+  vaultUp: { rule: 'vault-end', from: { stand: ['stand'], crouch: ['crouch'] } },
+}
 
 /**
  * **姿勢を変えるだけで、動作になる組み合わせ** (前の姿勢 → 頼まれた姿勢)。伏せ ⇔ しゃがみは時間がかかる
@@ -317,6 +334,15 @@ export function lackingRules(s: { readonly stance: Stance; readonly aiming: bool
 }
 
 /** 体側でできない決まり全部。状況 (BLOCKED_BY) を先に、要ること (NEEDS) を後に並べる (順序は表示のためだけ) */
+/**
+ * 頼まれた終わり方 (ends) で終われるか (ENDS)。始めた姿勢が表に無ければ見ない (姿勢の決まりが先に断る)
+ */
+export function checkEnds(s: { readonly stance: Stance }, act: Act, ends: Stance): BodyRuleId[] {
+  const row = ENDS[act]
+  const allowed = row?.from[s.stance]
+  return row && allowed && !allowed.includes(ends) ? [row.rule] : []
+}
+
 export function checkRules(
   s: { readonly down: Down; readonly stance: Stance; readonly act: Act | null; readonly aiming: boolean },
   doing: Doing,

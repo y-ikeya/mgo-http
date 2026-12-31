@@ -141,6 +141,16 @@ describe('リロード', () => {
 describe('跳び越える・ぶら下がる・吹き飛ぶ', () => {
   const why2 = (c: Control, cmd: Command) => handle(c, cmd).entry.reasons.map((r) => `${r.layer}:${r.rule}`)
 
+  test('しゃがんで跳び越える・転がると、しゃがんで終わる (始めた姿勢のまま終えるよう頼む)。立ちなら立って終わる', () => {
+    const crouched = run(start(Player.spawn(firstLoadout()), false), { type: 'stance', stance: 'crouch' })
+    for (const cmd of [{ type: 'vault', up: false }, { type: 'vault', up: true }, { type: 'motion', motion: 'roll' }] as const) {
+      const going = run(crouched, cmd)
+      expect(going.player.actEnds).toBe('crouch')
+      expect(run(going, { type: 'actDone' }).player.stance).toBe('crouch')
+      expect(run(start(Player.spawn(firstLoadout()), false), cmd, { type: 'actDone' }).player.stance).toBe('stand')
+    }
+  })
+
   test('跳び越えている間に押した構えは、跳び越え終わってから効く (aim-after-act)', () => {
     let c = run(start(Player.spawn(firstLoadout()), false), { type: 'vault', up: false })
     expect(why2(c, { type: 'aim', held: true })).toEqual(['domain:busy-vault', 'application:aim-after-act'])
