@@ -37,16 +37,16 @@ TABLE = {
     # しゃがんで投げる。今までは立って投げる throw_release を流していて、投げる間だけ立ち上がっていた (本人「crouch しながら granade を throw できてないよ」)
     'throw_release_crouch': ('throw_release', '*', 'crouch_idle_grenade'),
     # しゃがんでリロードする。今までは立ちの reload を流していて、リロードの間だけ立ち上がっていた (本人「しゃがんでリロードやって」)
-    'reload_crouch': ('glb_reload', '*', 'glb_rifle_crouch_relaxed'),
+    'reload_crouch': ('glb_reload', '*', 'rifle_crouch_relaxed'),
     # M4 を構えて動く (2026-12-31)。元は共有の glb の型 (import_glb_clips.py で glb_<名前> に写す)。伏せて這うのは腕で這うので混ぜない
     'rifle_aim_walk': ('glb_rifle_aim', 1, 'glb_walk'),
     'rifle_aim_run': ('glb_rifle_aim', 1, 'glb_relaxed_run'),
-    'rifle_crouch_aim_walk': ('glb_rifle_crouch_aim', 1, 'glb_crouch_f', 0.15),
-    'rifle_crouch_aim_run': ('glb_rifle_crouch_aim', 1, 'glb_rifle_crouch_run', 0.15),
+    'rifle_crouch_aim_walk': ('rifle_crouch_aim', 1, 'glb_crouch_f', 0.15),
+    'rifle_crouch_aim_run': ('rifle_crouch_aim', 1, 'glb_rifle_crouch_run', 0.15),
     # M4 を持って立って歩く (構えていない)。今までは素手の walk を代わりに流していた (本人「m4 の stand walk ってまだないの？」)
     'rifle_walk': ('glb_rifle_relaxed_idle', 1, 'glb_walk'),
     # M4 を持ってしゃがんで歩く (構えていない)。今までは素手の crouch_f を代わりに流していた
-    'rifle_crouch_walk': ('glb_rifle_crouch_relaxed', 1, 'glb_crouch_f', 0.15),
+    'rifle_crouch_walk': ('rifle_crouch_relaxed', 1, 'glb_crouch_f', 0.15),
 }
 # 胸の揺れを別の型から借りる → 揺れの型。上の混ぜ方だと胸は 1 コマの向きのまま止まるので、揺れの型の胸が
 # 平均の向きからどれだけ回っているか (骨格の空間) を、コマごとに胸の向きへ足す。腕は胸に付いているので M4 も一緒に揺れる。
@@ -88,6 +88,26 @@ TAIL = {
 ARMS_FROM = {
     'arms_roll_unarmed': ('glb_roll', 'mx_dive_roll', [(1, 1), (19, 37), (37, 67), (48, 79)], None),
     'arms_roll_grenade': ('glb_roll', 'mx_dive_roll', [(1, 1), (19, 37), (37, 67), (48, 79)], 'idle_grenade'),
+}
+# 床に着ける → 元の型。腰を上下に一定量ずらし、体の一番低い所 (型の全コマで一番低い所) を、立って待つ型 (GROUND_REF) の
+# 一番低い所にそろえる。動きの形は変えない (宿題 2。しゃがんで構えると 7cm めり込み、伏せは 6cm 浮いていた。2026-12-31 本人 OK)
+GROUND_REF = 'idle_unarmed'
+GROUND = {
+    'rifle_crouch_relaxed': 'glb_rifle_crouch_relaxed',
+    'rifle_crouch_aim': 'glb_rifle_crouch_aim',
+    'rifle_prone_relaxed': 'glb_rifle_prone_relaxed',
+    'rifle_prone_aim': 'glb_rifle_prone_aim',
+    'rifle_aim': 'glb_rifle_aim',
+    'prone_throw_windup': 'glb_prone_throw_windup',
+    'prone_throw_release': 'glb_prone_throw_release',
+    'prone_death': 'glb_prone_death',
+}
+# 構えの出し入れで頭を動かさない → (元の型, 構えない時の型, 許す差 (m))。頭 (全コマの平均) が構えない時の型の 1 コマ目より
+# 許す差を超えて低ければ、足を床に残したまま膝を伸ばして腰を上げる (宿題 6。3cm 以内。立って構える今の型が基準)。
+# 伏せて振りかぶる型は、肘を突いて上半身を起こすのが動きなので外す (2026-12-31 本人)
+HEAD_MATCH = {
+    'rifle_aim': ('rifle_aim', 'glb_rifle_relaxed_idle', 0.03),
+    'throw_windup': ('throw_windup', 'idle_grenade', 0.03),
 }
 # 作る型を名前で絞る (引数の 2 つ目から。無ければ全部)
 ONLY = set(argv[1:])
@@ -223,6 +243,38 @@ def lower_hips(seq, ref_head, rise):
         reach_legs(p, legs)
         out.append(p)
     return out, drop
+
+
+def move_hips(p, dz, keep_feet):
+    """腰を世界の上へ dz 動かす。keep_feet なら足を元の位置・向きに残して膝で届かせる"""
+    p = dict(p)
+    legs = legs_of(p) if keep_feet else None
+    hips = bones['mixamorig:Hips']
+    up = arm.matrix_world.inverted().to_3x3() @ Vector((0, 0, dz))
+    l, r = p[hips.name]
+    p[hips.name] = (l + hips.matrix_local.to_3x3().inverted() @ up, r)
+    if keep_feet:
+        reach_legs(p, legs)
+    return p
+
+
+def lowest(seq):
+    """体 (肉) の一番低い所の世界の高さ。全コマで一番低い所"""
+    body = next(o for o in arm.children if o.type == 'MESH')
+    keep_act = arm.animation_data.action
+    arm.animation_data.action = None
+    low = 1e9
+    for p in seq:
+        for n, (l, r) in p.items():
+            pb[n].location, pb[n].rotation_quaternion = l, r
+        bpy.context.view_layer.update()
+        ev = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        m = ev.to_mesh()
+        mw = ev.matrix_world
+        low = min(low, min((mw @ v.co).z for v in m.vertices))
+        ev.to_mesh_clear()
+    arm.animation_data.action = keep_act
+    return low
 
 
 def legs_of(p):
@@ -381,6 +433,28 @@ def borrow_arms(body, arms, pairs, grip):
     return out
 
 
+if any(n in GROUND for n in ONLY) or not ONLY:
+    floor = lowest(read(GROUND_REF, [1]))
+for name, src in GROUND.items():
+    if ONLY and name not in ONLY:
+        continue
+    seq = read(src)
+    dz = floor - lowest(seq)
+    seq = [move_hips(p, dz, False) for p in seq]
+    write(name, seq)
+    print(f'GROUND {name}: {len(seq)} コマ、腰を {dz * 100:+.1f}cm → {export(name, len(seq))}')
+for name, (src, ref, slack) in HEAD_MATCH.items():
+    if ONLY and name not in ONLY:
+        continue
+    seq = read(src)
+    ref_head = head_z(read(ref, [1])[0])
+    mean = sum(head_z(p) for p in seq) / len(seq)
+    dz = max(0.0, (ref_head - slack) - mean)
+    if dz > 0:
+        seq = [move_hips(p, dz, True) for p in seq]
+    after = sum(head_z(p) for p in seq) / len(seq)
+    write(name, seq)
+    print(f'HEAD {name}: 頭 {mean:.3f} → {after:.3f}m (構えない時 {ref_head:.3f}m)、腰を {dz * 100:+.1f}cm → {export(name, len(seq))}')
 MADE = {}
 for name, (body, arms, pairs, grip) in ARMS_FROM.items():
     if ONLY and not any(TAIL.get(o, (None,))[0] == name for o in ONLY):

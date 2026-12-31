@@ -18,7 +18,7 @@
 | `throw_release_crouch` | しゃがんで投げる。混ぜる道具で上半身は `throw_release` をコマごとに、下半身は `crouch_idle_grenade` の 1 コマ目で止めた。今までは立って投げる型を流していて、投げる間だけ立ち上がっていた | 上の型から |
 | `rifle_aim_walk`・`rifle_aim_run`・`rifle_crouch_aim_walk`・`rifle_crouch_aim_run` | M4 を構えて動く。`tools/compose/compose_upper_lower.py` が作る: 上半身は `rifle_aim`・`rifle_crouch_aim`、下半身は `walk`・`relaxed_run`・`crouch_f`・`rifle_crouch_run` (どれも共有の glb の型を `tools/compose/import_glb_clips.py` で `glb_<名前>` に写した物)。**しゃがんで構えて歩くは頭が 24cm 上がったので、腰を下げて膝を曲げ 15cm に抑えた** (表の「頭の上がり」) | 共有の `soldier.glb` |
 | `rifle_roll` | M4 を持って転がる。共有の `roll` は起き上がりで M4 を目の高さに構えるので、混ぜる道具 (TAIL) で、腕は 28 コマ目から、背骨・首は 40 コマ目から `rifle_relaxed_idle` の形へ移し、最後のコマでそろえた。**始めも元は構えている (手が 1.25m) ので、1 コマ目は腕を `rifle_relaxed_idle` の形にし、8 コマ目までに元の型の腕へ移した**。体 (腰の位置・向き、背骨・首) も同じく 1 コマ目を立つ形にし、8 コマ目までに元の型へ移す (足は元の位置に残して膝で合わせる)。元は前かがみ (頭 1.30m) で始まり、続けて転がると頭が跳んだ。終わりも腰の向きと高さを 40 コマ目から立つ形へ移した | 共有の `soldier.glb` |
-| `reload_crouch` | しゃがんでリロードする。混ぜる道具で上半身は `reload` をコマごとに、下半身は `rifle_crouch_relaxed` で止めた。今までは立ちの `reload` を流していて、リロードの間だけ立ち上がっていた | 共有の `soldier.glb` |
+| `reload_crouch` | しゃがんでリロードする。混ぜる道具で上半身は `reload` をコマごとに、下半身は `rifle_crouch_relaxed` (床に着けた写し) で止めた。今までは立ちの `reload` を流していて、リロードの間だけ立ち上がっていた | 共有の `soldier.glb` |
 | `roll_unarmed`・`roll_grenade` | 素手・手榴弾で転がる。体は共有の `roll`、腕は Mixamo の DiveRoll (`tools/raw/DiveRoll.fbx`。跳び込む型なので体は使わない) から借りた。手が床に着く・頭が一番低い・立ち上がる所でコマを対応させた (混ぜる道具の ARMS_FROM)。始めと終わりは `rifle_roll` と同じく立つ形 (`idle_unarmed`・`idle_grenade`) にそろえた。手榴弾は右手の指を握ったまま | 共有の `soldier.glb`・Mixamo |
 | `rifle_walk` | M4 を持って立って歩く (構えていない)。混ぜる道具で上半身は `rifle_relaxed_idle`、下半身は `walk`。今までは素手の `walk` を代わりに流していた。胸は `walk_grenade` の揺れを足の運びに合わせて借りる (肩と M4 も揺れる) | 共有の `soldier.glb` |
 | `rifle_crouch_walk` | M4 を持ってしゃがんで歩く (構えていない)。混ぜる道具で上半身は `rifle_crouch_relaxed`、下半身は `crouch_f`。頭の上がりは 15cm に抑えた。胸は手榴弾のしゃがみ歩きの揺れを借りる | 共有の `soldier.glb` |
@@ -28,3 +28,5 @@
 書き出しは Blender から (2026-12-30)。体の形と絵は入れない (骨格だけ選んで書き出す)。
 
 X Bot は体つきを soldier の骨に合わせて作り直した体 (`../bodies/soldier_xbot.glb`) を使うので、ここの型がそのまま合う。
+| `rifle_crouch_relaxed`・`rifle_crouch_aim`・`rifle_prone_relaxed`・`rifle_prone_aim`・`rifle_aim`・`prone_throw_windup`・`prone_throw_release`・`prone_death` | 床に着けた (宿題 2)。混ぜる道具 (GROUND) が腰を上下に一定量ずらし、体の一番低い所を立って待つ型 (`idle_unarmed`) にそろえる。動きの形は変えない。元はしゃがんで構えると 7cm・しゃがむと 4cm・伏せて投げると 11〜16cm・伏せて死ぬと 7〜14cm めり込み、伏せは 6cm・立って構えると 3cm 浮いていた | 共有の `soldier.glb` |
+| `rifle_aim`・`throw_windup` (頭) | 構えの出し入れで頭を動かさない (宿題 6、3cm 以内)。混ぜる道具 (HEAD_MATCH) が、足を床に残したまま膝を伸ばして腰を上げ、頭の平均を構えない時 (`rifle_relaxed_idle`・`idle_grenade`) の 3cm 下までにした (`rifle_aim` +1.9cm、`throw_windup` +1.6cm)。しゃがみ・伏せの M4 は床を直すと 3cm 以内に収まった。伏せて振りかぶる型は、肘を突いて上半身を起こすのが動きなので外した (2026-12-31 本人) | 上の型から |
