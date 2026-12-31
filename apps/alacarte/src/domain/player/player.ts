@@ -321,6 +321,15 @@ export class Player {
     return this.wrap(this.#body.roll(ends))
   }
 
+  /**
+   * 転がっている間に、終わり方を変える (長押しで伏せて終わる、など。どれを頼むかは application)。
+   * 出来事は起きない (型は流れたまま、終わりの形だけが変わる)
+   */
+  endAs(ends: Stance): { readonly ok: true; readonly player: Player } | { readonly ok: false; readonly rules: readonly RuleId[] } {
+    const o = this.#body.endAs(ends)
+    return o.ok ? { ok: true, player: new Player(o.body, this.#weapons, this.#held, this.#reloading) } : o
+  }
+
   /** 跳び越えて (up: 上へ乗り越えて)、ends の姿勢で終える (今は始めた姿勢のまま) */
   vault(up: boolean, ends: Stance): Outcome {
     return this.wrap(this.#body.vault(up, ends))

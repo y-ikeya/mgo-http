@@ -261,6 +261,17 @@ export class Body {
     return Body.#done({ ...(cancelled?.state ?? s), act: 'roll', ends }, 'roll', cancelled ? [cancelled.note] : [])
   }
 
+  /**
+   * 最中の動作 (転がる) の終わり方を変える。**終われる姿勢は始めた姿勢で決まる** (ENDS)。最中でなければ断る (no-end-to-change)
+   */
+  endAs(ends: Stance): { readonly ok: true; readonly body: Body } | { readonly ok: false; readonly rules: readonly BodyRuleId[] } {
+    const s = this.#s
+    if (s.act !== 'roll') return { ok: false, rules: ['no-end-to-change'] }
+    const rules = checkEnds(s, s.act, ends)
+    if (rules.length > 0) return { ok: false, rules }
+    return { ok: true, body: new Body({ ...s, ends }) }
+  }
+
   /** 跳び越えて (up: 上へ乗り越えて)、ends の姿勢で終える。**立ち・しゃがみから、構えていない時だけ** (mgo の movesTable と同じ) */
   vault(up: boolean, ends: Stance): BodyOutcome {
     const s = this.#s

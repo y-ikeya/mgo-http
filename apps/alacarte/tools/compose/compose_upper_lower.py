@@ -96,6 +96,44 @@ EASE = {
     'vault_crouch': ('glb_vault', 'rifle_crouch_relaxed', 'rifle_crouch_relaxed', 6, 26),
     'vault_up_crouch': ('glb_vault_up', 'rifle_crouch_relaxed', 'rifle_crouch_relaxed', 6, 22),
 }
+# 型をつなぐ → (前の型, 重ね始めるコマ, 後ろの型[, 後ろの型を使い始めるコマ, 重ねるコマ数, 後ろの型の速さ, 終わりの形])。
+# 前の型の「重ね始めるコマ」から、後ろの型と両方を動かしたまま重ねて移す。後ろの型は足の真ん中を前の型にそろえる。
+# 終わりの形を書くと、最後の 10 コマでその型の 1 コマ目へ移す (終わって止まる型へ跳ばない)。
+# 長押しで伏せて終わる転がり (application の ROLL_HOLD、2026-12-31 本人「ローリングから prone は？」「ローリングの勢いのまま伏せる」
+# 「head がナチュラルに Z 軸と前後に動いてるか、急に止まったり上下が急にガクガクしたりしてないか」): 転がりの 28 コマ目 (起き上がる
+# 途中、頭 0.65m) から 12 コマ、しゃがみから伏せる型の 9 コマ目から 1.25 倍で重ねる。頭は 0.94m までしか上がらない。
+# 前は止まった形 (転がりの 32 コマ目) から移していて、継ぎ目で前へ進む速さが 1/3 に落ち、上下も 3 コマ止まった。
+# 伏せる型は別の場所で焼かれていて、そろえないと頭が前へ 4m 跳んだ (試写は腰の前後左右を固定するので見えない。mgo の運び方だと跳ぶ)。
+# 伏せて止まる型へ移る所で頭が前後に 15cm 跳んだので、終わりの形をそろえる。
+# 転がりの途中で型が替わって同じ時間から続けるので、前の型は替わる前の型 (立ち: rifle_roll など、しゃがみ: <型>_crouch) そのもの。
+# 転がりの終わりを伏せる形へ直に移すと、膝を突いて後ろへ伸びた脛が床に潜って体が持ち上がり、頭が 1.4m まで上がった
+CHAIN = {
+    'rifle_roll_prone': ('rifle_roll', 28, 'crouch_to_prone', 9, 12, 1.25, 'rifle_prone_relaxed'),
+    'roll_unarmed_prone': ('roll_unarmed', 28, 'crouch_to_prone_unarmed', 9, 12, 1.25, 'glb_crawl_f'),
+    'roll_grenade_prone': ('roll_grenade', 28, 'crouch_to_prone_grenade', 9, 12, 1.25, 'crawl_f_grenade'),
+    'rifle_roll_crouch_prone': ('rifle_roll_crouch', 28, 'crouch_to_prone', 9, 12, 1.25, 'rifle_prone_relaxed'),
+    'roll_unarmed_crouch_prone': ('roll_unarmed_crouch', 28, 'crouch_to_prone_unarmed', 9, 12, 1.25, 'glb_crawl_f'),
+    'roll_grenade_crouch_prone': ('roll_grenade_crouch', 28, 'crouch_to_prone_grenade', 9, 12, 1.25, 'crawl_f_grenade'),
+}
+# 立ち上がる → (前の型, 重ね始めるコマ, 立って待つ型, 腕の作り方)。元は Mixamo の Crouch2Standing (tools/raw/Crouch2Standing.fbx、
+# Prone2Crouch と同じ組の型で M4 を持っている。Blender の mx_crouch_to_stand)。始めに足が床に 9cm 埋まるので、コマごとに体の
+# 一番低い点を床へ上げる。最後は銃を構えて上げる型なので、終わりへ向けて立って待つ形へ移す (最後のコマは立って待つ型と同じ)。
+# 伏せから立つ (domain の proneStand、2026-12-31 本人「prone から stand になる時にモーションが欲しい」「Prone2Crouch の後半部分を
+# うまく編集して Crouch2Stand をくっ付ければ」「もう少し滑らかにつないで」): 伏せからしゃがむ型の 20 コマ目 (片膝を突いて腰が
+# 上がっている途中) から 8 コマ、Crouch2Standing の 3 コマ目からと**両方を動かしたまま重ねて**移す。前は止まった形 (前の型の
+# 28 コマ目) から移していて、頭が 1.0m で 0.4 秒止まった。足の真ん中は前の型にそろえる。
+# しゃがみから立つ (crouchStand、本人「crouch から stand」): 前の型にしゃがんで待つ型を書き、重ね始めるコマを 0 にすると、
+# その形から Crouch2Standing の 5 コマ目へ 6 コマで移す。
+# 腕が 'arms' の物は、元の型の腕 (M4 を持つ) を使わず、前の型の腕から立って待つ形の腕へ移す
+STAND_UP = {
+    'prone_to_stand': ('prone_to_crouch', 20, 'glb_rifle_relaxed_idle', None),
+    'prone_to_stand_unarmed': ('prone_to_crouch_unarmed', 20, 'idle_unarmed', 'arms'),
+    'prone_to_stand_grenade': ('prone_to_crouch_grenade', 20, 'idle_grenade', 'arms'),
+    'crouch_to_stand': ('rifle_crouch_relaxed', 0, 'glb_rifle_relaxed_idle', None),
+    'crouch_to_stand_unarmed': ('crouch_idle_unarmed', 0, 'idle_unarmed', 'arms'),
+    'crouch_to_stand_grenade': ('crouch_idle_grenade', 0, 'idle_grenade', 'arms'),
+}
+STAND_UP_SRC = 'mx_crouch_to_stand'
 # 体は 1 つの型、腕だけ別の型から借りる → (体の型, 腕の型, コマの対応 [(体のコマ, 腕のコマ)...], 右手の指の型 or None)。
 # 長さや進み方の違う型の腕を借りるので、手が床に着く・頭が一番低い・立ち上がる所でコマを対応させ、間は線形に割る。
 # 指の型を書くと、右手の指はずっとその型の 1 コマ目 (手榴弾の握り)。作った型は TAIL の元になる (書き出さない)。
@@ -378,6 +416,9 @@ def slerp_to(r, q, t):
     return r.slerp(q, t) if r.dot(q) >= 0 else r.slerp(-q, t)
 
 
+LEG_BONES = {b.name for b in bones if under(b.name, 'mixamorig:LeftUpLeg') or under(b.name, 'mixamorig:RightUpLeg')}
+
+
 def ease_tail(seq, end, arm_from, spine_from, arm_until=0, body_until=0):
     hips = 'mixamorig:Hips'
     out = []
@@ -395,6 +436,10 @@ def ease_tail(seq, end, arm_from, spine_from, arm_until=0, body_until=0):
                     l, r = p[n]
                     p[n] = (l, slerp_to(end[n][1], r, t))
             reach_legs(p, legs)
+            # 脚も 1 コマ目は形の型にする (足の幅が立って待つ型と違い、切り替えで足が動いて見えた)
+            for n in LEG_BONES:
+                l, r = p[n]
+                p[n] = (l, slerp_to(end[n][1], r, t))
         if body_until and f > spine_from:
             # 終わりも腰の向きと高さを形の型へ (前への進みは元の型のまま)。足は元の位置に残す
             t = (f - spine_from) / max(1, len(seq) - spine_from)
@@ -407,6 +452,11 @@ def ease_tail(seq, end, arm_from, spine_from, arm_until=0, body_until=0):
             l, r = p[hips]
             p[hips] = (l + bones[hips].matrix_local.to_3x3().inverted() @ up, slerp_to(r, end[hips][1], t))
             reach_legs(p, legs)
+            # 脚も最後のコマで形の型にそろえる (2026-12-31 本人「ローリングの終わりと stand idle で足の開く幅が違うから、
+            # 終わった後に謎の足の移動がある」)。足は転がりの起き上がりの間に立つ形の幅へ動く
+            for n in LEG_BONES:
+                l, r = p[n]
+                p[n] = (l, slerp_to(r, end[n][1], t))
         if f < arm_until:
             t = (f - 1) / (arm_until - 1)
             t = t * t * (3 - 2 * t)
@@ -422,6 +472,19 @@ def ease_tail(seq, end, arm_from, spine_from, arm_until=0, body_until=0):
             l, r = p[n]
             p[n] = (l, r.slerp(end[n][1], t) if r.dot(end[n][1]) >= 0 else r.slerp(-end[n][1], t))
         out.append(p)
+    return out
+
+
+def resample(seq, start, speed):
+    """seq の start コマ目 (1 から) から、speed 倍の速さで流した列 (間のコマは向きを球面で・位置を線形で割る)"""
+    out, t = [], float(start - 1)
+    while t <= len(seq) - 1:
+        i = int(t)
+        j, w = min(i + 1, len(seq) - 1), t - i
+        out.append({n: (seq[i][n][0].lerp(seq[j][n][0], w), slerp_to(seq[i][n][1], seq[j][n][1], w)) for n in seq[i]})
+        t += speed
+    if out[-1] is not seq[-1]:
+        out[-1] = dict(seq[-1])
     return out
 
 
@@ -495,7 +558,27 @@ def borrow_arms(body, arms, pairs, grip):
     return out
 
 
-if any(n in GROUND for n in ONLY) or not ONLY:
+def feet_mid(p):
+    return (arm.matrix_world @ mat_of(p, 'mixamorig:LeftFoot').translation + arm.matrix_world @ mat_of(p, 'mixamorig:RightFoot').translation) / 2
+
+
+def shift_hips(p, d):
+    """腰を世界で d 動かす (足ごと)"""
+    p = dict(p)
+    hips = bones['mixamorig:Hips']
+    l, r = p[hips.name]
+    p[hips.name] = (l + hips.matrix_local.to_3x3().inverted() @ (arm.matrix_world.inverted().to_3x3() @ d), r)
+    return p
+
+
+def cross(a, b):
+    """動いている 2 つの列を、同じ長さだけ重ねて a から b へ移す"""
+    smooth = lambda t: t * t * (3 - 2 * t)
+    n = len(a)
+    return [{k: (a[i][k][0].lerp(b[i][k][0], smooth((i + 1) / (n + 1))), slerp_to(a[i][k][1], b[i][k][1], smooth((i + 1) / (n + 1)))) for k in a[i]} for i in range(n)]
+
+
+if any(n in GROUND or n in STAND_UP for n in ONLY) or not ONLY:
     floor = lowest(read(GROUND_REF, [1]))
 for name, src in GROUND.items():
     if ONLY and name not in ONLY:
@@ -534,6 +617,60 @@ for name, (src, first, last, first_until, last_from, *cap) in EASE.items():
     seq = ease_pose(MADE[src] if src in MADE else read(src), read(first, [1])[0], read(last, [1])[0], first_until, last_from, *cap)
     write(name, seq)
     print(f'EASE {name}: {len(seq)} コマ → {export(name, len(seq))}')
+for name, (head, cut, tail, *more) in CHAIN.items():
+    if ONLY and name not in ONLY:
+        continue
+    tail_from, blend, speed, end_name = (list(more) + [None])[:4] if more else (1, 8, 1.0, None)
+    whole = MADE[head] if head in MADE else read(head)
+    back = resample(read(tail), tail_from, speed)
+    # 前の型の cut コマ目から blend コマ、後ろの型と両方を動かしたまま重ねて移す (止まった形から移すと、継ぎ目で頭が止まった)。
+    # 後ろの型は足の真ん中を前の型にそろえる (別の場所で焼かれていて、頭が前へ 4m 跳んだ)
+    d = feet_mid(whole[cut - 1]) - feet_mid(back[0])
+    d.z = 0
+    back = [shift_hips(p, d) for p in back]
+    seq = whole[:cut - 1] + cross(whole[cut - 1:cut - 1 + blend], back[:blend]) + back[blend:]
+    if end_name:
+        seq = ease_pose(seq, seq[0], read(end_name, [1])[0], 1, len(seq) - 10)
+    front = whole[:cut - 1]
+    write(name, seq)
+    print(f'CHAIN {name}: {len(front)} + {len(back)} コマ → {export(name, len(seq))}')
+if any(n in STAND_UP for n in ONLY) or not ONLY:
+    rise = read(STAND_UP_SRC)
+    dz = [max(0.0, floor - lowest([p])) for p in rise]
+    dz = [max(d, sum(dz[max(0, i - 2):i + 3]) / len(dz[max(0, i - 2):i + 3])) for i, d in enumerate(dz)]
+    rise = [move_hips(p, d, False) for p, d in zip(rise, dz)]
+for name, (head, at, end_name, arms) in STAND_UP.items():
+    if ONLY and name not in ONLY:
+        continue
+    end = read(end_name, [1])[0]
+    if at:
+        front = read(head)
+        overlap, src_from = 8, 3
+        d = feet_mid(front[at - 1]) - feet_mid(rise[src_from - 1])
+        d.z = 0
+        moved = [shift_hips(p, d) for p in rise]
+        seq = front[:at - 1] + cross(front[at - 1:at - 1 + overlap], moved[src_from - 1:src_from - 1 + overlap])
+        rest = moved[src_from - 1 + overlap:]
+        arms_from = front[at - 1]
+    else:
+        start = read(head, [1])[0]
+        # Crouch2Standing の始めはしゃがみより 10cm 低いので、頭がしゃがみの高さに来る 5 コマ目から (1 コマ目からだと一度沈んだ)
+        seq, rest = [], ease_pose(rise[4:], start, rise[-1], 6, len(rise))
+        arms_from = start
+    rest = ease_pose(rest, rest[0], end, 1, 1)
+    if arms:
+        arm_bones = [b.name for b in bones if under(b.name, 'mixamorig:LeftShoulder') or under(b.name, 'mixamorig:RightShoulder')]
+        smooth = lambda t: t * t * (3 - 2 * t)
+        n0 = len(seq) - (8 if at else 0)
+        whole = seq + rest
+        for f in range(max(0, n0), len(whole)):
+            t = smooth((f - n0) / (len(whole) - 1 - n0))
+            for n in arm_bones:
+                whole[f][n] = (whole[f][n][0], slerp_to(arms_from[n][1], end[n][1], t))
+        seq, rest = whole, []
+    seq = seq + rest
+    write(name, seq)
+    print(f'STAND_UP {name}: {len(seq)} コマ → {export(name, len(seq))}')
 for name, (src, ref, rise) in LOWER_ONLY.items():
     if ONLY and name not in ONLY:
         continue

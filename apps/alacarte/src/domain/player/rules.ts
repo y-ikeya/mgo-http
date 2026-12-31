@@ -36,6 +36,8 @@ export type BodyRuleId =
   | 'roll-end'
   /** ENDS: 跳び越え始めた姿勢からは、頼まれた姿勢で終われない */
   | 'vault-end'
+  /** ENDS: 終わり方を変えられる動作 (転がる) の最中ではない */
+  | 'no-end-to-change'
   /** ENTERED_BY_ACT: 姿勢を変えるだけではぶら下がれない (縁に手を掛ける動作でだけ入る) */
   | 'hang-needs-grab'
   /** NEEDS: ぶら下がるのは立ち・しゃがみから */
@@ -59,7 +61,7 @@ export type BodyRuleId =
   /** BLOCKED_BY: 起き上がっている間 (途中では止められない) */
   | 'busy-stand-up'
   /** BLOCKED_BY: 伏せ ⇔ しゃがみを変えている間 (何もできない) */
-  | 'busy-prone'
+  | 'busy-stance'
   /** BLOCKED_BY: ぶら下がっている間 (横へ動く・登る・手を離すだけ) */
   | 'hanging'
   /** BLOCKED_BY: 倒れている間 (構える・撃つ・持ち替える・起き上がるだけ) */
@@ -149,8 +151,10 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   dropFatal: { rule: 'busy-climb', blocks: ALL },
   standUp: { rule: 'busy-stand-up', blocks: allBut('gait') },
   // 伏せ ⇔ しゃがみを変えている間は、動きも含めて何もできない (2026-12-31 本人「一旦それらの動作を禁止していい」)
-  proneRise: { rule: 'busy-prone', blocks: ALL },
-  proneDown: { rule: 'busy-prone', blocks: ALL },
+  proneRise: { rule: 'busy-stance', blocks: ALL },
+  proneDown: { rule: 'busy-stance', blocks: ALL },
+  proneStand: { rule: 'busy-stance', blocks: ALL },
+  crouchStand: { rule: 'busy-stance', blocks: ALL },
   hanging: { rule: 'hanging', blocks: allBut('gait', 'climb') },
   downed: { rule: 'downed', blocks: allBut('held', 'aiming', 'use', 'standUp') },
   asleep: { rule: 'asleep', blocks: ALL },
@@ -167,17 +171,19 @@ export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['
  * 動作が終わった後の姿勢 (変わらない動作・終わり方を頼む動作 (ENDS) は書かない)。手を離す・起き上がるは立って終わる。
  * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
  */
-export const AFTER: Partial<Record<Act, Stance>> = { climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone' }
+export const AFTER: Partial<Record<Act, Stance>> = { climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone', proneStand: 'stand', crouchStand: 'stand' }
 
 /**
  * **終わり方を頼む動作の、あり得る終わり方** (始めた姿勢 → 終われる姿勢)。どれで終えるかは、始める時に頼まれる
  * (ボタンの押し方・始めた姿勢で分けるのは application。2026-12-31 本人「domain にありうるパターンをステートマシーン的な感じで、
  * application で実際にローリング開始時の姿勢や押した秒数とかを分岐させる」)。
- * 今は始めた姿勢のまま終わるだけ (しゃがんで転がる・跳び越えると、しゃがんで終わる。2026-12-31 本人「そのまま crouch で終わって欲しい」)。
- * 長押しで伏せて終わる、などはここに行を足す。書いていない始めの姿勢は、NEEDS の姿勢の決まり (roll-stance など) が断る
+ * しゃがんで転がる・跳び越えると、しゃがんで終わる (2026-12-31 本人「そのまま crouch で終わって欲しい」)。
+ * **転がりは伏せでも終われる** (長押しで伏せて終わる、2026-12-31 本人「ローリングから prone は？」)。
+ * 転がりの終わり方は、転がっている間にも変えられる (Body.endAs。押したままの長さが分かるのは転がり始めた後なので)。
+ * 書いていない始めの姿勢は、NEEDS の姿勢の決まり (roll-stance など) が断る
  */
 export const ENDS: Partial<Record<Act, { readonly rule: BodyRuleId; readonly from: Partial<Record<Stance, readonly Stance[]>> }>> = {
-  roll: { rule: 'roll-end', from: { stand: ['stand'], crouch: ['crouch'] } },
+  roll: { rule: 'roll-end', from: { stand: ['stand', 'prone'], crouch: ['crouch', 'prone'] } },
   vault: { rule: 'vault-end', from: { stand: ['stand'], crouch: ['crouch'] } },
   vaultUp: { rule: 'vault-end', from: { stand: ['stand'], crouch: ['crouch'] } },
 }
@@ -185,9 +191,11 @@ export const ENDS: Partial<Record<Act, { readonly rule: BodyRuleId; readonly fro
 /**
  * **姿勢を変えるだけで、動作になる組み合わせ** (前の姿勢 → 頼まれた姿勢)。伏せ ⇔ しゃがみは時間がかかる
  * (2026-12-31 本人。型は Prone2Crouch、しゃがみから伏せるは同じ型を逆に流す)。終わると AFTER の姿勢になる。
- * 伏せ ⇔ 立ちは今のまま (すぐ変わる)
+ * **伏せから立つも時間がかかる** (2026-12-31 本人「prone から stand になる時にモーションが欲しい」。型は Prone2Crouch の後半に
+ * Crouch2Standing をつないだ物)。**しゃがみから立つも** (本人「crouch から stand」、Crouch2Standing、0.73 秒)。
+ * 立ちから伏せる・しゃがむは今のまま (すぐ変わる)
  */
-export const STANCE_ACTS: Partial<Record<Stance, Partial<Record<Stance, Act>>>> = { prone: { crouch: 'proneRise' }, crouch: { prone: 'proneDown' } }
+export const STANCE_ACTS: Partial<Record<Stance, Partial<Record<Stance, Act>>>> = { prone: { crouch: 'proneRise', stand: 'proneStand' }, crouch: { prone: 'proneDown', stand: 'crouchStand' } }
 
 /**
  * できない動きになった時に落とす先。走りながら伏せると、這う (伏せの歩き) に落ちる。

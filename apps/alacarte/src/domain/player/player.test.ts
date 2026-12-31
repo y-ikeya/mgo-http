@@ -142,16 +142,28 @@ describe('転がる', () => {
     expect(spawn().change({ stance: 'prone' }).player.options().roll).toBe(false)
   })
 
-  test('頼んだ姿勢で終わる。今は始めた姿勢のままだけ (しゃがんで転がると、しゃがんで終わる) — roll-end', () => {
+  test('頼んだ姿勢で終わる。始めた姿勢のままか、伏せ (しゃがんで転がると、しゃがんで終わる) — roll-end', () => {
     const crouched = spawn().change({ stance: 'crouch' }).player
     const rolling = after(crouched.roll('crouch'))
     expect(rolling.actEnds).toBe('crouch')
     expect(look(rolling.finish())).toMatchObject({ act: null, stance: 'crouch' })
     expect(look(after(spawn().roll('stand')).finish())).toMatchObject({ act: null, stance: 'stand' })
     expect(refused(crouched.roll('stand'))).toEqual(['roll-end'])
-    expect(refused(spawn().roll('prone'))).toEqual(['roll-end'])
+    expect(refused(spawn().roll('crouch'))).toEqual(['roll-end'])
+    expect(look(after(spawn().roll('prone')).finish())).toMatchObject({ act: null, stance: 'prone' })
     // 終わった後は、頼んだ姿勢も消える
     expect(rolling.finish().actEnds).toBeNull()
+  })
+
+  test('転がっている間に終わり方を変えられる (伏せで終える)。終われない姿勢は断る。転がっていなければ変えられない — no-end-to-change', () => {
+    const rolling = after(spawn().roll('stand'))
+    const prone = rolling.endAs('prone')
+    expect(prone.ok && prone.player.actEnds).toBe('prone')
+    expect(prone.ok && look(prone.player.finish()).stance).toBe('prone')
+    const no = rolling.endAs('crouch')
+    expect(!no.ok && no.rules).toEqual(['roll-end'])
+    const idle = spawn().endAs('prone')
+    expect(!idle.ok && idle.rules).toEqual(['no-end-to-change'])
   })
 
   test('伏せて構えたまま転がろうとすると、要ることの不足が両方返る — roll-stance / no-roll-aiming', () => {
@@ -552,17 +564,29 @@ describe('伏せ ⇔ しゃがみ (時間がかかる)', () => {
     expect(lying.finish().stance).toBe('prone')
   })
 
-  test('変えている間は、歩く・構える・撃つ・転がるもできない — busy-prone', () => {
+  test('変えている間は、歩く・構える・撃つ・転がるもできない — busy-stance', () => {
     const rising = spawn().change({ stance: 'prone' }).player.change({ stance: 'crouch' }).player
     const changed = rising.change({ gait: 'walk', aiming: true })
     expect(look(changed.player)).toMatchObject({ gait: 'still', aiming: false, act: 'proneRise' })
-    expect(changed.notes.map((n) => n.rule)).toContain('busy-prone')
-    expect(refused(rising.roll('stand'))).toContain('busy-prone')
+    expect(changed.notes.map((n) => n.rule)).toContain('busy-stance')
+    expect(refused(rising.roll('stand'))).toContain('busy-stance')
     expect(rising.options().gaits).toEqual([])
   })
 
-  test('伏せ ⇔ 立ちは今のまま、すぐ変わる', () => {
+  test('伏せから立つのも動作 (proneStand)。姿勢は伏せのまま、終わると立つ', () => {
+    const standing = spawn().change({ stance: 'prone' }).player.change({ stance: 'stand' }).player
+    expect(look(standing)).toMatchObject({ stance: 'prone', act: 'proneStand' })
+    expect(refused(standing.roll('stand'))).toContain('busy-stance')
+    expect(standing.finish().stance).toBe('stand')
+  })
+
+  test('しゃがみから立つのも動作 (crouchStand)。終わると立つ', () => {
+    const standing = spawn().change({ stance: 'crouch' }).player.change({ stance: 'stand' }).player
+    expect(look(standing)).toMatchObject({ stance: 'crouch', act: 'crouchStand' })
+    expect(standing.finish().stance).toBe('stand')
+  })
+
+  test('立ちから伏せるのは今のまま、すぐ変わる', () => {
     expect(spawn().change({ stance: 'prone' }).player.act).toBeNull()
-    expect(spawn().change({ stance: 'prone' }).player.change({ stance: 'stand' }).player.stance).toBe('stand')
   })
 })

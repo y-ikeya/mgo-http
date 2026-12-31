@@ -95,8 +95,9 @@ export function rulerOf(player: Player): Ruler {
 }
 
 /**
- * アクションの段のボタン。止まる・歩く・走るは domain の動き。**ローリングは試写の見せ方** — domain では一度きりの
- * 動作 (action.ts の roll) で、試写は「終わったらまた転がる」を繰り返す (2026-12-29 本人「立っては転がる」)
+ * アクションの段のボタン。止まる・歩く・走るは domain の動き。ローリングは一度きりの動作 (domain の roll)。
+ * 押すと 1 回転がり、押したまま長く押すと伏せて終わる (application の ROLL_HOLD)。
+ * 前は終わったらまた転がるのを繰り返していた (2026-12-31 本人「ローリングし続けるのはやめよう」)
  */
 export type Motion = Gait | 'roll'
 const MOTIONS: readonly Motion[] = [...GAITS, 'roll']
@@ -169,7 +170,7 @@ export interface PreviewModel {
  * URL の後ろ (?skin=soldier_xbot&gait=run&stance=crouch&held=none&view=front) から始めの状態を読む。
  * 試写を撮る時と、人に状態ごと渡す時のため。**決まりは domain を通す** (伏せて走る、は這うに落ちる)
  */
-export function startFrom(query: URLSearchParams): { player: Player; rolling: boolean; skin: Skin; view: View; bones: BoneView } {
+export function startFrom(query: URLSearchParams): { player: Player; skin: Skin; view: View; bones: BoneView } {
   const pick = <T extends string>(key: string, from: readonly T[]): T | undefined => {
     const value = query.get(key)
     return from.find((v) => v === value)
@@ -180,22 +181,20 @@ export function startFrom(query: URLSearchParams): { player: Player; rolling: bo
   const aiming = query.get('aim') === '1'
   const patch = { ...(stance && { stance }), ...(gait && { gait }), ...(held && { held }), aiming }
   const player = Player.spawn(firstLoadout()).change(patch).player
-  // ?gait=roll はローリングの繰り返し (domain では動きではなく動作)
+  // ?gait=roll は開いた時に 1 回転がる (domain では動きではなく動作)
   const rolled = query.get('gait') === 'roll' ? player.roll(player.stance) : null
   return {
     player: rolled?.ok ? rolled.player : player,
-    rolling: rolled?.ok === true,
     skin: pick('skin', SKINS.map((s) => s.id)) ?? 'soldier',
     view: pick('view', VIEWS) ?? 'perspective',
     bones: pick('bones', BONE_VIEWS) ?? 'none',
   }
 }
 
-/** rolling: 試写がローリングを繰り返しているか */
-export function previewOf(player: Player, rolling: boolean): PreviewModel {
+export function previewOf(player: Player): PreviewModel {
   const can = player.options()
   const pose = poseOf(player)
-  const motion: Motion = player.act === 'roll' || rolling ? 'roll' : player.gait
+  const motion: Motion = player.act === 'roll' ? 'roll' : player.gait
   const condition = [
     HELD_LABEL[player.held],
     ...(player.aiming ? ['構える'] : []),
@@ -219,7 +218,7 @@ export function previewOf(player: Player, rolling: boolean): PreviewModel {
       id,
       label: GAIT_LABEL[id],
       on: motion === id,
-      off: id === 'roll' ? !rolling && !can.roll : !can.gaits.includes(id),
+      off: id === 'roll' ? !can.roll : !can.gaits.includes(id),
     })),
     stances: STANCE_BUTTONS.map((id) => ({ id, label: STANCE_LABEL[id], on: player.stance === id, off: !can.stances.includes(id) })),
     moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? player.stance === 'hang' && player.act !== 'climb' && player.act !== 'drop' && player.act !== 'dropHard' && player.act !== 'dropFatal' : id === 'drop' ? player.act === 'drop' || player.act === 'dropHard' || player.act === 'dropFatal' : player.act === id, off: !moveCan[id] })),

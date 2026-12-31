@@ -26,7 +26,7 @@ function clipsIn(skin: string): Set<string> {
 
 describe('状態 → 流す型', () => {
   test('立って走る M4 は、銃を持った走りを全身に', () => {
-    expect(poseOf(Player.spawn(firstLoadout()).change({ gait: 'run' }).player)).toEqual({ clip: 'relaxed_run', missing: false, paused: null, onLedge: false, once: false, length: null, hold: 'standHold', grenade: false, holdMissing: false })
+    expect(poseOf(Player.spawn(firstLoadout()).change({ gait: 'run' }).player)).toEqual({ clip: 'relaxed_run', missing: false, paused: null, onLedge: false, once: false, act: null, length: null, hold: 'standHold', grenade: false, holdMissing: false })
   })
 
   test('素手で伏せて止まると、這う型の 1 コマ目で止める', () => {
@@ -100,29 +100,29 @@ describe('骨', () => {
 
 describe('試写の画面', () => {
   test('伏せている時は走るを押せない', () => {
-    const model = previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player, false)
+    const model = previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player)
     expect(model.gaits.find((g) => g.id === 'run')?.off).toBe(true)
     expect(model.gaits.find((g) => g.id === 'walk')?.off).toBe(false)
   })
 
   test('型が素材に無い状態は知らせる (Blender で作ってもらう)', () => {
-    expect(previewOf(Player.spawn(firstLoadout()), false).missing).toBeNull()
+    expect(previewOf(Player.spawn(firstLoadout())).missing).toBeNull()
     // 構えて這う型は無い (構えて歩く・走るは混ぜた型がある)
-    const aimCrawl = previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player.change({ aiming: true, gait: 'walk' }).player, false)
+    const aimCrawl = previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player.change({ aiming: true, gait: 'walk' }).player)
     expect(aimCrawl.missing).toBe('「M4 · 構える · 伏せる · 歩く」の型が glb にありません。Blender で作ってください (今は rifle_prone_aim を代わりに流しています)')
     expect(aimCrawl.verdict).toBe('M4 · 構える · 伏せる · 歩く → rifle_prone_aim (代わり)')
-    expect(previewOf(Player.spawn(firstLoadout()).change({ aiming: true, gait: 'walk' }).player, false).missing).toBeNull()
+    expect(previewOf(Player.spawn(firstLoadout()).change({ aiming: true, gait: 'walk' }).player).missing).toBeNull()
   })
 
   test('素手では構えも撃つも押せない', () => {
-    const unarmed = previewOf(Player.spawn(firstLoadout()).change({ held: 'none' }).player, false)
+    const unarmed = previewOf(Player.spawn(firstLoadout()).change({ held: 'none' }).player)
     expect(unarmed.aims.find((c) => c.id)?.off).toBe(true)
     expect(unarmed.fire).toEqual({ label: '撃つ', off: true })
     expect(unarmed.left).toBeNull()
   })
 
   test('判断の一行', () => {
-    expect(previewOf(Player.spawn(firstLoadout()).change({ gait: 'run' }).player, false).verdict).toBe('M4 · 立つ · 走る → relaxed_run')
+    expect(previewOf(Player.spawn(firstLoadout()).change({ gait: 'run' }).player).verdict).toBe('M4 · 立つ · 走る → relaxed_run')
   })
 })
 
@@ -151,8 +151,8 @@ describe('ローリング・手榴弾', () => {
     expect(poseOf(rolling)).toMatchObject({ clip: 'rifle_roll', once: true, missing: false })
     expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'none' }).player.roll('stand')))).toMatchObject({ clip: 'roll_unarmed', once: true, missing: false })
     expect(poseOf(done(Player.spawn(firstLoadout()).change({ held: 'grenade' }).player.roll('stand')))).toMatchObject({ clip: 'roll_grenade', once: true, missing: false })
-    expect(previewOf(rolling, true).gaits.find((g) => g.id === 'roll')).toMatchObject({ on: true, off: false })
-    expect(previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player, false).gaits.find((g) => g.id === 'roll')?.off).toBe(true)
+    expect(previewOf(rolling).gaits.find((g) => g.id === 'roll')).toMatchObject({ on: true })
+    expect(previewOf(Player.spawn(firstLoadout()).change({ stance: 'prone' }).player).gaits.find((g) => g.id === 'roll')?.off).toBe(true)
   })
 
   test('しゃがんで転がる・跳び越えると、しゃがんで終わる型 (<型>_crouch)。終わるとしゃがみのまま', () => {
@@ -165,12 +165,37 @@ describe('ローリング・手榴弾', () => {
     expect(done(crouched('m4').roll('crouch')).finish().stance).toBe('crouch')
   })
 
+  test('長押しで伏せて終わる転がりは <型>_prone (立ちから)・<型>_crouch_prone (しゃがみから)。型は同じ動作の間、時間を引き継ぐ (act)', () => {
+    const held = (stance: 'stand' | 'crouch', h: 'm4' | 'none' | 'grenade') => {
+      const o = done(Player.spawn(firstLoadout()).change({ held: h, stance }).player.roll(stance)).endAs('prone')
+      if (!o.ok) throw new Error('伏せで終われない')
+      return poseOf(o.player)
+    }
+    expect(held('stand', 'm4')).toMatchObject({ clip: 'rifle_roll_prone', missing: false, act: 'roll' })
+    expect(held('crouch', 'm4')).toMatchObject({ clip: 'rifle_roll_crouch_prone', missing: false })
+    expect(held('stand', 'none').clip).toBe('roll_unarmed_prone')
+    expect(held('crouch', 'grenade').clip).toBe('roll_grenade_crouch_prone')
+  })
+
+  test('伏せから立つ間は prone_to_stand、しゃがみから立つ間は crouch_to_stand (持ち物ごと)', () => {
+    const rising = (h: 'm4' | 'none' | 'grenade') =>
+      poseOf(Player.spawn(firstLoadout()).change({ held: h, stance: 'prone' }).player.change({ stance: 'stand' }).player)
+    expect(rising('m4')).toMatchObject({ clip: 'prone_to_stand', missing: false, act: 'proneStand' })
+    expect(rising('none').clip).toBe('prone_to_stand_unarmed')
+    expect(rising('grenade').clip).toBe('prone_to_stand_grenade')
+    const up = (h: 'm4' | 'none' | 'grenade') =>
+      poseOf(Player.spawn(firstLoadout()).change({ held: h, stance: 'crouch' }).player.change({ stance: 'stand' }).player)
+    expect(up('m4')).toMatchObject({ clip: 'crouch_to_stand', missing: false, act: 'crouchStand' })
+    expect(up('none').clip).toBe('crouch_to_stand_unarmed')
+    expect(up('grenade').clip).toBe('crouch_to_stand_grenade')
+  })
+
   test('手榴弾は構える (振りかぶって止まる) → 投擲 (投げる型を 1 回)。伏せは伏せて投げる型', () => {
     const grenade = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player
-    expect(previewOf(grenade, false).fire).toEqual({ label: '投擲', off: true })
+    expect(previewOf(grenade).fire).toEqual({ label: '投擲', off: true })
     const windup = grenade.change({ aiming: true }).player
     expect(poseOf(windup)).toMatchObject({ clip: 'throw_windup', once: true })
-    expect(previewOf(windup, false)).toMatchObject({ fire: { label: '投擲', off: false }, left: '残り 3' })
+    expect(previewOf(windup)).toMatchObject({ fire: { label: '投擲', off: false }, left: '残り 3' })
     expect(poseOf(done(windup.use()))).toMatchObject({ clip: 'throw_release', once: true })
     expect(poseOf(done(windup.change({ stance: 'prone' }).player.use())).clip).toBe('prone_throw_release')
   })
@@ -178,15 +203,15 @@ describe('ローリング・手榴弾', () => {
   test('手榴弾は右手に出し、右手を握った型を流す (持ち方の知らせは出さない)', () => {
     const player = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player
     expect(poseOf(player)).toMatchObject({ clip: 'idle_grenade', grenade: true, holdMissing: false })
-    expect(previewOf(player, false).missing).toBeNull()
+    expect(previewOf(player).missing).toBeNull()
   })
 })
 
 describe('記録', () => {
   test('伏せている時のローリング: fail [domain] 転がるのは立ち・しゃがみから', () => {
-    const prone = handle(start(Player.spawn(firstLoadout()), false), { type: 'stance', stance: 'prone' }).control
-    expect(logLineOf(handle(prone, { type: 'motion', motion: 'roll' }).entry)).toEqual({
-      command: 'ローリング',
+    const prone = handle(start(Player.spawn(firstLoadout())), { type: 'stance', stance: 'prone' }).control
+    expect(logLineOf(handle(prone, { type: 'roll', down: true }).entry)).toEqual({
+      command: 'ローリング (押す)',
       outcome: 'refused',
       outcomeText: 'fail',
       reasons: [{ layer: 'domain', text: '転がるのは立ち・しゃがみから' }],
@@ -195,7 +220,7 @@ describe('記録', () => {
   })
 
   test('撃つと残りの変化が出る。今の体は 1 行', () => {
-    const aimed = handle(start(Player.spawn(firstLoadout()), false), { type: 'aim', held: true }).control
+    const aimed = handle(start(Player.spawn(firstLoadout())), { type: 'aim', held: true }).control
     const line = logLineOf(handle(aimed, { type: 'fire' }).entry)
     expect(line).toMatchObject({ command: '撃つ', outcomeText: 'succ', changes: ['残り: 30 → 29'] })
     expect(stateLineOf(Player.spawn(firstLoadout()))).toBe('姿勢 立つ · 動き 止まる · 持ち物 M4 · 構え なし · 残り 30 · 予備 90 · 最中 なし · 倒れ なし · 体力 100 · スタミナ 100')
@@ -211,22 +236,22 @@ describe('リロード', () => {
   })
 
   test('残りの表示に予備が出る', () => {
-    expect(previewOf(Player.spawn(firstLoadout()), false)).toMatchObject({ left: '残り 30 / 予備 90', reload: { off: true } })
+    expect(previewOf(Player.spawn(firstLoadout()))).toMatchObject({ left: '残り 30 / 予備 90', reload: { off: true } })
   })
 })
 
 describe('画面は判断しない', () => {
   test('型の終わり・時間で何も起きなければ記録しない。何か起きたら記録する', () => {
-    const c = start(Player.spawn(firstLoadout()), false)
+    const c = start(Player.spawn(firstLoadout()))
     expect(logged(handle(c, { type: 'actDone' }).entry)).toBe(false)
     expect(logged(handle(c, { type: 'tick', dt: 0.1 }).entry)).toBe(false)
-    const rolling = handle(c, { type: 'motion', motion: 'roll' }).control
+    const rolling = handle(c, { type: 'roll', down: true }).control
     expect(logged(handle(rolling, { type: 'actDone' }).entry)).toBe(true)
   })
 
   test('ボタンの押せる・押せないは domain の答えを 1 つずつ写す (倒れていても死ぬは押せる)', () => {
-    const downed = handle(start(Player.spawn(firstLoadout()), false), { type: 'blast' }).control.player
-    const hits = previewOf(downed, false).hits
+    const downed = handle(start(Player.spawn(firstLoadout())), { type: 'blast' }).control.player
+    const hits = previewOf(downed).hits
     expect(hits.map((h) => `${h.id}:${h.off}`)).toEqual(['blast:true', 'sedate:false', 'die:false', 'standUp:false'])
   })
 })

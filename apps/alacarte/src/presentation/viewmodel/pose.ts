@@ -28,6 +28,11 @@ export interface Pose {
   /** 1 回だけ流して最後のコマで止めるか (振りかぶり・最中の動作)。でなければ繰り返す */
   readonly once: boolean
   /**
+   * 最中の動作 (無ければ null)。**同じ動作の間に型が替わったら、型の時間を引き継ぐ** — 転がっている途中で
+   * 伏せて終わるに変わった時 (長押し)、伏せて終わる型の同じ所から続ける (始めから流し直さない)。どちらの型も始めは同じ動き
+   */
+  readonly act: Player['act']
+  /**
    * 流す長さ (秒)。domain が長さを持つ動作 (リロード) だけ — 型をこの長さに伸び縮みさせて、
    * 弾が移る時・終わる時と見た目を揃える。ほかは null (型の長さのまま)
    */
@@ -80,7 +85,13 @@ const ROLL_BY_KIND = { gun: 'rifle_roll', throwable: 'roll_grenade', none: 'roll
  * そろえた <型>_crouch (tools/compose の TAIL、2026-12-31 本人「しゃがんだまま roll した場合は crouch で終わって欲しい」)。
  * 表に無い組み合わせは、立って転がる型を代わりに流して知らせる
  */
-const ROLL_BY_ENDS: Partial<Record<string, (base: string) => string>> = { 'stand>stand': (b) => b, 'crouch>crouch': (b) => `${b}_crouch` }
+const ROLL_BY_ENDS: Partial<Record<string, (base: string) => string>> = {
+  'stand>stand': (b) => b,
+  'crouch>crouch': (b) => `${b}_crouch`,
+  // 長押しで伏せて終わる (application の ROLL_HOLD)。立ちからは <型>_prone、しゃがみからは <型>_crouch_prone
+  'stand>prone': (b) => `${b}_prone`,
+  'crouch>prone': (b) => `${b}_crouch_prone`,
+}
 const ROLL = (player: Player): Entry => {
   const base = ROLL_BY_KIND[player.kind ?? 'none']
   const name = ROLL_BY_ENDS[`${player.stance}>${player.actEnds ?? player.stance}`]
@@ -169,12 +180,14 @@ const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch
  */
 /**
  * 伏せ ⇔ しゃがみ (alacarte の型、2026-12-31)。M4 は伏せからしゃがむ Prone2Crouch、しゃがみから伏せるは同じ型を逆に並べた物。
- * 素手・手榴弾は体が同じ型で、腕だけ伏せの形 (crawl_f) からしゃがみの形へ移す
+ * 素手・手榴弾は体が同じ型で、腕だけ伏せの形 (crawl_f) からしゃがみの形へ移す。
+ * 伏せから立つは prone_to_stand (Prone2Crouch の 20 コマ目から Crouch2Standing へ重ねて移した alacarte の型)。
+ * しゃがみから立つは crouch_to_stand (しゃがんで待つ形から Crouch2Standing へ移した型)
  */
-const PRONE_ACTS: Record<'gun' | 'throwable' | 'none', Record<'proneRise' | 'proneDown', string>> = {
-  gun: { proneRise: 'prone_to_crouch', proneDown: 'crouch_to_prone' },
-  throwable: { proneRise: 'prone_to_crouch_grenade', proneDown: 'crouch_to_prone_grenade' },
-  none: { proneRise: 'prone_to_crouch_unarmed', proneDown: 'crouch_to_prone_unarmed' },
+const PRONE_ACTS: Record<'gun' | 'throwable' | 'none', Record<'proneRise' | 'proneDown' | 'proneStand' | 'crouchStand', string>> = {
+  gun: { proneRise: 'prone_to_crouch', proneDown: 'crouch_to_prone', proneStand: 'prone_to_stand', crouchStand: 'crouch_to_stand' },
+  throwable: { proneRise: 'prone_to_crouch_grenade', proneDown: 'crouch_to_prone_grenade', proneStand: 'prone_to_stand_grenade', crouchStand: 'crouch_to_stand_grenade' },
+  none: { proneRise: 'prone_to_crouch_unarmed', proneDown: 'crouch_to_prone_unarmed', proneStand: 'prone_to_stand_unarmed', crouchStand: 'crouch_to_stand_unarmed' },
 }
 
 const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', dropFatal: 'hang_release_fatal', standUp: 'stand_front' } as const
@@ -211,7 +224,7 @@ const actEntry = (player: Player): Entry | null => {
   if ((act === 'vault' || act === 'vaultUp') && player.stance === 'crouch' && player.actEnds === 'crouch') return `${MOVE_ACTS[act]}_crouch`
   if (act === 'throw') return { prone: 'prone_throw_release', crouch: 'throw_release_crouch' }[player.stance as string] ?? 'throw_release'
   if (act === 'reload') return player.stance === 'hang' ? null : RELOAD[player.stance]
-  if (act === 'proneRise' || act === 'proneDown') return PRONE_ACTS[player.kind ?? 'none'][act]
+  if (act === 'proneRise' || act === 'proneDown' || act === 'proneStand' || act === 'crouchStand') return PRONE_ACTS[player.kind ?? 'none'][act]
   return MOVE_ACTS[act]
 }
 
@@ -247,6 +260,7 @@ export function poseOf(player: Player): Pose {
     paused: act === null && plain && player.gait === 'still' ? (PAUSED_STILL[clip] ?? null) : null,
     onLedge: plain && player.act === 'grab',
     once: act !== null || ONCE.has(clip),
+    act: player.down === 'dead' ? null : player.act,
     length: player.actLength,
     hold: player.kind === 'gun' && plain ? (HOLDS[holdStance] ?? null) : null,
     grenade: player.kind === 'throwable' && plain && player.stance !== 'hang' && player.act !== 'throw',

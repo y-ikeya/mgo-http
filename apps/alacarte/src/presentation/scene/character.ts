@@ -118,7 +118,10 @@ export class Character {
     const before = this.pose
     this.pose = pose
     if (!this.mixer) return
+    const from = this.action
     this.action = this.crossTo(this.action, pose.clip, before === null, pose.once)
+    // 同じ動作の間に型が替わったら、同じ時間から続ける (転がりの途中で伏せて終わるに変わった時)
+    if (from && this.action && from !== this.action && pose.act !== null && before?.act === pose.act) this.action.time = from.time
     if (this.action) {
       // 長さが決まっている動作 (リロード) は、型をその長さに伸び縮みさせる
       const speed = pose.length ? this.action.getClip().duration / pose.length : 1

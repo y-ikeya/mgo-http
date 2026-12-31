@@ -30,6 +30,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   'no-vault-aiming': '構えたままは跳び越えられない',
   'roll-end': 'その姿勢からは、その姿勢で転がり終われない',
   'vault-end': 'その姿勢からは、その姿勢で跳び越え終われない',
+  'no-end-to-change': '終わり方を変えられる動作 (転がる) の最中ではない',
   'hang-stance': 'ぶら下がるのは立ち・しゃがみから',
   'not-hanging': 'ぶら下がっていない',
   'not-downed': '倒れていない',
@@ -37,7 +38,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   'busy-grab': '手を掛けている間はできない (体が落ちきるまで)',
   'busy-climb': '登る・手を離す間はできない',
   'busy-stand-up': '起き上がる間はできない (途中で止められない)',
-  'busy-prone': '伏せ ⇔ しゃがみを変えている間はできない',
+  'busy-stance': '姿勢を変えている間はできない',
   hanging: 'ぶら下がっている間はできない',
   downed: '倒れている間はできない',
   asleep: '眠っている間は何もできない',
@@ -51,7 +52,7 @@ const POLICY_TEXT: Record<PolicyId, string> = {
   'empty-no-windup': '残りが 0 の投げる物は振りかぶらない',
   'reaim-after-throw': '構えを押したままなので構え直した',
   'aim-after-act': '動作が終わってから構える',
-  'roll-again': '繰り返し中なので、また転がる',
+  'roll-hold-prone': 'ローリングを長押ししたので、伏せて終わる',
   'aim-repress-after-down': '倒れたら構えのボタンは押し直す',
 }
 
@@ -77,6 +78,8 @@ function commandText(entry: Entry): string {
       return entry.before.kind === 'throwable' ? '投擲' : '撃つ'
     case 'motion':
       return GAIT_LABEL[cmd.motion]
+    case 'roll':
+      return cmd.down ? 'ローリング (押す)' : 'ローリング (離す)'
     case 'stance':
       return STANCE_LABEL[cmd.stance]
     case 'held':
@@ -122,6 +125,8 @@ const ACT_TEXT: Record<Act, string> = {
   dropHard: '手を離す (強着地)',
   dropFatal: '手を離す (強着地で死ぬ)',
   proneRise: '伏せからしゃがむ',
+  proneStand: '伏せから立つ',
+  crouchStand: 'しゃがみから立つ',
   proneDown: 'しゃがみから伏せる',
   standUp: '起き上がる',
 }

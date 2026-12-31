@@ -8,7 +8,7 @@ import { For, createEffect, createSignal, onCleanup, onSettled, untrack } from '
 import { handle, start as startControl, type Command, type Control } from '../../application/control'
 import { logLineOf, logged, stateLineOf, type LogLine } from '../viewmodel/log'
 import { SHOT, poseOf } from '../viewmodel/pose'
-import { SKINS, belowsOf, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type Below, type BoneView, type Choice, type Skin, type View } from '../viewmodel/preview'
+import { SKINS, belowsOf, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type Below, type BoneView, type Choice, type Motion, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import ViewCube from './ViewCube'
 import LightingPanel from './LightingPanel'
@@ -20,7 +20,7 @@ export default function CharacterPreview() {
   /** 操作の状態 (体・構えのボタン・ローリングの繰り返し)。変えるのは application の handle だけ */
   // **最新は手元の変数に持つ。** Solid 2 は書き込みを後でまとめて反映するので、同じ瞬間に 2 つ押すと
   // 2 つ目が signal から古い状態を読む (構えない → M4 → ローリング が、構えたまま転がれずに終わった、2026-12-29)
-  let current: Control = startControl(start.player, start.rolling)
+  let current: Control = startControl(start.player)
   const [control, setControl] = createSignal<Control>(current)
   const player = () => control().player
   const [skin, setSkin] = createSignal<Skin>(start.skin)
@@ -32,7 +32,7 @@ export default function CharacterPreview() {
   const [toast, setToast] = createSignal<string | null>(null)
   const [lighting, setLighting] = createSignal<Lighting>(lightingFrom(new URLSearchParams(location.search)))
   let toastTimer: ReturnType<typeof setTimeout> | undefined
-  const model = () => previewOf(player(), control().rolling)
+  const model = () => previewOf(player())
   let host!: HTMLDivElement
   let stage: PreviewStage | null = null
   let replayPending = false
@@ -130,7 +130,11 @@ export default function CharacterPreview() {
    * ボタンの段。**選択肢は読む関数で受け、ボタンは id で見分けて使い回す** — 体の状態は毎コマ変わることがある
    * (ぶら下がりのグリップの残り)。作り直すと、押してから離すまでの間にボタンが差し替わってクリックにならない
    */
-  const row = <T,>(title: string, choices: () => readonly Choice<T>[], pick: (id: T) => void) => (
+  /**
+   * press を渡したボタンは、押した時と離した時を別々に送る (ローリング。押していた長さで終わり方が変わる)。
+   * 押した長さを測って分けるのは application — 画面は押した・離したを渡すだけ
+   */
+  const row = <T,>(title: string, choices: () => readonly Choice<T>[], pick: (id: T) => void, press?: { readonly id: T; readonly send: (down: boolean) => void }) => (
     <div class="cp-row">
       <div class="cp-title">{title}</div>
       <div class="cp-choices">
@@ -138,7 +142,10 @@ export default function CharacterPreview() {
           {(choice) => (
             <button
               class={{ 'cp-choice': true, on: choice().on, off: choice().off }}
-              onClick={() => pick(choice().id)}
+              onClick={() => press?.id !== choice().id && pick(choice().id)}
+              onPointerDown={() => press?.id === choice().id && press.send(true)}
+              onPointerUp={() => press?.id === choice().id && press.send(false)}
+              onPointerLeave={() => press?.id === choice().id && current.rollHeld !== null && press.send(false)}
             >
               {choice().label}
             </button>
@@ -170,7 +177,12 @@ export default function CharacterPreview() {
           () => SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),
           setSkin,
         )}
-        {row('アクション', () => model().gaits, (motion) => send({ type: 'motion', motion }))}
+        {row<Motion>(
+          'アクション',
+          () => model().gaits,
+          (motion) => motion !== 'roll' && send({ type: 'motion', motion }),
+          { id: 'roll', send: (down) => send({ type: 'roll', down }) },
+        )}
         {row('姿勢', () => model().stances, (stance) => send({ type: 'stance', stance }))}
         {row('持ち物', () => model().helds, (held) => send({ type: 'held', held }))}
         {row('物', () => model().moves, (move) =>

@@ -14,14 +14,22 @@ export interface Control {
   readonly player: Player
   /** 構えのボタンを押しているか。**体の構え (player.aiming) とは別** — 押していても構えられない時がある */
   readonly aimHeld: boolean
-  /** ローリングを繰り返しているか (試写の見せ方。domain では一度きりの動作) */
-  readonly rolling: boolean
+  /**
+   * ローリングのボタンを押したままの秒数 (押していなければ null)。**転がりは押した瞬間に始まり**、
+   * 押したまま ROLL_HOLD 秒経つと伏せて終わるように頼み直す (2026-12-31 本人「ローリングボタンを長押しした時とかは prone で終わって欲しい」)
+   */
+  readonly rollHeld: number | null
 }
+
+/** ローリングを長押しとみなす秒数。押したままこれだけ経つと、伏せて終わる (2026-12-31 本人 OK) */
+export const ROLL_HOLD = 0.3
 
 export type Command =
   | { readonly type: 'aim'; readonly held: boolean }
   | { readonly type: 'fire' }
-  | { readonly type: 'motion'; readonly motion: Gait | 'roll' }
+  | { readonly type: 'motion'; readonly motion: Gait }
+  /** ローリングのボタンを押した (down) / 離した。押した瞬間に転がり、押していた長さで終わり方を変える */
+  | { readonly type: 'roll'; readonly down: boolean }
   | { readonly type: 'stance'; readonly stance: Stance }
   | { readonly type: 'held'; readonly held: Held }
   | { readonly type: 'reload' }
@@ -54,8 +62,8 @@ export type PolicyId =
   | 'reaim-after-throw'
   /** 動作 (転がる・跳び越える・登る・起き上がる) の間に押した構えは、動作が終わってから効く */
   | 'aim-after-act'
-  /** ローリングを繰り返している時は、転がり終わったらまた転がる (試写の見せ方) */
-  | 'roll-again'
+  /** ローリングを押したまま ROLL_HOLD 秒経ったので、伏せて終わるように頼んだ */
+  | 'roll-hold-prone'
   /** 倒れたら、構えのボタンは押し直すまで効かない (押しっぱなしを引き継がない。mgo の knockDown と同じ) */
   | 'aim-repress-after-down'
 
@@ -88,8 +96,8 @@ export interface Result {
  */
 export const SEDATE_HIT = 25
 
-export function start(player: Player, rolling: boolean): Control {
-  return { player, aimHeld: player.aiming, rolling }
+export function start(player: Player): Control {
+  return { player, aimHeld: player.aiming, rollHeld: null }
 }
 
 /** Player の変化 (domain の答え) と、足した理由 */
@@ -108,7 +116,7 @@ export function handle(c: Control, cmd: Command): Result {
   const reasons = step.reasons.filter(
     (r, i, all) => all.findIndex((o) => o.layer === r.layer && o.rule === r.rule && o.effect === r.effect) === i,
   )
-  const moved = events.length > 0 || !samePlayer(c.player, step.player) || control.rolling !== c.rolling
+  const moved = events.length > 0 || !samePlayer(c.player, step.player)
   const outcome: Entry['outcome'] = reasons.some((r) => r.effect === 'adjusted')
     ? 'changed'
     : moved
@@ -117,7 +125,7 @@ export function handle(c: Control, cmd: Command): Result {
         ? 'refused'
         : 'same'
   // 何も変わらなければ、受け取った状態をそのまま返す (時間・型の終わりは毎コマ来る。新しい物を作ると画面が毎コマ描き直す)
-  const unchanged = events.length === 0 && samePlayer(c.player, control.player) && control.rolling === c.rolling && control.aimHeld === c.aimHeld
+  const unchanged = events.length === 0 && samePlayer(c.player, control.player) && control.rollHeld === c.rollHeld && control.aimHeld === c.aimHeld
   return { control: unchanged ? c : control, events, entry: { command: cmd, outcome, reasons, before: c.player, after: step.player, events } }
 }
 
@@ -158,30 +166,38 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       return to(tried(c, c.player.climb()))
     case 'drop':
       return to(tried(c, c.player.drop()))
-    // 吹き飛ばされたら、繰り返しの転がりも止まる。構えのボタンは押し直すまで効かない
+    // 吹き飛ばされたら、構えのボタンは押し直すまで効かない
     case 'blast':
-      return to(downed(c, c.player.blast()), { rolling: false, ...(c.player.blast().ok && { aimHeld: false }) })
+      return to(downed(c, c.player.blast()), { ...(c.player.blast().ok && { aimHeld: false }) })
     case 'die':
-      return to(downed(c, c.player.die()), { rolling: false, ...(c.player.die().ok && { aimHeld: false }) })
+      return to(downed(c, c.player.die()), { ...(c.player.die().ok && { aimHeld: false }) })
     case 'standUp':
       return to(tried(c, c.player.standUp()))
-    // 眠ったら、吹き飛ばされた時と同じく繰り返しの転がりも止まり、構えのボタンは押し直すまで効かない
+    // 眠ったら、吹き飛ばされた時と同じく構えのボタンは押し直すまで効かない
     case 'sedate': {
       const o = c.player.sedate(SEDATE_HIT)
-      if (o.ok && o.event === 'slept') return to(downed(c, o), { rolling: false, aimHeld: false })
+      if (o.ok && o.event === 'slept') return to(downed(c, o), { aimHeld: false })
       return to(tried(c, o))
     }
     case 'tick': {
       const t = c.player.tick(cmd.dt)
-      return to({ player: t.player, reasons: fromDomain(t.notes), events: t.events })
+      const step: Step = { player: t.player, reasons: fromDomain(t.notes), events: t.events }
+      if (c.rollHeld === null) return to(step)
+      // 押したまま ROLL_HOLD 秒を越えた時に 1 度だけ、伏せて終わるように頼み直す
+      const held = c.rollHeld + cmd.dt
+      if (c.rollHeld >= ROLL_HOLD || held < ROLL_HOLD || step.player.act !== 'roll') return to(step, { rollHeld: held })
+      const prone = step.player.endAs('prone')
+      if (!prone.ok) return to({ ...step, reasons: [...step.reasons, ...prone.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] }, { rollHeld: held })
+      return to({ ...step, player: prone.player, reasons: [...step.reasons, { layer: 'application', rule: 'roll-hold-prone', effect: 'applied' }] }, { rollHeld: held })
+    }
+    case 'roll': {
+      if (!cmd.down) return to({ player: c.player, reasons: [] }, { rollHeld: null })
+      const o = c.player.roll(endsOf(c.player))
+      return to(tried(c, o), { rollHeld: o.ok ? 0 : null })
     }
     case 'motion': {
-      if (cmd.motion === 'roll') {
-        const o = c.player.roll(endsOf(c.player))
-        return to(tried(c, o), { rolling: o.ok || c.rolling })
-      }
       const changed = c.player.change({ gait: cmd.motion })
-      return to({ player: changed.player, reasons: fromDomain(changed.notes) }, { rolling: false })
+      return to({ player: changed.player, reasons: fromDomain(changed.notes) })
     }
     case 'stance': {
       const changed = c.player.change({ stance: cmd.stance })
@@ -200,18 +216,15 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       const aimed = followAim(c.player.finish(), c.aimHeld)
       const reasons: Reason[] = [...aimed.reasons]
       if (c.aimHeld && aimed.player.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-act', effect: 'applied' })
-      if (!c.rolling || act !== 'roll') return to({ player: aimed.player, reasons })
-      const again = aimed.player.roll(endsOf(aimed.player))
-      if (!again.ok) return to({ player: aimed.player, reasons: [...reasons, ...again.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] })
-      return to({ player: again.player, reasons: [...reasons, { layer: 'application', rule: 'roll-again', effect: 'applied' }], events: [again.event] })
+      return to({ player: aimed.player, reasons })
     }
   }
 }
 
 /**
- * 転がる・跳び越える時に、どの姿勢で終えるかを頼む。**今は始めた姿勢のまま** (しゃがんで転がればしゃがんで終わる)。
- * あり得る終わり方は domain の表 (ENDS)。ボタンの押し方で分けるのはここ — 長押しなら伏せて終わる、などは
- * Command に押した長さを載せて、ここで分ける (2026-12-31 本人「application でローリング開始時の姿勢や押した秒数とかを分岐させる」)
+ * 転がる・跳び越える時に、どの姿勢で終えるかを頼む。**始めは今の姿勢のまま** (しゃがんで転がればしゃがんで終わる)。
+ * あり得る終わり方は domain の表 (ENDS)。ボタンの押し方で分けるのはここ — 転がりを押したまま ROLL_HOLD 秒経ったら、
+ * tick で伏せて終わるように頼み直す (2026-12-31 本人「application でローリング開始時の姿勢や押した秒数とかを分岐させる」)
  */
 function endsOf(player: Player): Stance {
   return player.stance
