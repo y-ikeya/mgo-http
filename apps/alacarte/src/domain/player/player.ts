@@ -61,6 +61,7 @@ export interface Options {
   readonly vault: boolean
   readonly vaultUp: boolean
   readonly hang: boolean
+  readonly ladder: boolean
   readonly climb: boolean
   readonly drop: boolean
   readonly standUp: boolean
@@ -157,6 +158,11 @@ export class Player {
     return this.#body.life
   }
   /** 手を離したら落ちる高さ (m)。ぶら下がっていなければ null */
+  /** はしごで、上端までの高さ (m)。はしごに掴まっていなければ null */
+  get above(): number | null {
+    return this.#body.above
+  }
+
   get below(): number | null {
     return this.#body.below
   }
@@ -213,6 +219,7 @@ export class Player {
       vaultUp: this.vault(true, body.stance).ok,
       // 下までの高さは縁が決めること。手を掛けられるかには関わらないので 0 で問う
       hang: this.hang(0).ok,
+      ladder: this.ladder(0).ok,
       climb: this.climb().ok,
       drop: this.drop().ok,
       standUp: this.standUp().ok,
@@ -333,6 +340,11 @@ export class Player {
   /** 跳び越えて (up: 上へ乗り越えて)、ends の姿勢で終える (今は始めた姿勢のまま) */
   vault(up: boolean, ends: Stance): Outcome {
     return this.wrap(this.#body.vault(up, ends))
+  }
+
+  /** はしごを (下で) 掴む。above ははしごの上端までの高さ (m)。登ってこれだけ上がったら登り切る */
+  ladder(above: number): Outcome {
+    return this.wrap(this.#body.ladder(above))
   }
 
   /** 縁にぶら下がる。below は縁から足の下の床までの高さ (m)。手を離したらこれだけ落ちる */

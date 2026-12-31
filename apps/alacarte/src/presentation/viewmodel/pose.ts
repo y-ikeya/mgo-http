@@ -69,6 +69,12 @@ type Table = Record<Stance, Record<Gait, Entry>>
  */
 const HANG: Record<Gait, Entry> = { still: 'hang_drop', walk: 'hang_right', run: 'hang_right' }
 
+/**
+ * はしご (2026-12-31)。**登る輪 ladder_climb** (共有の glb の climb の腰を上げ、足を桟に、手を登り切る型の始めにそろえた alacarte の型)。
+ * 止まっている時は輪の 1 コマ目で止める。持ち物によらず同じ型 (武器は見せない、2026-12-31 本人「m4 などの武器は非表示でいい」)
+ */
+const LADDER: Record<Gait, Entry> = { still: 'ladder_climb', walk: 'ladder_climb', run: 'ladder_climb' }
+
 
 /** 本物の型が無い所。代わりにこの型を流して、無いことを知らせる */
 const standIn = (clip: string): Entry => ({ standIn: clip })
@@ -109,6 +115,7 @@ const M4: Table = {
   // 伏せて走ることはない (domain の gaitsFor)。表を埋めるためだけの値
   prone: { still: 'rifle_prone_relaxed', walk: 'crawl_f', run: 'crawl_f' },
   hang: HANG,
+  ladder: LADDER,
 }
 
 /**
@@ -121,6 +128,7 @@ const M4_AIM: Table = {
   crouch: { still: 'rifle_crouch_aim', walk: 'rifle_crouch_aim_walk', run: 'rifle_crouch_aim_run' },
   prone: { still: 'rifle_prone_aim', walk: standIn('rifle_prone_aim'), run: standIn('rifle_prone_aim') },
   hang: HANG,
+  ladder: LADDER,
 }
 
 /**
@@ -132,6 +140,7 @@ const UNARMED: Table = {
   crouch: { still: 'crouch_idle_unarmed', walk: 'crouch_unarmed', run: 'crouch_unarmed' },
   prone: { still: 'crawl_f', walk: 'crawl_f', run: 'crawl_f' },
   hang: HANG,
+  ladder: LADDER,
 }
 
 /**
@@ -147,6 +156,7 @@ const GRENADE: Table = {
   crouch: { still: 'crouch_idle_grenade', walk: 'crouch_walk_grenade', run: 'crouch_walk_grenade' },
   prone: { still: 'crawl_f_grenade', walk: 'crawl_f_grenade', run: 'crawl_f_grenade' },
   hang: HANG,
+  ladder: LADDER,
 }
 
 /**
@@ -158,13 +168,14 @@ const GRENADE_AIM: Table = {
   crouch: { still: 'throw_windup_crouch', walk: 'throw_windup_crouch_walk', run: 'throw_windup_crouch_walk' },
   prone: { still: 'prone_throw_windup', walk: standIn('prone_throw_windup'), run: standIn('prone_throw_windup') },
   hang: HANG,
+  ladder: LADDER,
 }
 
 /**
  * リロードの型。しゃがみは、上半身を reload のコマごと、下半身を rifle_crouch_relaxed で止めて混ぜた alacarte の型
  * (tools/compose、2026-12-31)。長さは reload と同じ
  */
-const RELOAD: Record<Exclude<Stance, 'hang'>, Entry> = { stand: 'reload', crouch: 'reload_crouch', prone: 'prone_reload' }
+const RELOAD: Record<Exclude<Stance, 'hang' | 'ladder'>, Entry> = { stand: 'reload', crouch: 'reload_crouch', prone: 'prone_reload' }
 
 /**
  * 跳び越える・登る・手を離す・起き上がるの型 (どれも 1 回流して、終わったら domain の finish)。
@@ -190,7 +201,7 @@ const PRONE_ACTS: Record<'gun' | 'throwable' | 'none', Record<'proneRise' | 'pro
   none: { proneRise: 'prone_to_crouch_unarmed', proneDown: 'crouch_to_prone_unarmed', proneStand: 'prone_to_stand_unarmed', crouchStand: 'crouch_to_stand_unarmed' },
 }
 
-const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', dropFatal: 'hang_release_fatal', standUp: 'stand_front' } as const
+const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', dropFatal: 'hang_release_fatal', standUp: 'stand_front', ladderMount: 'ladder_mount', ladderTop: 'ladder_top' } as const
 
 /**
  * 倒れている時。**爆風で倒れる sweep を 1 回流して、最後のコマ (仰向け) で止める** (mgo と同じ)。
@@ -205,7 +216,7 @@ const DOWNED = 'sweep'
 /** 眠っている時の型 (麻酔でスタミナが 0)。素材の sleep をそのまま流す */
 const ASLEEP = 'sleep'
 
-const DEATH: Record<Stance, Entry> = { stand: 'death', crouch: 'crouch_death', prone: 'prone_death', hang: 'prone_death' }
+const DEATH: Record<Stance, Entry> = { stand: 'death', crouch: 'crouch_death', prone: 'prone_death', hang: 'prone_death', ladder: 'prone_death' }
 
 
 /** 投げる物を構えていない時は、素手の腕で右手だけ握った型 (GRENADE) */
@@ -223,7 +234,7 @@ const actEntry = (player: Player): Entry | null => {
   if (act === 'roll') return ROLL(player)
   if ((act === 'vault' || act === 'vaultUp') && player.stance === 'crouch' && player.actEnds === 'crouch') return `${MOVE_ACTS[act]}_crouch`
   if (act === 'throw') return { prone: 'prone_throw_release', crouch: 'throw_release_crouch' }[player.stance as string] ?? 'throw_release'
-  if (act === 'reload') return player.stance === 'hang' ? null : RELOAD[player.stance]
+  if (act === 'reload') return player.stance === 'hang' || player.stance === 'ladder' ? null : RELOAD[player.stance]
   if (act === 'proneRise' || act === 'proneDown' || act === 'proneStand' || act === 'crouchStand') return PRONE_ACTS[player.kind ?? 'none'][act]
   return MOVE_ACTS[act]
 }
@@ -237,7 +248,7 @@ const downEntry = (player: Player): Entry | null => {
 }
 
 /** 止まっている時に止めて流す型と、止める所 */
-const PAUSED_STILL: Record<string, 'start' | 'end'> = { crawl_f: 'start', crawl_f_grenade: 'start', hang_drop: 'end' }
+const PAUSED_STILL: Record<string, 'start' | 'end'> = { crawl_f: 'start', crawl_f_grenade: 'start', hang_drop: 'end', ladder_climb: 'start' }
 /** 1 回流して最後のコマで止める型 (振りかぶり・倒れる・死ぬ) */
 const ONCE = new Set(['throw_windup', 'prone_throw_windup', DOWNED, ASLEEP, 'death', 'crouch_death', 'prone_death'])
 /**
@@ -252,6 +263,7 @@ export function poseOf(player: Player): Pose {
   const clip = typeof entry === 'string' ? entry : entry.standIn
   const plain = player.down === 'none'
   // 手を離している間は、姿勢はまだぶら下がり。型 (hang_release・hang_release_hard) は途中から銃を持つので、立ちの持ち方で銃を出す
+  const onLadder = player.stance === 'ladder'
   const holdStance = player.stance === 'hang' && (player.act === 'drop' || player.act === 'dropHard' || player.act === 'dropFatal') ? 'stand' : player.stance
   return {
     clip,
@@ -262,9 +274,10 @@ export function poseOf(player: Player): Pose {
     once: act !== null || ONCE.has(clip),
     act: player.down === 'dead' ? null : player.act,
     length: player.actLength,
-    hold: player.kind === 'gun' && plain ? (HOLDS[holdStance] ?? null) : null,
-    grenade: player.kind === 'throwable' && plain && player.stance !== 'hang' && player.act !== 'throw',
-    holdMissing: player.kind !== null && (!plain || holdStance === 'hang'),
+    // はしごの間 (掴む・登り切るも) は武器を見せない (2026-12-31 本人「m4 などの武器は非表示でいい」)。持ち方が無いとは知らせない
+    hold: player.kind === 'gun' && plain && !onLadder ? (HOLDS[holdStance] ?? null) : null,
+    grenade: player.kind === 'throwable' && plain && player.stance !== 'hang' && !onLadder && player.act !== 'throw',
+    holdMissing: player.kind !== null && !onLadder && (!plain || holdStance === 'hang'),
   }
 }
 

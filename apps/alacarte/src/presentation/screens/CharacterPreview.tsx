@@ -8,7 +8,7 @@ import { For, createEffect, createSignal, onCleanup, onSettled, untrack } from '
 import { handle, start as startControl, type Command, type Control } from '../../application/control'
 import { logLineOf, logged, stateLineOf, type LogLine } from '../viewmodel/log'
 import { SHOT, poseOf } from '../viewmodel/pose'
-import { SKINS, belowsOf, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type Below, type BoneView, type Choice, type Motion, type Skin, type View } from '../viewmodel/preview'
+import { SKINS, abovesOf, belowsOf, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type Above, type Below, type BoneView, type Choice, type Motion, type Skin, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import ViewCube from './ViewCube'
 import LightingPanel from './LightingPanel'
@@ -29,6 +29,7 @@ export default function CharacterPreview() {
   const [picked, setPicked] = createSignal<string | null>(null)
   /** 縁から足の下の床までの高さ (試写には縁が無いので選ぶ)。ぶら下がる時に渡す */
   const [below, setBelow] = createSignal<Below>(1)
+  const [above, setAbove] = createSignal<Above>(3)
   const [toast, setToast] = createSignal<string | null>(null)
   const [lighting, setLighting] = createSignal<Lighting>(lightingFrom(new URLSearchParams(location.search)))
   let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -186,9 +187,10 @@ export default function CharacterPreview() {
         {row('姿勢', () => model().stances, (stance) => send({ type: 'stance', stance }))}
         {row('持ち物', () => model().helds, (held) => send({ type: 'held', held }))}
         {row('物', () => model().moves, (move) =>
-          send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : move === 'hang' ? { type: 'hang', below: below() } : { type: move }),
+          send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : move === 'hang' ? { type: 'hang', below: below() } : move === 'ladder' ? { type: 'ladder', above: above() } : { type: move }),
         )}
         {row('下まで', () => belowsOf(below()), setBelow)}
+        {row('上まで', () => abovesOf(above()), setAbove)}
         {row('被弾', () => model().hits, (hit) => send({ type: hit }))}
         <div class="cp-row">
           <div class="cp-title">構え</div>

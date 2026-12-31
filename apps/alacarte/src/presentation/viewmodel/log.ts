@@ -32,6 +32,11 @@ const RULE_TEXT: Record<RuleId, string> = {
   'vault-end': 'その姿勢からは、その姿勢で跳び越え終われない',
   'no-end-to-change': '終わり方を変えられる動作 (転がる) の最中ではない',
   'hang-stance': 'ぶら下がるのは立ち・しゃがみから',
+  'ladder-needs-grab': 'はしごに掴まるのは、はしごを掴んでから (物の段の「はしごを掴む」)',
+  'ladder-stance': 'はしごを掴むのは立ち・しゃがみから',
+  'ladder-no-run': 'はしごの上では走れない → 登る',
+  'busy-ladder': 'はしごを掴んでいる・登り切っている間はできない',
+  'on-ladder': 'はしごの上では登る・止まるだけ (両手が塞がる)',
   'not-hanging': 'ぶら下がっていない',
   'not-downed': '倒れていない',
   'busy-vault': '跳び越えている間はできない',
@@ -90,6 +95,8 @@ function commandText(entry: Entry): string {
       return MOVE_LABEL[cmd.up ? 'vaultUp' : 'vault']
     case 'hang':
       return `${MOVE_LABEL.hang} (下まで ${cmd.below}m)`
+    case 'ladder':
+      return `${MOVE_LABEL.ladder} (上まで ${cmd.above}m)`
     case 'climb':
     case 'drop':
       return MOVE_LABEL[cmd.type]
@@ -107,7 +114,9 @@ function commandText(entry: Entry): string {
             ? '(起きた)'
             : entry.events.includes('drop')
               ? '(手が離れた)'
-              : '(時間)'
+              : entry.events.includes('ladderTop')
+                ? '(はしごの上端に着いた)'
+                : '(時間)'
     case 'actDone':
       return entry.before.act === null ? '(型の終わり)' : `(${ACT_TEXT[entry.before.act]}の終わり)`
   }
@@ -129,6 +138,8 @@ const ACT_TEXT: Record<Act, string> = {
   crouchStand: 'しゃがみから立つ',
   proneDown: 'しゃがみから伏せる',
   standUp: '起き上がる',
+  ladderMount: 'はしごを掴む',
+  ladderTop: 'はしごを登り切る',
 }
 
 /** 体の見える所を、名前と文の組にする */
@@ -146,6 +157,7 @@ function facts(b: Player): Record<string, string> {
     スタミナ: String(Math.floor(b.stamina)),
     // ぶら下がっている・眠っている時だけ出す (残り秒)
     ...(b.gripLeft !== null && { グリップ: `残り ${b.gripLeft.toFixed(1)} 秒` }),
+    ...(b.above !== null && { 上端まで: `${b.above.toFixed(1)}m` }),
     ...(b.sleepLeft !== null && { 眠り: `残り ${Math.ceil(b.sleepLeft)} 秒` }),
   }
 }

@@ -590,3 +590,52 @@ describe('伏せ ⇔ しゃがみ (時間がかかる)', () => {
     expect(spawn().change({ stance: 'prone' }).player.act).toBeNull()
   })
 })
+
+describe('はしご (登る。降りるはまだ)', () => {
+  const onLadder = (above: number) => after(spawn().change({ aiming: true }).player.ladder(above)).finish()
+
+  test('掴むと、まず掴む動作 (ladderMount)。構えは解け、止まる。終わるとはしごに掴まって止まる', () => {
+    const mounting = after(spawn().change({ aiming: true, gait: 'walk' }).player.ladder(3))
+    expect(look(mounting)).toMatchObject({ stance: 'ladder', act: 'ladderMount', aiming: false, gait: 'still' })
+    expect(look(mounting.finish())).toMatchObject({ stance: 'ladder', act: null })
+    expect(mounting.above).toBe(3)
+  })
+
+  test('姿勢を変えるだけでは掴まれない。伏せからは掴めない', () => {
+    expect(spawn().change({ stance: 'ladder' }).notes.map((n) => n.rule)).toContain('ladder-needs-grab')
+    expect(refused(spawn().change({ stance: 'prone' }).player.ladder(3))).toEqual(['ladder-stance'])
+  })
+
+  test('はしごの上では登る・止まるだけ。構える・撃つ・持ち替える・転がる・姿勢を変えるはできない (on-ladder)', () => {
+    const p = onLadder(3)
+    const changed = p.change({ aiming: true, held: 'grenade', stance: 'stand' })
+    expect(changed.notes.map((n) => n.rule)).toEqual(['on-ladder', 'on-ladder', 'on-ladder'])
+    expect(refused(p.roll('stand'))).toContain('on-ladder')
+    expect(p.change({ gait: 'run' }).player.gait).toBe('walk')
+  })
+
+  test('登ると上端までの高さが LADDER_SPEED (1 m/s) で減り、0 で登り切る (ladderTop)。止まっていれば減らない。登り切ると縁の上に立つ', () => {
+    const p = onLadder(3)
+    expect(p.tick(1).player.above).toBe(3)
+    const climbing = p.change({ gait: 'walk' }).player
+    expect(climbing.tick(1).player.above).toBeCloseTo(2)
+    const top = climbing.tick(3)
+    expect(top.events).toContain('ladderTop')
+    expect(look(top.player)).toMatchObject({ stance: 'ladder', act: 'ladderTop', gait: 'still' })
+    expect(look(top.player.finish())).toMatchObject({ stance: 'stand', act: null })
+    expect(top.player.finish().above).toBeNull()
+  })
+
+  test('はしごにはどれだけ掴まっていても手は離れない (グリップゲージは減らない)', () => {
+    const p = onLadder(3)
+    expect(p.gripLeft).toBeNull()
+    const long = p.tick(60)
+    expect(long.notes.map((n) => n.rule)).not.toContain('grip-out')
+    expect(long.player.stance).toBe('ladder')
+    expect(long.player.gripLeft).toBeNull()
+  })
+
+  test('はしごで死ぬと落ちて伏せ', () => {
+    expect(after(onLadder(3).die()).stance).toBe('prone')
+  })
+})

@@ -190,6 +190,22 @@ describe('ローリング・手榴弾', () => {
     expect(up('grenade').clip).toBe('crouch_to_stand_grenade')
   })
 
+  test('はしご: 掴む ladder_mount → 登る ladder_climb (止まると 1 コマ目) → 登り切る ladder_top。間は武器を見せない (持ち方が無いとは言わない)', () => {
+    const mounting = Player.spawn(firstLoadout()).ladder(3)
+    if (!mounting.ok) throw new Error('掴めない')
+    expect(poseOf(mounting.player)).toMatchObject({ clip: 'ladder_mount', missing: false, hold: null, holdMissing: false })
+    const on = mounting.player.finish()
+    expect(poseOf(on)).toMatchObject({ clip: 'ladder_climb', paused: 'start', hold: null })
+    const climbing = on.change({ gait: 'walk' }).player
+    expect(poseOf(climbing)).toMatchObject({ clip: 'ladder_climb', paused: null })
+    const top = climbing.tick(4).player
+    expect(poseOf(top)).toMatchObject({ clip: 'ladder_top', hold: null })
+    expect(poseOf(top.finish()).hold).toBe('standHold')
+    const grenade = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player.ladder(3)
+    if (!grenade.ok) throw new Error('掴めない')
+    expect(poseOf(grenade.player)).toMatchObject({ grenade: false, holdMissing: false })
+  })
+
   test('手榴弾は構える (振りかぶって止まる) → 投擲 (投げる型を 1 回)。伏せは伏せて投げる型', () => {
     const grenade = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player
     expect(previewOf(grenade).fire).toEqual({ label: '投擲', off: true })

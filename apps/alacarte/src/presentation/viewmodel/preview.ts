@@ -106,16 +106,16 @@ export const GAIT_LABEL: Record<Motion, string> = { still: '止まる', walk: '�
  * 姿勢の段に並べる姿勢。**ぶら下がるは出さない** — 姿勢を変えるだけでは入れず (domain の hang-needs-grab)、
  * 押せないボタンになるだけなので。ぶら下がるのは物の段の「ぶら下がる」(手を掛ける動作) から (2026-12-29 本人)
  */
-const STANCE_BUTTONS: readonly Stance[] = STANCES.filter((id) => id !== 'hang')
-export const STANCE_LABEL: Record<Stance, string> = { stand: '立つ', crouch: 'しゃがむ', prone: '伏せる', hang: 'ぶら下がる' }
+const STANCE_BUTTONS: readonly Stance[] = STANCES.filter((id) => id !== 'hang' && id !== 'ladder')
+export const STANCE_LABEL: Record<Stance, string> = { stand: '立つ', crouch: 'しゃがむ', prone: '伏せる', hang: 'ぶら下がる', ladder: 'はしご' }
 
 /**
  * 跳び越える・ぶら下がるのボタン。**目の前に物 (窓枠・縁) があるかは見ない** — 試写には物が無いので、あるものとする。
  * あるかどうかは舞台の話で、舞台を作る時に application で確かめる
  */
-export type Move = 'vault' | 'vaultUp' | 'hang' | 'climb' | 'drop'
-export const MOVES: readonly Move[] = ['vault', 'vaultUp', 'hang', 'climb', 'drop']
-export const MOVE_LABEL: Record<Move, string> = { vault: '跳び越える', vaultUp: '乗り越える', hang: 'ぶら下がる', climb: '登る', drop: '手を離す' }
+export type Move = 'vault' | 'vaultUp' | 'hang' | 'climb' | 'drop' | 'ladder'
+export const MOVES: readonly Move[] = ['vault', 'vaultUp', 'hang', 'climb', 'drop', 'ladder']
+export const MOVE_LABEL: Record<Move, string> = { vault: '跳び越える', vaultUp: '乗り越える', hang: 'ぶら下がる', climb: '登る', drop: '手を離す', ladder: 'はしごを掴む' }
 
 /**
  * 試写で選ぶ「縁から足の下の床までの高さ」(m)。**縁という物が決めること** で、試写には縁が無いので選ぶ。
@@ -124,6 +124,11 @@ export const MOVE_LABEL: Record<Move, string> = { vault: '跳び越える', vaul
 export const BELOWS = [1, 5, 10, 15] as const
 export type Below = (typeof BELOWS)[number]
 export const belowsOf = (below: Below): Choice<Below>[] => BELOWS.map((id) => ({ id, label: `${id}m`, on: id === below, off: false }))
+
+/** はしごの上端までの高さ (m)。はしごという物が決めること (試写では選ぶ)。登る速さは domain の LADDER_SPEED (1 m/s) */
+export const ABOVES = [3, 6, 10] as const
+export type Above = (typeof ABOVES)[number]
+export const abovesOf = (above: Above): Choice<Above>[] => ABOVES.map((id) => ({ id, label: `${id}m`, on: id === above, off: false }))
 
 /** 吹き飛ぶ・死ぬ (外からの出来事。試写ではボタンで起こす) と、起き上がる */
 export type Hit = 'blast' | 'sedate' | 'die' | 'standUp'
@@ -211,7 +216,7 @@ export function previewOf(player: Player): PreviewModel {
           : GAIT_LABEL[motion],
   ].join(' · ')
   // ボタンと domain の「できること」は 1 対 1 (使い回さない。決まりが同じとは限らない)
-  const moveCan: Record<Move, boolean> = { vault: can.vault, vaultUp: can.vaultUp, hang: can.hang, climb: can.climb, drop: can.drop }
+  const moveCan: Record<Move, boolean> = { vault: can.vault, vaultUp: can.vaultUp, hang: can.hang, climb: can.climb, drop: can.drop, ladder: can.ladder }
   const hitCan: Record<Hit, boolean> = { blast: can.blast, sedate: can.sedate, die: can.die, standUp: can.standUp }
   return {
     gaits: MOTIONS.map((id) => ({
@@ -221,7 +226,7 @@ export function previewOf(player: Player): PreviewModel {
       off: id === 'roll' ? !can.roll : !can.gaits.includes(id),
     })),
     stances: STANCE_BUTTONS.map((id) => ({ id, label: STANCE_LABEL[id], on: player.stance === id, off: !can.stances.includes(id) })),
-    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'hang' ? player.stance === 'hang' && player.act !== 'climb' && player.act !== 'drop' && player.act !== 'dropHard' && player.act !== 'dropFatal' : id === 'drop' ? player.act === 'drop' || player.act === 'dropHard' || player.act === 'dropFatal' : player.act === id, off: !moveCan[id] })),
+    moves: MOVES.map((id) => ({ id, label: MOVE_LABEL[id], on: id === 'ladder' ? player.stance === 'ladder' && player.act !== 'ladderTop' : id === 'hang' ? player.stance === 'hang' && player.act !== 'climb' && player.act !== 'drop' && player.act !== 'dropHard' && player.act !== 'dropFatal' : id === 'drop' ? player.act === 'drop' || player.act === 'dropHard' || player.act === 'dropFatal' : player.act === id, off: !moveCan[id] })),
     hits: HITS.map((id) => ({
       id,
       label: HIT_LABEL[id],

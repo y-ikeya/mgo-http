@@ -134,6 +134,52 @@ STAND_UP = {
     'crouch_to_stand_grenade': ('crouch_idle_grenade', 0, 'idle_grenade', 'arms'),
 }
 STAND_UP_SRC = 'mx_crouch_to_stand'
+# はしご (2026-12-31 本人「ladder に登る時と登ってる最中と登り終えた時」。降りるはまだ)。元は共有の glb の climb (登る輪、
+# mgo が腰を止めて体を運ぶ形。Blender の glb_climb) と climb_top (登り切る、glb_climb_top。ClimbingToTop.fbx)。
+# - ladder_climb: 登る輪の腰を LADDER_LIFT 上げて、足を桟に、手を登り切る型の始めの高さにそろえる (そのまま登り切るへつながる)
+# - ladder_mount: 立って待つ形から LADDER_MOUNT コマで登る輪へ移し、輪の最後のコマで終わる (そのまま輪の 1 コマ目へつながる)
+# - ladder_top: 登り切る型を mgo と同じ 1.35 倍で流し (4.0 秒 → 3.0 秒)、最後の LADDER_SETTLE コマで立って待つ形へ移す
+#   (縁の上 1.73m に立って終わる。試写は腰の上下を型のまま流すので、終わると床へ戻る。vault_up と同じ)
+LADDER_LIFT = 0.49
+LADDER_MOUNT = 16
+LADDER_TOP_RATE = 1.35
+LADDER_SETTLE = 15
+# - ladder_mount_down: 上から掴んで降り始める (2026-12-31 本人「一旦君の今の実力で下り始めをやってみて」)。降りる型は素材に無い。
+#   縁の上で外を向いて立つ → 回る型 (mx_turn_180、Mixamo の RifleTurn180.fbx。1.9 秒で 186°) で回り、縁に背を向ける (回り終わりの向きは登り切りにそろえる)
+#   → 登り切る型を LADDER_DOWN_FROM コマ目から逆に流して縁の向こうへ下りる → 最後の LADDER_SETTLE コマで登る輪の 1 コマ目へ移す。
+#   回ったら止まらずに下りる (2027-01-01 本人「turnしたら止まらずにすぐにladderに向かっておりて欲しい」): 回る型は止まりかける前の
+#   LADDER_TURN_UNTIL コマ目で切り、登り切る型は左足が縁に着いた所 (78 コマ目) から始める (その後ろの、縁から歩いて離れる所を逆に流すと後ろへ歩いて見える。本人「せめて一歩分のback」)、LADDER_DOWN_CROSS コマ重ねる。
+#   逆に流す所は、始めを (1 + LADDER_DOWN_EASE) 倍の速さで出て、掴む終わりを (1 - LADDER_DOWN_EASE) 倍にゆっくり置く
+#   (LADDER_DOWN_EASE が 0 ならただの等速の逆回し)。全体の速さは LADDER_DOWN_RATE 倍
+#   登り切る型の LADDER_DOWN_SLOW (コマの範囲) は、腕で縁を押して体を跳ね上げる所。降りる時に勢いはつけないので
+#   (2027-01-01 本人「おりるときに勢いつけて降りないよね」)、ここは LADDER_DOWN_SLOW_RATE 倍にゆっくり流し、
+#   腰は下り始めから一度も上げない (上がる分は足を残したまま膝で吸う)
+LADDER_TURN_UNTIL = 35
+LADDER_DOWN_FROM = 78
+LADDER_DOWN_RATE = 1.0
+LADDER_DOWN_EASE = 0.4
+LADDER_DOWN_CROSS = 12
+LADDER_DOWN_SLOW = (66, 90)
+LADDER_DOWN_SLOW_RATE = 0.5
+# 回る間は武器を見せないので、腕は素手の立ち姿 (LADDER_TURN_ARMS) の形に下ろす。回り終わりにかけて (LADDER_TURN_DIP_FROM コマ目から)
+# 腰を LADDER_TURN_DIP 沈めて下りる構えに入る。沈めた高さより上へは、下り始めても戻さない (足を残して膝で吸う)
+# (2027-01-01 本人「turnするところrifle持っちゃってるからこれ手を下ろしていい」「turnの終わりらへんは少しだけ腰のZ軸を下げる」)
+LADDER_TURN_ARMS = 'idle_unarmed'
+LADDER_TURN_DIP = 0.06
+LADDER_TURN_DIP_FROM = 15
+# 回り終わりから梯子に掴まるまで、腰の高さをなめらかに下ろす。登る型は桟 1 段ごとに体を引き上げるので、逆に流すと下がっては止まる
+# 階段になる。上がる所を無くしてから、LADDER_DOWN_SMOOTH コマ (ガウスの幅) でならす。足は残して膝で合わせる。
+# 頭は、縁へ屈み込む所で背骨が速く曲がって落ちるので、背骨と首の向きも同じ幅で時間の上でならす
+# (2027-01-01 本人「ladderにいる時とturnの終わりのheadや腰のZ位置をなめらかに変えられる？」)
+LADDER_DOWN_SMOOTH = 6
+# 床 (縁の上) に着いている足は滑らせない (2027-01-01 本人「turnした直後に足がちょっとだけslideしちゃってる」)。足首が床の高さから
+# LADDER_FOOT_CONTACT 以内のコマを着いているとみなし (床の高さは回る間で一番低い足首)、着いている間は一番動きの少ないコマの位置 (水平) に止める。宙にいる間は、
+# 前後の止めた所とのずれをなめらかに移す (最後に床を離れた後は LADDER_FOOT_RELEASE コマで元の通り道に戻す)
+LADDER_FOOT_CONTACT = 0.04
+LADDER_FOOT_RELEASE = 8
+# 床から床へ踏み替える間は、足を LADDER_FOOT_LIFT 余分に持ち上げる (回る型の踏み替えは足が低く、すり足に見える)
+LADDER_FOOT_LIFT = 0.05
+LADDER = ['ladder_climb', 'ladder_mount', 'ladder_top', 'ladder_mount_down']
 # 体は 1 つの型、腕だけ別の型から借りる → (体の型, 腕の型, コマの対応 [(体のコマ, 腕のコマ)...], 右手の指の型 or None)。
 # 長さや進み方の違う型の腕を借りるので、手が床に着く・頭が一番低い・立ち上がる所でコマを対応させ、間は線形に割る。
 # 指の型を書くと、右手の指はずっとその型の 1 コマ目 (手榴弾の握り)。作った型は TAIL の元になる (書き出さない)。
@@ -671,6 +717,149 @@ for name, (head, at, end_name, arms) in STAND_UP.items():
     seq = seq + rest
     write(name, seq)
     print(f'STAND_UP {name}: {len(seq)} コマ → {export(name, len(seq))}')
+if any(n in LADDER for n in ONLY) or not ONLY:
+    climb = [move_hips(p, LADDER_LIFT, False) for p in read('glb_climb')]
+    idle = read('glb_rifle_relaxed_idle', [1])[0]
+    smooth = lambda t: t * t * (3 - 2 * t)
+    mount = [{k: (idle[k][0].lerp(climb[i][k][0], smooth(i / (LADDER_MOUNT - 1))), slerp_to(idle[k][1], climb[i][k][1], smooth(i / (LADDER_MOUNT - 1)))) for k in idle} for i in range(LADDER_MOUNT)] + climb[LADDER_MOUNT:]
+    top = resample(read('glb_climb_top'), 1, LADDER_TOP_RATE)
+    top = ease_pose(top, top[0], idle, 1, len(top) - LADDER_SETTLE)
+    hips = bones['mixamorig:Hips']
+    up = (hips.matrix_local.to_3x3().inverted() @ arm.matrix_world.inverted().to_3x3() @ Vector((0, 0, 1))).normalized()
+
+    def turned(p, deg, pivot=Vector()):
+        """体ごと (腰の位置と向き) を、腰の位置 pivot を通る縦の軸で deg 回す"""
+        q, p = Quaternion(up, math.radians(deg)), dict(p)
+        l, r = p[hips.name]
+        p[hips.name] = (pivot + q @ (l - pivot), q @ r)
+        return p
+
+    def angle(a, b):
+        return math.degrees(math.atan2(a.x * b.y - a.y * b.x, a.dot(b)))
+
+    def facing(p):
+        f = (arm.matrix_world @ mat_of(p, hips.name)).to_3x3() @ Vector((0, 0, 1))
+        return Vector((f.x, f.y)).normalized()
+
+    turn = read('mx_turn_180')[:LADDER_TURN_UNTIL]
+    hang = read(LADDER_TURN_ARMS)
+    turn = [{**p, **{n: hang[i % len(hang)][n] for n in ARM_BONES}} for i, p in enumerate(turn)]
+    back = read('glb_climb_top')[LADDER_DOWN_FROM - 1::-1]
+    turn = [turned(p, angle(facing(turn[-1]), facing(back[0]))) for p in turn]
+    d = back[0][hips.name][0] - turn[-1][hips.name][0]
+    turn = [{**p, hips.name: (p[hips.name][0] + d, p[hips.name][1])} for p in turn]
+    # 途中で切った分、回る量が 180° に足りない。足りない分を回る間に少しずつ足し、始めはちょうど外 (梯子の反対) を向く
+    short, pivot = angle(facing(turn[0]), -facing(back[0])), turn[-1][hips.name][0]
+    turn = [turned(p, short * (1 - smooth(i / (len(turn) - 1))), pivot) for i, p in enumerate(turn)]
+    last = len(back) - 1
+
+    def back_at(x):
+        i = int(x)
+        j, w = min(i + 1, last), x - i
+        return {k: (back[i][k][0].lerp(back[j][k][0], w), slerp_to(back[i][k][1], back[j][k][1], w)) for k in back[i]}
+
+    slow_hi, slow_lo = LADDER_DOWN_FROM - LADDER_DOWN_SLOW[0], LADDER_DOWN_FROM - LADDER_DOWN_SLOW[1]  # back の添字の範囲
+
+    def speed(x):
+        ramp = 6
+        inside = min(smooth(min(max((x - slow_lo + ramp) / ramp, 0), 1)), smooth(min(max((slow_hi + ramp - x) / ramp, 0), 1)))
+        return LADDER_DOWN_RATE * (1 + LADDER_DOWN_EASE * (1 - 2 * smooth(x / last))) * (1 + (LADDER_DOWN_SLOW_RATE - 1) * inside)
+
+    down, x = [], 0.0
+    while x < last:
+        down.append(back_at(x))
+        x += speed(x)
+    down.append(back_at(last))
+    # 腰を上げない: 押す所を過ぎるまで、腰の高さを下り始めからの一番低い所に抑える
+    wz = lambda p: (arm.matrix_world @ mat_of(p, hips.name).translation).z
+    low, x = wz(down[0]), 0.0
+    for i, p in enumerate(down):
+        if x > slow_hi + 6:
+            break
+        z = wz(p)
+        if z > low:
+            down[i] = move_hips(p, low - z, True)
+        low = min(low, z)
+        x += speed(x)
+    c = LADDER_DOWN_CROSS
+    mount_down = turn[:-c] + cross(turn[-c:], down[:c]) + down[c:]
+    stand, span = wz(mount_down[0]), len(turn) - 1 - LADDER_TURN_DIP_FROM
+    for i in range(LADDER_TURN_DIP_FROM, len(mount_down)):
+        cap = stand - LADDER_TURN_DIP * smooth(min((i - LADDER_TURN_DIP_FROM) / span, 1))
+        z = wz(mount_down[i])
+        if z > cap:
+            mount_down[i] = move_hips(mount_down[i], cap - z, True)
+    mount_down = ease_pose(mount_down, mount_down[0], climb[0], 1, len(mount_down) - LADDER_SETTLE)
+    zs = [wz(p) for p in mount_down]
+    for i in range(LADDER_TURN_DIP_FROM + 1, len(zs)):
+        zs[i] = min(zs[i], zs[i - 1])
+    k = [math.exp(-0.5 * (j / LADDER_DOWN_SMOOTH) ** 2) for j in range(-3 * LADDER_DOWN_SMOOTH, 3 * LADDER_DOWN_SMOOTH + 1)]
+    r = 3 * LADDER_DOWN_SMOOTH
+    blur = lambda v: [sum(w * v[min(max(i + j - r, 0), len(v) - 1)] for j, w in enumerate(k)) / sum(k) for i in range(len(v))]
+    # ならした線が元より高い所は脚が届かず足が浮くので、はみ出た分を (前後に広げてから) ならして引き、元より上に出さない
+    smooth_z = blur(zs)
+    over = [max(0.0, a - b) for a, b in zip(smooth_z, zs)]
+    over = blur([max(over[max(i - r, 0):i + r + 1]) for i in range(len(over))])
+    smooth_z = [min(a - o, b) for a, o, b in zip(smooth_z, over, zs)]
+    for i in range(LADDER_TURN_DIP_FROM, len(zs)):
+        mount_down[i] = move_hips(mount_down[i], smooth_z[i] - wz(mount_down[i]), True)
+    bend = SPINE + ['mixamorig:Neck', 'mixamorig:Head']
+    src = [{n: p[n][1] for n in bend} for p in mount_down]
+    for i in range(LADDER_TURN_DIP_FROM, len(mount_down) - LADDER_SETTLE):
+        p = dict(mount_down[i])
+        for n in bend:
+            ref, acc = src[i][n], Quaternion((0, 0, 0, 0))
+            for j, w in enumerate(k):
+                q = src[min(max(i + j - 3 * LADDER_DOWN_SMOOTH, 0), len(src) - 1)][n]
+                acc = acc + (q if q.dot(ref) >= 0 else -q) * w
+            p[n] = (p[n][0], acc.normalized())
+        mount_down[i] = p
+    mw = arm.matrix_world
+    floor_z = min((mw @ mat_of(p, f'mixamorig:{s}Foot').translation).z for p in mount_down[:len(turn)] for s in ('Left', 'Right'))
+    targets = {}
+    for side in ('Left', 'Right'):
+        at = [mw @ mat_of(p, f'mixamorig:{side}Foot').translation for p in mount_down]
+        on = [abs(v.z - floor_z) < LADDER_FOOT_CONTACT for v in at]
+        runs, i = [], 0
+        while i < len(on):
+            if on[i]:
+                j = i
+                while j + 1 < len(on) and on[j + 1]:
+                    j += 1
+                runs.append((i, j))
+                i = j + 1
+            else:
+                i += 1
+        off = [None] * len(at)
+        for a, b in runs:
+            still = min(range(a, b + 1), key=lambda m: (at[min(m + 1, b)] - at[max(m - 1, a)]).xy.length)
+            for m in range(a, b + 1):
+                off[m] = Vector((at[still].x - at[m].x, at[still].y - at[m].y, 0))
+        for (_, e), (s2, _) in zip(runs, runs[1:]):
+            for m in range(e + 1, s2):
+                off[m] = off[e].lerp(off[s2], smooth((m - e) / (s2 - e))) + Vector((0, 0, LADDER_FOOT_LIFT * math.sin(math.pi * (m - e) / (s2 - e))))
+        if runs:
+            e = runs[-1][1]
+            for m in range(e + 1, len(at)):
+                off[m] = off[e].lerp(Vector(), smooth(min((m - e) / LADDER_FOOT_RELEASE, 1)))
+            for m in range(0, runs[0][0]):
+                off[m] = off[runs[0][0]]
+        targets[side] = [(mw.inverted() @ (v + o)) if o is not None else None for v, o in zip(at, off)]
+    for i, p in enumerate(mount_down):
+        p = dict(p)
+        legs = legs_of(p)
+        # 脚の長さと膝の曲がる向きは元のまま、足首の行き先だけ替える (付け根と膝も同じだけずらして渡す)
+        for sd, (a0, b0, c0, r0) in list(legs.items()):
+            t = targets[sd][i]
+            if t is not None:
+                legs[sd] = (a0 + (t - c0), b0 + (t - c0), t, r0)
+        reach_legs(p, legs)
+        mount_down[i] = p
+    for name, seq in (('ladder_climb', climb), ('ladder_mount', mount), ('ladder_top', top), ('ladder_mount_down', mount_down)):
+        if ONLY and name not in ONLY:
+            continue
+        write(name, seq)
+        print(f'LADDER {name}: {len(seq)} コマ → {export(name, len(seq))}')
 for name, (src, ref, rise) in LOWER_ONLY.items():
     if ONLY and name not in ONLY:
         continue

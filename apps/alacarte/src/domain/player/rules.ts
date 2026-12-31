@@ -42,6 +42,16 @@ export type BodyRuleId =
   | 'hang-needs-grab'
   /** NEEDS: ぶら下がるのは立ち・しゃがみから */
   | 'hang-stance'
+  /** ENTERED_BY_ACT: 姿勢を変えるだけでははしごに掴まれない (はしごを掴む動作でだけ入る) */
+  | 'ladder-needs-grab'
+  /** NEEDS: はしごを掴むのは立ち・しゃがみから */
+  | 'ladder-stance'
+  /** GAITS_BY_STANCE: はしごの上では走れない (登るだけ) */
+  | 'ladder-no-run'
+  /** BLOCKED_BY: はしごを掴んでいる・登り切っている間 (途中で止められない) */
+  | 'busy-ladder'
+  /** BLOCKED_BY: はしごの上 (登る・止まるだけ。両手が塞がるので撃てない・持ち替えられない) */
+  | 'on-ladder'
   /** NEEDS: 登る・手を離すのはぶら下がっている時だけ */
   | 'not-hanging'
   /** NEEDS: 起き上がるのは倒れている時だけ */
@@ -85,7 +95,7 @@ export type BodyRuleId =
  * いつでも切り替えられる (立つ・しゃがむ・伏せる)。ぶら下がるは縁という物が要るので、手を掛ける動作 (hang) でだけ入る。
  * 抜けるのも動作 (登る・手を離す) で、ぶら下がっている間に姿勢は変えられない (BLOCKED_BY.hanging)
  */
-export const ENTERED_BY_ACT: Partial<Record<Stance, BodyRuleId>> = { hang: 'hang-needs-grab' }
+export const ENTERED_BY_ACT: Partial<Record<Stance, BodyRuleId>> = { hang: 'hang-needs-grab', ladder: 'ladder-needs-grab' }
 
 /**
  * 姿勢ごとにできる動き。**伏せたまま走れない** — 伏せの動きは這うだけで、mgo でも伏せの速さは
@@ -97,9 +107,11 @@ export const GAITS_BY_STANCE: Record<Stance, readonly Gait[]> = {
   crouch: GAITS,
   prone: ['still', 'walk'],
   hang: ['still', 'walk'],
+  // はしごの「歩く」は登る (降りるはまだ無い、2026-12-31 本人「いったん下る以外」)
+  ladder: ['still', 'walk'],
 }
 /** GAITS_BY_STANCE で落とした時の決まりの名前 */
-export const NO_RUN: Partial<Record<Stance, BodyRuleId>> = { prone: 'prone-no-run', hang: 'hang-no-run' }
+export const NO_RUN: Partial<Record<Stance, BodyRuleId>> = { prone: 'prone-no-run', hang: 'hang-no-run', ladder: 'ladder-no-run' }
 
 /*
  * 構えたまま走れる。**構えで動きは制限しない** — mgo も、構えたままスティックを倒し切れば動けて、
@@ -115,12 +127,12 @@ export const AIMABLE: readonly Kind[] = ['gun', 'throwable']
 export type ChangeKey = 'gait' | 'stance' | 'held' | 'aiming'
 
 /** 体がすること (自分で変える所と、出来事)。表の列 */
-export type Doing = ChangeKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp'
+export type Doing = ChangeKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp' | 'ladder'
 
 /** 体の状況。表の行。最中の動作と、ぶら下がり・倒れている・死んでいる */
-export type Situation = Act | 'hanging' | 'downed' | 'asleep' | 'dead'
+export type Situation = Act | 'hanging' | 'onLadder' | 'downed' | 'asleep' | 'dead'
 
-const ALL: readonly Doing[] = ['gait', 'stance', 'held', 'aiming', 'use', 'reload', 'roll', 'vault', 'hang', 'climb', 'standUp']
+const ALL: readonly Doing[] = ['gait', 'stance', 'held', 'aiming', 'use', 'reload', 'roll', 'vault', 'hang', 'climb', 'standUp', 'ladder']
 const allBut = (...allowed: Doing[]) => ALL.filter((d) => !allowed.includes(d))
 
 /**
@@ -156,6 +168,10 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   proneStand: { rule: 'busy-stance', blocks: ALL },
   crouchStand: { rule: 'busy-stance', blocks: ALL },
   hanging: { rule: 'hanging', blocks: allBut('gait', 'climb') },
+  // はしごを掴む・登り切る間は、動き (スティック) だけ変えられる。はしごの上では登る・止まるだけ (mgo の ladder.ts「登っている間は無防備」)
+  ladderMount: { rule: 'busy-ladder', blocks: allBut('gait') },
+  ladderTop: { rule: 'busy-ladder', blocks: allBut('gait') },
+  onLadder: { rule: 'on-ladder', blocks: allBut('gait') },
   downed: { rule: 'downed', blocks: allBut('held', 'aiming', 'use', 'standUp') },
   asleep: { rule: 'asleep', blocks: ALL },
   dead: { rule: 'dead', blocks: ALL },
@@ -171,7 +187,7 @@ export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['
  * 動作が終わった後の姿勢 (変わらない動作・終わり方を頼む動作 (ENDS) は書かない)。手を離す・起き上がるは立って終わる。
  * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
  */
-export const AFTER: Partial<Record<Act, Stance>> = { climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone', proneStand: 'stand', crouchStand: 'stand' }
+export const AFTER: Partial<Record<Act, Stance>> = { climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone', proneStand: 'stand', crouchStand: 'stand', ladderMount: 'ladder', ladderTop: 'stand' }
 
 /**
  * **終わり方を頼む動作の、あり得る終わり方** (始めた姿勢 → 終われる姿勢)。どれで終えるかは、始める時に頼まれる
@@ -240,6 +256,7 @@ export const NEEDS: Partial<Record<Doing, readonly Need[]>> = {
     { rule: 'no-vault-aiming', aiming: false },
   ],
   hang: [{ rule: 'hang-stance', stances: ['stand', 'crouch'] }],
+  ladder: [{ rule: 'ladder-stance', stances: ['stand', 'crouch'] }],
   climb: [{ rule: 'not-hanging', stances: ['hang'] }],
   standUp: [{ rule: 'not-downed', down: 'downed' }],
 }
@@ -252,7 +269,12 @@ export const NEEDS: Partial<Record<Doing, readonly Need[]>> = {
  * 起き上がりの途中は頭が上がるので、その中間を採っている。
  * **ぶら下がりは mgo に値が無い** — 縁の高さで決まるので、舞台を作る時に決める (今は立ちと同じ仮の値)
  */
-export const HEAD_HEIGHT: Record<Stance, number> = { stand: 1.47, crouch: 0.94, prone: 0.5, hang: 1.47 }
+export const HEAD_HEIGHT: Record<Stance, number> = { stand: 1.47, crouch: 0.94, prone: 0.5, hang: 1.47, ladder: 1.47 }
+/**
+ * はしごを登る速さ (m/s)。**歩くより遅い** — 渡っている間が危ないのがはしごの値打ち (mgo の domain/stage/ladder.ts の
+ * LADDER_SPEED と同じ値)。上端までの高さをこの速さで減らし、0 になったら登り切る
+ */
+export const LADDER_SPEED = 1.0
 /** 倒れている・眠っている・死んでいる時の頭の高さ (mgo の HEAD_HEIGHT.down) */
 export const DOWN_HEAD_HEIGHT = 0.3
 
@@ -315,6 +337,7 @@ export function situationsOf(s: { readonly down: Down; readonly stance: Stance; 
   if (s.down === 'downed') out.push('downed')
   if (s.down === 'asleep') out.push('asleep')
   if (s.stance === 'hang') out.push('hanging')
+  if (s.stance === 'ladder') out.push('onLadder')
   if (s.act !== null) out.push(s.act)
   return out
 }
