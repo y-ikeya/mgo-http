@@ -172,7 +172,8 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   proneRise: { rule: 'busy-stance', blocks: ALL },
   proneDown: { rule: 'busy-stance', blocks: ALL },
   proneStand: { rule: 'busy-stance', blocks: ALL },
-  crouchStand: { rule: 'busy-stance', blocks: ALL },
+  // しゃがみから立つ間だけは、動き始める・構えることができる (立ち上がるのを打ち切って動く・構える。body.ts の change)
+  crouchStand: { rule: 'busy-stance', blocks: allBut('gait', 'aiming') },
   standProne: { rule: 'busy-stance', blocks: ALL },
   // 振りかぶっている間は、動き・姿勢・持ち替え・構えを解くだけ (2027-01-02 本人 OK、構えた時だけ振りかぶる)
   windup: { rule: 'busy-windup', blocks: allBut('gait', 'stance', 'held', 'aiming') },

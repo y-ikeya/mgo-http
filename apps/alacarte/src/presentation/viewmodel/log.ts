@@ -86,6 +86,8 @@ function commandText(entry: Entry): string {
       return entry.before.kind === 'throwable' ? '投擲' : '撃つ'
     case 'motion':
       return GAIT_LABEL[cmd.motion]
+    case 'move':
+      return `動かす (${GAIT_LABEL[entry.after.gait]})`
     case 'roll':
       return cmd.down ? 'ローリング (押す)' : 'ローリング (離す)'
     case 'stance':
@@ -192,6 +194,8 @@ export function logLineOf(entry: Entry): LogLine {
  * 画面は型の終わりと時間を全部そのまま渡すので、ここで省く
  */
 export function logged(entry: Entry): boolean {
+  // 動かす向きは毎コマ変わる。止まる・歩く・走るが変わった時と、断られた時だけ出す
+  if (entry.command.type === 'move') return entry.before.gait !== entry.after.gait || entry.reasons.length > 0
   const passive = entry.command.type === 'tick' || entry.command.type === 'actDone'
   if (!passive) return true
   // 型の終わりは、動作が終わった (最中が変わった) なら出す

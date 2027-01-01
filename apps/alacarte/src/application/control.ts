@@ -29,7 +29,37 @@ export interface Control {
   readonly above: number | null
   /** はしごを登った距離 (m)。上端までの高さに届いたら、domain に「上端に着いた」と知らせる */
   readonly climbed: number
+  /** 舞台の上の位置と向き。舞台の事実 (domain は持たない) */
+  readonly place: Place
+  /** 動かす向き (スティック・WASD)。x は右、z は前。長さは 0〜1。walk は歩きのボタン */
+  readonly stick: { readonly x: number; readonly z: number; readonly walk: boolean }
+  /** カメラの向き (rad)。スティックの前はカメラの前。構えている時はこちらを向く */
+  readonly yaw: number
 }
+
+/** 舞台の上の位置 (m) と向き (rad、0 は +z、+x へ回ると増える) */
+export interface Place {
+  readonly x: number
+  readonly z: number
+  readonly facing: number
+}
+
+/**
+ * 進む速さ (m/s)。**mgo と同じ値** — 走る 2.74 (soldier.ts の MOVE_SPEED)、歩く 1.3・しゃがみ歩き 0.9
+ * (locomotion.ts の WALK_TOP_SPEED・CROUCH_WALK_TOP_SPEED)、しゃがみ走りは ×0.7、伏せは ×0.28 (PRONE_SPEED_SCALE)。
+ * 舞台/sim の決まりなので、試写ではここが持つ
+ */
+export const MOVE_SPEED: Partial<Record<Stance, Partial<Record<Gait, number>>>> = {
+  stand: { walk: 1.3, run: 2.74 },
+  crouch: { walk: 0.9, run: 2.74 * 0.7 },
+  prone: { walk: 2.74 * 0.28, run: 2.74 * 0.28 },
+}
+/** 構えている間の速さの割合 (mgo の M4 の aimSpeedScale) */
+export const AIM_SPEED_SCALE = 0.55
+/** スティックがこれより浅ければ歩く (mgo の WALK_STICK) */
+export const WALK_STICK = 0.6
+/** 進む向きへ体を回す速さ (rad/s) */
+export const TURN_SPEED = 12
 
 /**
  * はしごを登る速さ (m/s)。**歩くより遅い** — 渡っている間が危ないのがはしごの値打ち。
@@ -67,8 +97,16 @@ export type Command =
   /** 麻酔を 1 発受ける (スタミナが SEDATE_HIT 減る。0 で眠る) */
   | { readonly type: 'sedate' }
   | { readonly type: 'standUp' }
-  /** 時間が進んだ (秒)。リロードは domain が時間で進める */
-  | { readonly type: 'tick'; readonly dt: number }
+  /**
+   * 動かす向きを変えた (x 右・z 前、長さ 0〜1)。walk は歩きのボタン。**倒し具合で止まる・歩く・走るを決める** (浅い・歩きのボタンなら歩く)。
+   * 進むのは時間 (tick) で
+   */
+  | { readonly type: 'move'; readonly x: number; readonly z: number; readonly walk: boolean }
+  /**
+   * 時間が進んだ (秒)。リロードは domain が時間で進める。yaw はその時のカメラの向き。
+   * carried はその間に型が前へ進んだ分 (m、転がる・跳び越える型に焼かれた移動)。体の向きへ運ぶ
+   */
+  | { readonly type: 'tick'; readonly dt: number; readonly yaw?: number; readonly carried?: number }
   /** 最中の動作 (リロード以外) の型が流れ終わった */
   | { readonly type: 'actDone' }
 
@@ -120,7 +158,7 @@ export interface Result {
 export const SEDATE_HIT = 25
 
 export function start(player: Player): Control {
-  return { player, aimHeld: player.aiming, rollHeld: null, below: null, above: null, climbed: 0 }
+  return { player, aimHeld: player.aiming, rollHeld: null, below: null, above: null, climbed: 0, place: { x: 0, z: 0, facing: 0 }, stick: { x: 0, z: 0, walk: false }, yaw: 0 }
 }
 
 /** はしごの上端までの残り (m)。舞台の事実。掴まっていなければ null */
@@ -158,12 +196,47 @@ export function handle(c: Control, cmd: Command): Result {
     control.aimHeld === c.aimHeld &&
     control.below === c.below &&
     control.above === c.above &&
-    control.climbed === c.climbed
+    control.climbed === c.climbed &&
+    control.place === c.place &&
+    control.stick === c.stick &&
+    control.yaw === c.yaw
   return {
     control: unchanged ? c : control,
     events,
     entry: { command: cmd, outcome, reasons, before: c.player, after: step.player, aboveBefore: aboveLeft(c), aboveAfter: aboveLeft(control), events },
   }
+}
+
+/** 押している向きから、止まる・歩く・走る (浅い・歩きのボタンなら歩く) */
+function gaitOf(stick: Control['stick']): Gait {
+  const length = Math.min(1, Math.hypot(stick.x, stick.z))
+  return length < 0.05 ? 'still' : stick.walk || length < WALK_STICK ? 'walk' : 'run'
+}
+
+/**
+ * 時間で進む。**動作の最中・倒れている間・ぶら下がり・はしごでは進まない** (はしごは登った距離で別に数える)。
+ * 向きは、構えていればカメラの向き、でなければ進む向きへ TURN_SPEED で回す。変わらなければ同じ物を返す
+ */
+function advance(place: Place, player: Player, stick: Control['stick'], yaw: number, dt: number): Place {
+  const free = player.act === null && player.down === 'none'
+  const speed = free ? (MOVE_SPEED[player.stance]?.[player.gait] ?? 0) * (player.aiming ? AIM_SPEED_SCALE : 1) : 0
+  const length = Math.hypot(stick.x, stick.z)
+  // スティックの前はカメラの前。右はカメラの右
+  const fx = Math.sin(yaw), fz = Math.cos(yaw)
+  const dx = length > 0 ? (fx * stick.z - fz * stick.x) / length : 0
+  const dz = length > 0 ? (fz * stick.z + fx * stick.x) / length : 0
+  const moving = speed > 0 && length > 0
+  const want = player.aiming && free ? yaw : moving ? Math.atan2(dx, dz) : place.facing
+  const turn = Math.atan2(Math.sin(want - place.facing), Math.cos(want - place.facing))
+  const step = Math.sign(turn) * Math.min(Math.abs(turn), TURN_SPEED * dt)
+  if (!moving && step === 0) return place
+  return { x: place.x + (moving ? dx * speed * dt : 0), z: place.z + (moving ? dz * speed * dt : 0), facing: place.facing + step }
+}
+
+/** 型が前へ進んだ分だけ、体の向きへ運ぶ (転がる・跳び越える。mgo が型の移動で体を運ぶのと同じ) */
+function carry(place: Place, forward: number): Place {
+  if (forward === 0) return place
+  return { ...place, x: place.x + Math.sin(place.facing) * forward, z: place.z + Math.cos(place.facing) * forward }
 }
 
 /** 倒れた答え。構えのボタンを押していたら、押し直すまで効かないことを記録に出す */
@@ -247,6 +320,7 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       return to(tried(c, o))
     }
     case 'tick': {
+      const yaw = cmd.yaw ?? c.yaw
       const t = c.player.tick(cmd.dt)
       let step: Step = { player: t.player, reasons: fromDomain(t.notes), events: t.events }
       if (t.events.includes('drop')) step = landed(c, step)
@@ -259,18 +333,26 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
           if (top.ok) step = { player: top.player, reasons: [...step.reasons, ...fromDomain(top.notes)], events: [...(step.events ?? []), top.event] }
         }
       }
-      if (c.rollHeld === null) return to(step, { climbed })
+      const place = carry(advance(c.place, step.player, c.stick, yaw, cmd.dt), cmd.carried ?? 0)
+      if (c.rollHeld === null) return to(step, { climbed, place, yaw })
       // 押したまま ROLL_HOLD 秒を越えた時に 1 度だけ、伏せて終わるように頼み直す
       const held = c.rollHeld + cmd.dt
-      if (c.rollHeld >= ROLL_HOLD || held < ROLL_HOLD || step.player.act !== 'roll') return to(step, { rollHeld: held, climbed })
+      if (c.rollHeld >= ROLL_HOLD || held < ROLL_HOLD || step.player.act !== 'roll') return to(step, { rollHeld: held, climbed, place, yaw })
       const prone = step.player.endAs('prone')
-      if (!prone.ok) return to({ ...step, reasons: [...step.reasons, ...prone.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] }, { rollHeld: held, climbed })
-      return to({ ...step, player: prone.player, reasons: [...step.reasons, { layer: 'application', rule: 'roll-hold-prone', effect: 'applied' }] }, { rollHeld: held, climbed })
+      if (!prone.ok) return to({ ...step, reasons: [...step.reasons, ...prone.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] }, { rollHeld: held, climbed, place, yaw })
+      return to({ ...step, player: prone.player, reasons: [...step.reasons, { layer: 'application', rule: 'roll-hold-prone', effect: 'applied' }] }, { rollHeld: held, climbed, place, yaw })
     }
     case 'roll': {
       if (!cmd.down) return to({ player: c.player, reasons: [] }, { rollHeld: null })
       const o = c.player.roll(endsOf(c.player))
       return to(tried(c, o), { rollHeld: o.ok ? 0 : null })
+    }
+    case 'move': {
+      const stick = { x: cmd.x, z: cmd.z, walk: cmd.walk }
+      const gait = gaitOf(stick)
+      if (gait === c.player.gait) return to({ player: c.player, reasons: [] }, { stick })
+      const changed = c.player.change({ gait })
+      return to({ player: changed.player, reasons: fromDomain(changed.notes) }, { stick })
     }
     case 'motion': {
       const changed = c.player.change({ gait: cmd.motion })
@@ -290,8 +372,11 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       const act = c.player.act
       // リロードの終わりは domain が時間で決める (tick)。型の終わりでは終えない
       if (act === null || act === 'reload') return to({ player: c.player, reasons: [] })
-      const aimed = followAim(c.player.finish(), c.aimHeld)
-      const reasons: Reason[] = [...aimed.reasons]
+      // 動作の間に断られた動き (押したままの WASD) を、終わった後に当て直す
+      const finished = c.player.finish()
+      const moved = finished.change({ gait: gaitOf(c.stick) })
+      const aimed = followAim(moved.player, c.aimHeld)
+      const reasons: Reason[] = [...fromDomain(moved.notes), ...aimed.reasons]
       if (c.aimHeld && aimed.player.aiming) reasons.push({ layer: 'application', rule: act === 'throw' ? 'reaim-after-throw' : 'aim-after-act', effect: 'applied' })
       return to({ player: aimed.player, reasons })
     }

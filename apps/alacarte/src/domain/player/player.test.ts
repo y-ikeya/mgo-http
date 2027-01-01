@@ -637,6 +637,21 @@ describe('伏せ ⇔ しゃがみ (時間がかかる)', () => {
     expect(aimedCrouch.change({ stance: 'prone' }).player.aiming).toBe(false)
   })
 
+  test('しゃがみ歩きのまま立つ時は動作にせず、すぐ立って動き続ける。立ち上がる途中で動き始めたら打ち切って動く', () => {
+    const walking = spawn().change({ stance: 'crouch' }).player.change({ gait: 'walk' }).player
+    expect(look(walking.change({ stance: 'stand' }).player)).toMatchObject({ stance: 'stand', gait: 'walk', act: null })
+    const rising = spawn().change({ stance: 'crouch' }).player.change({ stance: 'stand' }).player
+    expect(look(rising)).toMatchObject({ act: 'crouchStand', stance: 'crouch' })
+    expect(look(rising.change({ gait: 'run' }).player)).toMatchObject({ stance: 'stand', gait: 'run', act: null })
+  })
+
+  test('立ち上がる途中でも構えられる。打ち切ってすぐ立って構える (手榴弾なら振りかぶる)', () => {
+    const rising = spawn().change({ stance: 'crouch' }).player.change({ stance: 'stand' }).player
+    expect(look(rising.change({ aiming: true }).player)).toMatchObject({ stance: 'stand', aiming: true, act: null })
+    const grenadeRising = spawn().change({ held: 'grenade', stance: 'crouch' }).player.change({ stance: 'stand' }).player
+    expect(look(grenadeRising.change({ aiming: true }).player)).toMatchObject({ stance: 'stand', aiming: true, act: 'windup' })
+  })
+
   test('しゃがみから立つのも動作 (crouchStand)。終わると立つ', () => {
     const standing = spawn().change({ stance: 'crouch' }).player.change({ stance: 'stand' }).player
     expect(look(standing)).toMatchObject({ stance: 'crouch', act: 'crouchStand' })

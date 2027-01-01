@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { firstLoadout } from './loadout'
 import { Player } from '../domain/player'
-import { ROLL_HOLD, handle, start, type Command, type Control } from './control'
+import { MOVE_SPEED, ROLL_HOLD, handle, start, type Command, type Control } from './control'
 
 const run = (c: Control, ...cmds: Command[]) => cmds.reduce((acc, cmd) => handle(acc, cmd).control, c)
 const grenade = () => run(start(Player.spawn(firstLoadout())), { type: 'held', held: 'grenade' })
@@ -271,5 +271,41 @@ describe('舞台の事実 (高さは application が持つ)', () => {
     expect(on.player.stance).toBe('ladder')
     const top = handle(run(on, { type: 'motion', motion: 'walk' }), { type: 'tick', dt: 0.1 })
     expect(top.control.player.act).toBe('ladderTop')
+  })
+})
+
+describe('動かす (舞台の上の位置)', () => {
+  const still = () => start(Player.spawn(firstLoadout()))
+  test('倒し切ると走り、浅い・歩きのボタンなら歩く。離すと止まる', () => {
+    expect(run(still(), { type: 'move', x: 0, z: 1, walk: false }).player.gait).toBe('run')
+    expect(run(still(), { type: 'move', x: 0, z: 0.4, walk: false }).player.gait).toBe('walk')
+    expect(run(still(), { type: 'move', x: 0, z: 1, walk: true }).player.gait).toBe('walk')
+    expect(run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'move', x: 0, z: 0, walk: false }).player.gait).toBe('still')
+  })
+
+  test('走ると、カメラの前へ走る速さで進み、進む向きを向く', () => {
+    const c = run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'tick', dt: 1, yaw: 0 })
+    expect(c.place.z).toBeCloseTo(MOVE_SPEED.stand!.run!)
+    expect(c.place.x).toBeCloseTo(0)
+    const right = run(still(), { type: 'move', x: 1, z: 0, walk: false }, { type: 'tick', dt: 1, yaw: 0 })
+    expect(right.place.x).toBeCloseTo(-MOVE_SPEED.stand!.run!)
+    expect(right.place.facing).toBeCloseTo(-Math.PI / 2)
+  })
+
+  test('動作の間に押したままの向きは、動作が終わった後に動きとして当て直す', () => {
+    const rising = run(still(), { type: 'stance', stance: 'crouch' }, { type: 'stance', stance: 'stand' })
+    expect(rising.player.act).toBe('crouchStand')
+    const rolled = run(still(), { type: 'roll', down: true }, { type: 'move', x: 0, z: 1, walk: false }, { type: 'actDone' })
+    expect(rolled.player).toMatchObject({ act: null, gait: 'run' })
+  })
+
+  test('型が前へ進んだ分 (carried) は、体の向きへ運ぶ (転がる・跳び越える)', () => {
+    const c = run(still(), { type: 'roll', down: true }, { type: 'tick', dt: 0.1, yaw: 0, carried: 0.5 })
+    expect(c.place.z).toBeCloseTo(0.5)
+  })
+
+  test('動作の最中 (転がる) は、速さでは進まない (型の移動だけ)', () => {
+    const c = run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'roll', down: true }, { type: 'tick', dt: 0.5, yaw: 0 })
+    expect(c.place.z).toBe(0)
   })
 })

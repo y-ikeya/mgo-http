@@ -102,6 +102,24 @@ function hipsValues(glb: Glb, accessorIndex: number): Float32Array {
   return new Float32Array(glb.bin.buffer, offset, accessor.count * 3)
 }
 
+/** 時間の並び (float の SCALAR) */
+function timesOf(glb: Glb, accessorIndex: number): Float32Array {
+  const accessor = glb.json.accessors[accessorIndex]
+  if (accessor.type !== 'SCALAR' || accessor.componentType !== 5126) throw new Error(`時間が float でない (accessor ${accessorIndex})`)
+  const bufferView = glb.json.bufferViews[accessor.bufferView]
+  const offset = glb.bin.byteOffset + (bufferView.byteOffset ?? 0) + (accessor.byteOffset ?? 0)
+  return new Float32Array(glb.bin.buffer, offset, accessor.count)
+}
+
+/**
+ * **焼かれた前への移動を控える型** (2027-01-02 本人 OK)。mgo の ROOT_MOTION_CLIPS と同じ考え方 — 消す前に、1 コマ目からの前への移動を
+ * 時間ごとに控え、試写はそれで体を運ぶ (application の control)。転がる・跳び越える型。縁の型 (hang_*) は舞台が要るので入れない
+ */
+const ROOT_MOTION = /^(rifle_roll|roll_grenade|roll_unarmed|vault|vault_up)(_crouch)?(_prone)?$/
+/** 前の向き (腰の平らな成分のどれか・符号)。立って転がる型の、最後のコマの移動の向き */
+const FORWARD_FROM = 'rifle_roll'
+const ROOT_MOTION_OUT = path.join(import.meta.dir, '..', 'src', 'presentation', 'scene', 'rootMotion.generated.ts')
+
 for (const skin of SKINS) {
   const shared = path.join(SHARED, `${skin}.glb`)
   const unpacked = path.join(work, `${skin}.unpacked.glb`)
@@ -136,6 +154,37 @@ for (const skin of SKINS) {
   // 上の向きは、立って待つ腰の一番大きい成分 (骨格は Blender の向きのまま。merge_clip.js --in-place と同じ見分け方)
   const up = base.map(Math.abs).indexOf(Math.max(...base.map(Math.abs)))
   const flat = [0, 1, 2].filter((k) => k !== up)
+
+  // 前への移動を控える (型を焼いた骨格の体で 1 度だけ。ほかの体は同じ型を移した物)
+  if (skin === CLIP_SKELETON) {
+    const probe = glb.json.animations.find((a: any) => a.name === FORWARD_FROM)
+    const pv = probe && hipsOf(probe) !== null ? hipsValues(glb, hipsOf(probe)!) : null
+    if (!pv) throw new Error(`${FORWARD_FROM} の腰が無い`)
+    const last = pv.length - 3
+    const axis = flat.reduce((a, k) => (Math.abs(pv[last + k]! - pv[k]!) > Math.abs(pv[last + a]! - pv[a]!) ? k : a))
+    const sign = Math.sign(pv[last + axis]! - pv[axis]!)
+    const motion: Record<string, { times: number[]; forward: number[] }> = {}
+    for (const animation of glb.json.animations) {
+      if (!ROOT_MOTION.test(animation.name)) continue
+      const channel = animation.channels.find((c: any) => hipsNodes.has(c.target.node) && c.target.path === 'translation')
+      if (!channel) continue
+      const sampler = animation.samplers[channel.sampler]
+      const values = hipsValues(glb, sampler.output)
+      const times = Array.from(timesOf(glb, sampler.input), (t) => Math.round(t * 1000) / 1000)
+      // 腰の値は cm (骨格の縮尺 0.01)。m にして、1 コマ目からの前への移動
+      const forward = times.map((_, i) => Math.round(((values[i * 3 + axis]! - values[axis]!) * sign) / 100 * 1000) / 1000)
+      motion[animation.name] = { times, forward }
+    }
+    for (const [name, m] of Object.entries(motion)) console.log(`  前への移動 ${name}: ${m.forward[m.forward.length - 1]!.toFixed(2)}m (${m.times[m.times.length - 1]!.toFixed(2)} 秒)`)
+    if (write) {
+      writeFileSync(
+        ROOT_MOTION_OUT,
+        `// **書き出した物。手で直さない。** apps/alacarte/tools/in_place.ts が、型の腰の移動を消す前に控えた物\n` +
+          `/** 型ごとの、1 コマ目からの前への移動 (m)。times は秒。転がる・跳び越える型 (in_place.ts の ROOT_MOTION) */\n` +
+          `export const ROOT_MOTION: Record<string, { readonly times: readonly number[]; readonly forward: readonly number[] }> = ${JSON.stringify(motion)}\n`,
+      )
+    }
+  }
 
   const seen = new Set<number>()
   let moved = 0

@@ -1,15 +1,17 @@
 /**
- * キャラの試写。**右で状態を選ぶと、左の体がその通りに動く。**
+ * キャラの試写。**何も無い広い舞台の真ん中にキャラを置く。** 右は見方・明かり・記録だけ
+ * (状態を変えるボタンは消した。2027-01-02 本人。操作はキーマウ・パッドで左の画面へ — これから)。
  *
- * 作った domain (体の状態の決まり) を目で確かめる画面。押せるか・何を流すかは viewmodel が答え、
- * ここはそれを並べるだけ
+ * 作った domain (体の状態の決まり) を目で確かめる画面。何を流すかは viewmodel が答え、ここはそれを並べるだけ
  */
 import { For, createEffect, createSignal, onCleanup, onSettled, untrack } from 'solid-js'
 import { aboveLeft, handle, start as startControl, type Command, type Control } from '../../application/control'
 import { logLineOf, logged, stateLineOf, type LogLine } from '../viewmodel/log'
 import { SHOT, poseOf } from '../viewmodel/pose'
-import { SKINS, abovesOf, belowsOf, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type Above, type Below, type BoneView, type Choice, type Motion, type Skin, type View } from '../viewmodel/preview'
+import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
+import { FIRST_READING, read, type Reading } from '../../application/input'
+import { KeyMouse } from './keyMouse'
 import ViewCube from './ViewCube'
 import LightingPanel from './LightingPanel'
 import { lightingFrom, lightingQuery, type Lighting } from '../viewmodel/lighting'
@@ -23,13 +25,11 @@ export default function CharacterPreview() {
   let current: Control = startControl(start.player)
   const [control, setControl] = createSignal<Control>(current)
   const player = () => control().player
-  const [skin, setSkin] = createSignal<Skin>(start.skin)
+  // 体と骨の見せ方は URL で選ぶ (右の段には出さない。2027-01-02 本人「見方と明かりと記録だけ右に欲しい」)
+  const skin = () => start.skin
+  const boneView = () => start.bones
   const [view, setView] = createSignal<View>(start.view)
-  const [boneView, setBoneView] = createSignal<BoneView>(start.bones)
   const [picked, setPicked] = createSignal<string | null>(null)
-  /** 縁から足の下の床までの高さ (試写には縁が無いので選ぶ)。ぶら下がる時に渡す */
-  const [below, setBelow] = createSignal<Below>(1)
-  const [above, setAbove] = createSignal<Above>(3)
   const [toast, setToast] = createSignal<string | null>(null)
   const [lighting, setLighting] = createSignal<Lighting>(lightingFrom(new URLSearchParams(location.search)))
   let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -71,16 +71,6 @@ export default function CharacterPreview() {
   )
   onCleanup(() => clearTimeout(toastTimer))
 
-  /** 一時停止。止めた時に、型のどこで止まったかを出す */
-  const [frozen, setFrozen] = createSignal(false)
-  const [progress, setProgress] = createSignal('')
-  createEffect(frozen, (next) => {
-    if (!stage) return
-    stage.character.frozen = next
-    const p = stage.character.progress
-    setProgress(p ? `${p.time.toFixed(2)} / ${p.duration.toFixed(2)} 秒` : '')
-  })
-
   /**
    * 記録 (console)。押した操作が、どの層の、どの決まりで、した・変えた・断ったか。**ボタンは押せない時も押せる** —
    * 押せない見た目 (薄い) のまま押して、断られることを記録で確かめる (2026-12-29 本人)
@@ -108,10 +98,35 @@ export default function CharacterPreview() {
    * 型の終わりと時間を、**そのまま** application に渡す。画面は何も判断しない — どの動作が型の終わりで終わり、
    * どれが時間で進むか (リロード) は domain と application が決める (2026-12-29 本人「presentation はただ表示するだけ」)
    */
+  /**
+   * キーマウ。**毎コマ、押しているボタンを application に読ませて (input.ts)、返ってきた Command を送る。**
+   * 画面はどのキーが押されているかを渡すだけ — 何を頼むかは application が決める
+   */
+  let keyMouse: KeyMouse | null = null
+  let reading: Reading = FIRST_READING
   onSettled(() => {
-    if (stage) stage.character.onFinished = () => send({ type: 'actDone' })
-    if (stage) stage.onFrame = (dt) => send({ type: 'tick', dt })
+    if (!stage) return
+    const s = stage
+    keyMouse = new KeyMouse(host)
+    const keys = keyMouse
+    s.character.onFinished = () => send({ type: 'actDone' })
+    s.onFrame = (dt) => {
+      s.mouseLook = keys.locked
+      // 構えているか・姿勢でカメラの寄り・肩越し・目の高さが変わる (mgo の試合のカメラ)
+      s.frame(current.player.aiming, current.player.stance)
+      const look = keys.takeLook()
+      s.look(look.x, look.y)
+      const next = read(reading, keys.buttons(), dt, current.player)
+      reading = next.reading
+      for (const cmd of next.commands) send(cmd)
+      send({ type: 'tick', dt, yaw: s.yaw, carried: s.character.takeCarried() })
+    }
   })
+  onCleanup(() => keyMouse?.dispose())
+  createEffect(
+    () => control().place,
+    (place) => stage?.place(place.x, place.z, place.facing),
+  )
 
   createEffect(view, (next) => {
     stage?.setView(next)
@@ -124,37 +139,6 @@ export default function CharacterPreview() {
     query.set('light', lightingQuery(next))
     history.replaceState(null, '', `${location.pathname}?${query}`)
   })
-  createEffect(boneView, (next) => stage?.setBones(next, bonesOf(next).bodyOpacity))
-  createEffect(skin, (next) => void stage?.character.setSkin(next))
-
-  /**
-   * ボタンの段。**選択肢は読む関数で受け、ボタンは id で見分けて使い回す** — 体の状態は毎コマ変わることがある
-   * (ぶら下がりのグリップの残り)。作り直すと、押してから離すまでの間にボタンが差し替わってクリックにならない
-   */
-  /**
-   * press を渡したボタンは、押した時と離した時を別々に送る (ローリング。押していた長さで終わり方が変わる)。
-   * 押した長さを測って分けるのは application — 画面は押した・離したを渡すだけ
-   */
-  const row = <T,>(title: string, choices: () => readonly Choice<T>[], pick: (id: T) => void, press?: { readonly id: T; readonly send: (down: boolean) => void }) => (
-    <div class="cp-row">
-      <div class="cp-title">{title}</div>
-      <div class="cp-choices">
-        <For each={choices()} keyed={(choice) => choice.id}>
-          {(choice) => (
-            <button
-              class={{ 'cp-choice': true, on: choice().on, off: choice().off }}
-              onClick={() => press?.id !== choice().id && pick(choice().id)}
-              onPointerDown={() => press?.id === choice().id && press.send(true)}
-              onPointerUp={() => press?.id === choice().id && press.send(false)}
-              onPointerLeave={() => press?.id === choice().id && current.rollHeld !== null && press.send(false)}
-            >
-              {choice().label}
-            </button>
-          )}
-        </For>
-      </div>
-    </div>
-  )
 
   return (
     <div class="cp">
@@ -168,59 +152,9 @@ export default function CharacterPreview() {
           <div class="cp-title">見方</div>
           <ViewCube choices={viewsOf(view())} pick={setView} />
         </div>
-        {row('骨', () => bonesOf(boneView()).choices, setBoneView)}
         <div class="cp-row">
           <div class="cp-title">明かり</div>
           <LightingPanel lighting={lighting()} change={setLighting} />
-        </div>
-        {row(
-          '体',
-          () => SKINS.map((s) => ({ id: s.id, label: s.label, on: s.id === skin(), off: false })),
-          setSkin,
-        )}
-        {row<Motion>(
-          'アクション',
-          () => model().gaits,
-          (motion) => motion !== 'roll' && send({ type: 'motion', motion }),
-          { id: 'roll', send: (down) => send({ type: 'roll', down }) },
-        )}
-        {row('姿勢', () => model().stances, (stance) => send({ type: 'stance', stance }))}
-        {row('持ち物', () => model().helds, (held) => send({ type: 'held', held }))}
-        {row('物', () => model().moves, (move) =>
-          send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : move === 'hang' ? { type: 'hang', below: below() } : move === 'ladder' ? { type: 'ladder', above: above(), from: 'bottom' } : move === 'ladderFromTop' ? { type: 'ladder', above: above(), from: 'top' } : { type: move }),
-        )}
-        {row('下まで', () => belowsOf(below()), setBelow)}
-        {row('上まで', () => abovesOf(above()), setAbove)}
-        {row('被弾', () => model().hits, (hit) => send({ type: hit }))}
-        <div class="cp-row">
-          <div class="cp-title">構え</div>
-          <div class="cp-choices">
-            <For each={model().aims} keyed={(choice) => choice.id}>
-              {(choice) => (
-                <button class={{ 'cp-choice': true, on: choice().on, off: choice().off }} onClick={() => send({ type: 'aim', held: choice().id })}>
-                  {choice().label}
-                </button>
-              )}
-            </For>
-            <button class={{ 'cp-choice': true, off: model().fire.off }} onClick={() => send({ type: 'fire' })}>
-              {model().fire.label}
-            </button>
-            {model().left !== null && <span class="cp-progress">{model().left}</span>}
-            {model().reload !== null && (
-              <button class={{ 'cp-choice': true, off: model().reload?.off ?? true }} onClick={() => send({ type: 'reload' })}>
-                リロード
-              </button>
-            )}
-          </div>
-        </div>
-        <div class="cp-row">
-          <div class="cp-title">再生</div>
-          <div class="cp-choices">
-            <button class={{ 'cp-choice': true, on: frozen() }} onClick={() => setFrozen((f) => !f)}>
-              {frozen() ? '再生' : '一時停止'}
-            </button>
-            {frozen() && <span class="cp-progress">{progress()}</span>}
-          </div>
         </div>
         <div class="cp-console">
           <div class="cp-console-head">

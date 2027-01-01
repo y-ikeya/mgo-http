@@ -189,6 +189,15 @@ export class Body {
       if (value === undefined) continue
       // 持ち替えは、同じ種類でも持ち替え (頼まれた時点で変える話)。ほかは同じ値なら何もしない
       if (key !== 'held' && s[key] === value) continue
+      // 立ち上がる途中で動き始めたら、立ち上がるのを打ち切ってすぐ立ち、そのまま動く
+      // (2027-01-02 本人「stand した後にちょっと止まるところがあるからそれが原因」)
+      if (key === 'gait' && value !== 'still' && next.act === 'crouchStand') {
+        next = { ...next, act: null, stance: 'stand', gait: value as Gait }
+        continue
+      }
+      // 立ち上がる途中で構えても同じく、打ち切ってすぐ立って構える (構えたまましゃがみから立つ時と同じ)。
+      // 投げる物なら、ここから振りかぶる (下の構えの扱い) (2027-01-02 本人「crouch と stand の遷移の時は動作の途中でもかまえられるようにして」)
+      if (key === 'aiming' && value === true && next.act === 'crouchStand') next = { ...next, act: null, stance: 'stand' }
       const rules = [
         ...blockedRules(situationsOf(s), s.act, key),
         ...(key === 'stance' && ENTERED_BY_ACT[value as Stance] ? [ENTERED_BY_ACT[value as Stance] as BodyRuleId] : []),
@@ -201,7 +210,8 @@ export class Body {
       // 構えたまましゃがみから立つ時は動作にせず、立ちからしゃがむ時と同じくすぐ立つ (構えたまま。2027-01-02 本人
       // 「stand2crouch aim の今の動き方は natural だよ。型がないほうがいい crouch2stand aim ももしかしたら同じかも」)
       const act = key === 'stance' ? STANCE_ACTS[s.stance]?.[value as Stance] : undefined
-      if (act && !(act === 'crouchStand' && next.aiming)) {
+      // 動いている時 (しゃがみ歩き) に立つ時も同じく、止まらずすぐ立つ
+      if (act && !(act === 'crouchStand' && (next.aiming || next.gait !== 'still'))) {
         next = { ...next, act, gait: 'still', aiming: false }
         continue
       }

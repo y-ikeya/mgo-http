@@ -26,6 +26,10 @@ export interface GunSpec {
    * (2026-12-29 本人「動作の最初の部分だけでキャンセルしたら充填されない」)
    */
   readonly loadsAt: number
+  /** 撃つ間隔 (秒)。mgo の fireInterval (M4 は 0.075 = 800 RPM) */
+  readonly fireInterval: number
+  /** 引き金を引いたままで撃ち続けるか (フルオート)。mgo の auto */
+  readonly auto: boolean
 }
 
 export interface ThrowableSpec {
@@ -37,7 +41,7 @@ export interface ThrowableSpec {
 export type WeaponSpec = GunSpec | ThrowableSpec
 
 export const WEAPON_SPECS = {
-  m4: { kind: 'gun', magazine: 30, reserve: 90, reload: 2.5, loadsAt: 1 },
+  m4: { kind: 'gun', magazine: 30, reserve: 90, reload: 2.5, loadsAt: 1, fireInterval: 0.075, auto: true },
   grenade: { kind: 'throwable', count: 3 },
 } as const satisfies Record<string, WeaponSpec>
 
