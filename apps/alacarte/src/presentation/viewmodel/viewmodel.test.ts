@@ -208,6 +208,20 @@ describe('ローリング・手榴弾', () => {
     expect(poseOf(grenade.player)).toMatchObject({ grenade: false, holdMissing: false })
   })
 
+  test('ぶら下がっている間は M4 も手榴弾も出さない。手を離して着地したら、どちらも出す (m4 と同じ風に)', () => {
+    const hanging = (held: 'm4' | 'grenade') => done(Player.spawn(firstLoadout()).change({ held }).player.hang()).finish()
+    expect(poseOf(hanging('m4')).hold).toBeNull()
+    expect(poseOf(hanging('grenade')).grenade).toBe(false)
+    const landed = (held: 'm4' | 'grenade') => {
+      const dropped = done(hanging(held).drop())
+      const fell = dropped.fell(1)
+      if (!fell.ok) throw new Error('落ちていない')
+      return fell.player
+    }
+    expect(poseOf(landed('m4')).hold).toBe('standHold')
+    expect(poseOf(landed('grenade')).grenade).toBe(true)
+  })
+
   test('手榴弾は構える (振りかぶって止まる) → 投擲 (投げる型を 1 回)。伏せは伏せて投げる型', () => {
     const grenade = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player
     expect(previewOf(grenade).fire).toEqual({ label: '投擲', off: true })
