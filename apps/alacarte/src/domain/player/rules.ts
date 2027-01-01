@@ -54,6 +54,10 @@ export type BodyRuleId =
   | 'on-ladder'
   /** NEEDS: 登る・手を離すのはぶら下がっている時だけ */
   | 'not-hanging'
+  /** fell: 落ちていない (手を離した直後でなければ、落下の反応は無い) */
+  | 'not-falling'
+  /** ladderTop: はしごに掴まって止まっている時でなければ、上端に着けない */
+  | 'not-on-ladder'
   /** NEEDS: 起き上がるのは倒れている時だけ */
   | 'not-downed'
   /** BLOCKED_BY: 転がっている間 */
@@ -127,12 +131,12 @@ export const AIMABLE: readonly Kind[] = ['gun', 'throwable']
 export type ChangeKey = 'gait' | 'stance' | 'held' | 'aiming'
 
 /** 体がすること (自分で変える所と、出来事)。表の列 */
-export type Doing = ChangeKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp' | 'ladder'
+export type Doing = ChangeKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp' | 'ladder' | 'ladderTop'
 
 /** 体の状況。表の行。最中の動作と、ぶら下がり・倒れている・死んでいる */
 export type Situation = Act | 'hanging' | 'onLadder' | 'downed' | 'asleep' | 'dead'
 
-const ALL: readonly Doing[] = ['gait', 'stance', 'held', 'aiming', 'use', 'reload', 'roll', 'vault', 'hang', 'climb', 'standUp', 'ladder']
+const ALL: readonly Doing[] = ['gait', 'stance', 'held', 'aiming', 'use', 'reload', 'roll', 'vault', 'hang', 'climb', 'standUp', 'ladder', 'ladderTop']
 const allBut = (...allowed: Doing[]) => ALL.filter((d) => !allowed.includes(d))
 
 /**
@@ -171,7 +175,7 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   // はしごを掴む・登り切る間は、動き (スティック) だけ変えられる。はしごの上では登る・止まるだけ (mgo の ladder.ts「登っている間は無防備」)
   ladderMount: { rule: 'busy-ladder', blocks: allBut('gait') },
   ladderTop: { rule: 'busy-ladder', blocks: allBut('gait') },
-  onLadder: { rule: 'on-ladder', blocks: allBut('gait') },
+  onLadder: { rule: 'on-ladder', blocks: allBut('gait', 'ladderTop') },
   downed: { rule: 'downed', blocks: allBut('held', 'aiming', 'use', 'standUp') },
   asleep: { rule: 'asleep', blocks: ALL },
   dead: { rule: 'dead', blocks: ALL },
@@ -258,6 +262,8 @@ export const NEEDS: Partial<Record<Doing, readonly Need[]>> = {
   hang: [{ rule: 'hang-stance', stances: ['stand', 'crouch'] }],
   ladder: [{ rule: 'ladder-stance', stances: ['stand', 'crouch'] }],
   climb: [{ rule: 'not-hanging', stances: ['hang'] }],
+  // 上端に着いた事実を受けるのは、はしごに掴まっている時だけ (掴む・登り切る最中は BLOCKED_BY の busy-ladder が断る)
+  ladderTop: [{ rule: 'not-on-ladder', stances: ['ladder'] }],
   standUp: [{ rule: 'not-downed', down: 'downed' }],
 }
 
@@ -270,11 +276,11 @@ export const NEEDS: Partial<Record<Doing, readonly Need[]>> = {
  * **ぶら下がりは mgo に値が無い** — 縁の高さで決まるので、舞台を作る時に決める (今は立ちと同じ仮の値)
  */
 export const HEAD_HEIGHT: Record<Stance, number> = { stand: 1.47, crouch: 0.94, prone: 0.5, hang: 1.47, ladder: 1.47 }
-/**
- * はしごを登る速さ (m/s)。**歩くより遅い** — 渡っている間が危ないのがはしごの値打ち (mgo の domain/stage/ladder.ts の
- * LADDER_SPEED と同じ値)。上端までの高さをこの速さで減らし、0 になったら登り切る
+/*
+ * はしごを登る速さと、上端までの高さはここに無い — 舞台の事実だから (2027-01-01 本人)。
+ * domain は「上端に着いた」という事実を与えられたら、登り切る動作で答える (Body.ladderTop)。
+ * 速さと進みは舞台/sim が持ち、試写では application/control.ts が持つ
  */
-export const LADDER_SPEED = 1.0
 /** 倒れている・眠っている・死んでいる時の頭の高さ (mgo の HEAD_HEIGHT.down) */
 export const DOWN_HEAD_HEIGHT = 0.3
 

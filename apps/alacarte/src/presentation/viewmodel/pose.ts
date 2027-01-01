@@ -262,9 +262,11 @@ export function poseOf(player: Player): Pose {
   const entry = downEntry(player) ?? act ?? tableOf(player)[player.stance][player.gait]
   const clip = typeof entry === 'string' ? entry : entry.standIn
   const plain = player.down === 'none'
-  // 手を離している間は、姿勢はまだぶら下がり。型 (hang_release・hang_release_hard) は途中から銃を持つので、立ちの持ち方で銃を出す
   const onLadder = player.stance === 'ladder'
-  const holdStance = player.stance === 'hang' && (player.act === 'drop' || player.act === 'dropHard' || player.act === 'dropFatal') ? 'stand' : player.stance
+  // 手を離して着地したら姿勢は立つ (domain の fell)。型 (hang_release・hang_release_hard) は途中から武器を持つので、
+  // M4 も手榴弾も立ちの持ち方で出す。ぶら下がっている間はどちらも出さない (2027-01-01 本人「m4 と同じ風に」)
+  const holdStance = player.stance
+  const weaponShown = plain && !onLadder && holdStance !== 'hang'
   return {
     clip,
     missing: typeof entry !== 'string',
@@ -275,8 +277,8 @@ export function poseOf(player: Player): Pose {
     act: player.down === 'dead' ? null : player.act,
     length: player.actLength,
     // はしごの間 (掴む・登り切るも) は武器を見せない (2026-12-31 本人「m4 などの武器は非表示でいい」)。持ち方が無いとは知らせない
-    hold: player.kind === 'gun' && plain && !onLadder ? (HOLDS[holdStance] ?? null) : null,
-    grenade: player.kind === 'throwable' && plain && player.stance !== 'hang' && !onLadder && player.act !== 'throw',
+    hold: player.kind === 'gun' && weaponShown ? (HOLDS[holdStance] ?? null) : null,
+    grenade: player.kind === 'throwable' && weaponShown && player.act !== 'throw',
     holdMissing: player.kind !== null && !onLadder && (!plain || holdStance === 'hang'),
   }
 }

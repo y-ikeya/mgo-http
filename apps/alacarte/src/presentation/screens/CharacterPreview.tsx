@@ -5,7 +5,7 @@
  * ここはそれを並べるだけ
  */
 import { For, createEffect, createSignal, onCleanup, onSettled, untrack } from 'solid-js'
-import { handle, start as startControl, type Command, type Control } from '../../application/control'
+import { aboveLeft, handle, start as startControl, type Command, type Control } from '../../application/control'
 import { logLineOf, logged, stateLineOf, type LogLine } from '../viewmodel/log'
 import { SHOT, poseOf } from '../viewmodel/pose'
 import { SKINS, abovesOf, belowsOf, boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type Above, type Below, type BoneView, type Choice, type Motion, type Skin, type View } from '../viewmodel/preview'
@@ -249,7 +249,7 @@ export default function CharacterPreview() {
               )}
             </For>
           </div>
-          <div class="cp-console-state">{stateLineOf(player())}</div>
+          <div class="cp-console-state">{stateLineOf(player(), aboveLeft(control()))}</div>
         </div>
         <div class="cp-verdict">{model().verdict}</div>
       </div>

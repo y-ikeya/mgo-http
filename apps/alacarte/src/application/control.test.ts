@@ -228,3 +228,37 @@ describe('何も変わらない時', () => {
     expect(handle(c, { type: 'stance', stance: 'crouch' }).control).not.toBe(c)
   })
 })
+
+describe('舞台の事実 (高さは application が持つ)', () => {
+  test('下まで 10m の縁から手を離すと、強着地で体力が減る。記録に fall が出る', () => {
+    const hanging = run(start(Player.spawn(firstLoadout())), { type: 'hang', below: 10 }, { type: 'actDone' })
+    const result = handle(hanging, { type: 'drop' })
+    expect(result.control.player.act).toBe('dropHard')
+    expect(result.control.player.life).toBe(25)
+    expect(result.entry.reasons.map((r) => r.rule)).toContain('fall')
+    expect(result.control.below).toBeNull()
+  })
+
+  test('グリップが尽きて手が離れた時も、持っている高さで反応が返る', () => {
+    const hanging = run(start(Player.spawn(firstLoadout())), { type: 'hang', below: 10 }, { type: 'actDone' })
+    const result = handle(hanging, { type: 'tick', dt: 10.1 })
+    expect(result.events).toEqual(['drop'])
+    expect(result.control.player.act).toBe('dropHard')
+    expect(result.control.player.life).toBe(25)
+    expect(result.entry.reasons.map((r) => r.rule)).toEqual(['grip-out', 'fall'])
+  })
+
+  test('はしごは登る進みをここで数え、上端に届いたら domain に知らせる。止まっていれば進まない', () => {
+    const on = run(start(Player.spawn(firstLoadout())), { type: 'ladder', above: 3 }, { type: 'actDone' })
+    expect(handle(on, { type: 'tick', dt: 1 }).entry.aboveAfter).toBe(3)
+    const climbing = run(on, { type: 'motion', motion: 'walk' })
+    const halfway = handle(climbing, { type: 'tick', dt: 1 })
+    expect(halfway.entry.aboveAfter).toBeCloseTo(2)
+    expect(halfway.control.player.act).toBeNull()
+    const top = handle(halfway.control, { type: 'tick', dt: 2 })
+    expect(top.events).toContain('ladderTop')
+    expect(top.control.player.act).toBe('ladderTop')
+    expect(run(top.control, { type: 'actDone' }).player.stance).toBe('stand')
+    expect(run(top.control, { type: 'actDone' }).above).toBeNull()
+  })
+})

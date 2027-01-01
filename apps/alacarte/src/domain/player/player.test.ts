@@ -276,12 +276,12 @@ describe('跳び越える', () => {
 
 describe('ぶら下がる', () => {
   // 手を掛け終わって、ぶら下がって待つ
-  const hanging = () => after(spawn().hang(1)).finish()
+  const hanging = () => after(spawn().hang()).finish()
 
   test('立ち・しゃがみからぶら下がる。伏せからはできない — hang-stance。構えは解ける', () => {
     expect(look(hanging())).toMatchObject({ stance: 'hang', gait: 'still', act: null })
-    expect(refused(spawn().change({ stance: 'prone' }).player.hang(1))).toEqual(['hang-stance'])
-    const fromAim = aimed().hang(1)
+    expect(refused(spawn().change({ stance: 'prone' }).player.hang())).toEqual(['hang-stance'])
+    const fromAim = aimed().hang()
     expect(fromAim.ok && look(fromAim.player).aiming).toBe(false)
   })
 
@@ -292,7 +292,7 @@ describe('ぶら下がる', () => {
   })
 
   test('歩いていてもぶら下がると止まる。構えも解ける (記録に出す) — hanging', () => {
-    const o = aimed().change({ gait: 'walk' }).player.hang(1)
+    const o = aimed().change({ gait: 'walk' }).player.hang()
     expect(o.ok && o.notes.map((n) => `${n.rule}:${n.key}`)).toEqual(['hanging:aiming', 'hanging:gait'])
   })
 
@@ -305,7 +305,7 @@ describe('ぶら下がる', () => {
   })
 
   test('まず手を掛ける (grab、重心が落ちる)。落ちきるまで登れない・手を離せない — busy-grab', () => {
-    const grabbing = after(spawn().hang(1))
+    const grabbing = after(spawn().hang())
     expect(look(grabbing)).toMatchObject({ stance: 'hang', act: 'grab' })
     expect(refused(grabbing.climb())).toEqual(['busy-grab'])
     expect(refused(grabbing.drop())).toEqual(['busy-grab'])
@@ -321,7 +321,7 @@ describe('ぶら下がる', () => {
 
 describe('吹き飛ぶ (倒れる・死ぬ)', () => {
   test('何をしていても、途中でも倒れる — 転がる・跳び越える・ぶら下がる・リロードの途中 (interrupted)', () => {
-    const busy = [after(spawn().roll('stand')), after(spawn().vault(false, 'stand')), after(spawn().hang(1)), after(after(aimed().use()).reload())]
+    const busy = [after(spawn().roll('stand')), after(spawn().vault(false, 'stand')), after(spawn().hang()), after(after(aimed().use()).reload())]
     for (const b of busy) {
       const o = b.blast()
       expect(o.ok && o.notes.map((n) => n.rule)).toEqual(['interrupted'])
@@ -359,7 +359,7 @@ describe('吹き飛ぶ (倒れる・死ぬ)', () => {
   })
 
   test('ぶら下がったまま死ぬと、落ちて伏せ', () => {
-    const dead = after(after(spawn().hang(1)).finish().die())
+    const dead = after(after(spawn().hang()).finish().die())
     expect([dead.stance, dead.down]).toEqual(['prone', 'dead'])
   })
 
@@ -468,7 +468,7 @@ describe('スタミナ (麻酔・眠り)', () => {
 })
 
 describe('グリップ', () => {
-  const hanging = (p: Player = spawn()) => after(p.hang(1)).finish()
+  const hanging = (p: Player = spawn()) => after(p.hang()).finish()
 
   test('ぶら下がっていられる時間はスタミナで決まる (満タンで 10 秒)。過ぎたら手が離れる — grip-out', () => {
     const h = hanging()
@@ -500,53 +500,76 @@ describe('グリップ', () => {
 })
 
 describe('落ちる (手を離した時の着地)', () => {
-  const hangingOver = (below: number, p: Player = spawn()) => after(p.hang(below)).finish()
+  // domain は下までの高さを持たない。手を離す (drop) と落ち始め、何m落ちたかを与えられて fell が反応を答える
+  const hanging = (p: Player = spawn()) => after(p.hang()).finish()
+  const fellFrom = (height: number, p: Player = spawn()) => {
+    const dropped = after(hanging(p).drop())
+    const landed = dropped.fell(height)
+    if (!landed.ok) throw new Error('落ちていない')
+    return landed
+  }
 
-  test('下まで 4.1m までは軽い着地 (drop)。体力は減らない', () => {
-    for (const below of [1, 4]) {
-      const out = hangingOver(below).drop()
-      expect(after(out).act).toBe('drop')
-      expect(after(out).life).toBe(100)
-      expect(out.ok && out.notes).toEqual([])
+  test('手を離しただけでは着地の反応は無い。4.1m までは軽い着地 (drop) で体力は減らない', () => {
+    const dropped = after(hanging().drop())
+    expect(dropped.act).toBe('drop')
+    expect(dropped.life).toBe(100)
+    for (const height of [1, 4]) {
+      const landed = fellFrom(height)
+      expect(landed.player.act).toBe('drop')
+      expect(landed.player.life).toBe(100)
+      expect(landed.notes).toEqual([])
     }
   })
 
   test('それより高いと強着地 (dropHard) で、体力が減る (5m で 14・10m で 75) — fall。終わると立つ', () => {
-    const five = hangingOver(5).drop()
-    expect(after(five).act).toBe('dropHard')
-    expect(after(five).life).toBe(86)
-    expect(five.ok && five.notes).toEqual([{ rule: 'fall', effect: 'adjusted' }])
-    expect(after(five).finish().stance).toBe('stand')
-    expect(after(hangingOver(10).drop()).life).toBe(25)
+    const five = fellFrom(5)
+    expect(five.player.act).toBe('dropHard')
+    expect(five.player.life).toBe(86)
+    expect(five.notes).toEqual([{ rule: 'fall', effect: 'adjusted' }])
+    expect(five.player.finish().stance).toBe('stand')
+    expect(fellFrom(10).player.life).toBe(25)
   })
 
   test('体力が 0 になる高さでも、まず着地する (dropFatal)。死ぬのは着地が終わった時で、しゃがんだまま死んでいる。減った分は残る', () => {
-    const out = hangingOver(15).drop()
-    expect(out.ok && out.event).toBe('drop')
-    expect(after(out).act).toBe('dropFatal')
-    expect(after(out).down).toBe('none')
-    expect(after(out).life).toBe(0)
-    expect(after(out).options().gaits).toEqual([])
-    const dead = after(out).finish()
+    const landed = fellFrom(15)
+    expect(landed.player.act).toBe('dropFatal')
+    expect(landed.player.down).toBe('none')
+    expect(landed.player.life).toBe(0)
+    expect(landed.player.options().gaits).toEqual([])
+    const dead = landed.player.finish()
     expect(look(dead)).toMatchObject({ stance: 'crouch', act: null, gait: 'still' })
     expect(dead.down).toBe('dead')
-    const twice = after(hangingOver(10, after(hangingOver(10).drop()).finish()).drop())
-    expect(twice.act).toBe('dropFatal')
+    const twice = fellFrom(10, fellFrom(10).player.finish())
+    expect(twice.player.act).toBe('dropFatal')
   })
 
-  test('グリップが尽きて手が離れた時も同じ。高ければ強着地で、体力が減る', () => {
-    const out = hangingOver(10).tick(10.1)
+  test('落ちていない時に fell は断る。反応は 1 回だけ (not-falling)', () => {
+    expect(refused(spawn().fell(10))).toEqual(['not-falling'])
+    expect(refused(hanging().fell(10))).toEqual(['not-falling'])
+    expect(refused(fellFrom(5).player.fell(5))).toEqual(['not-falling'])
+    expect(refused(fellFrom(1).player.fell(15))).toEqual(['not-falling'])
+  })
+
+  test('グリップが尽きて手が離れた時も、落ち始めるだけ。反応は高さを与えられてから', () => {
+    const out = hanging().tick(10.1)
     expect(out.events).toEqual(['drop'])
-    expect(out.notes.map((n) => n.rule)).toEqual(['grip-out', 'fall'])
-    expect(out.player.act).toBe('dropHard')
-    expect(out.player.life).toBe(25)
+    expect(out.notes.map((n) => n.rule)).toEqual(['grip-out'])
+    expect(out.player.act).toBe('drop')
+    expect(out.player.life).toBe(100)
+    const landed = out.player.fell(10)
+    expect(landed.ok && landed.player.act).toBe('dropHard')
+    expect(landed.ok && landed.player.life).toBe(25)
+    expect(landed.ok && landed.notes.map((n) => n.rule)).toEqual(['fall'])
   })
 
-  test('登るなら高さは関係ない。ぶら下がっていなければ下までの高さは無い', () => {
-    expect(after(hangingOver(15).climb()).life).toBe(100)
-    expect(hangingOver(15).below).toBe(15)
-    expect(spawn().below).toBeNull()
-    expect(after(hangingOver(5).drop()).finish().below).toBeNull()
+test('着地の型の間に死ぬと、落ちて伏せ', () => {
+    const landed = fellFrom(5).player
+    expect(landed.act).toBe('dropHard')
+    expect(after(landed.die()).stance).toBe('prone')
+  })
+
+  test('登るなら高さは関係ない', () => {
+    expect(after(hanging().climb()).life).toBe(100)
   })
 })
 
@@ -592,42 +615,48 @@ describe('伏せ ⇔ しゃがみ (時間がかかる)', () => {
 })
 
 describe('はしご (登る。降りるはまだ)', () => {
-  const onLadder = (above: number) => after(spawn().change({ aiming: true }).player.ladder(above)).finish()
+  const onLadder = () => after(spawn().change({ aiming: true }).player.ladder()).finish()
 
   test('掴むと、まず掴む動作 (ladderMount)。構えは解け、止まる。終わるとはしごに掴まって止まる', () => {
-    const mounting = after(spawn().change({ aiming: true, gait: 'walk' }).player.ladder(3))
+    const mounting = after(spawn().change({ aiming: true, gait: 'walk' }).player.ladder())
     expect(look(mounting)).toMatchObject({ stance: 'ladder', act: 'ladderMount', aiming: false, gait: 'still' })
     expect(look(mounting.finish())).toMatchObject({ stance: 'ladder', act: null })
-    expect(mounting.above).toBe(3)
   })
 
   test('姿勢を変えるだけでは掴まれない。伏せからは掴めない', () => {
     expect(spawn().change({ stance: 'ladder' }).notes.map((n) => n.rule)).toContain('ladder-needs-grab')
-    expect(refused(spawn().change({ stance: 'prone' }).player.ladder(3))).toEqual(['ladder-stance'])
+    expect(refused(spawn().change({ stance: 'prone' }).player.ladder())).toEqual(['ladder-stance'])
   })
 
   test('はしごの上では登る・止まるだけ。構える・撃つ・持ち替える・転がる・姿勢を変えるはできない (on-ladder)', () => {
-    const p = onLadder(3)
+    const p = onLadder()
     const changed = p.change({ aiming: true, held: 'grenade', stance: 'stand' })
     expect(changed.notes.map((n) => n.rule)).toEqual(['on-ladder', 'on-ladder', 'on-ladder'])
     expect(refused(p.roll('stand'))).toContain('on-ladder')
     expect(p.change({ gait: 'run' }).player.gait).toBe('walk')
   })
 
-  test('登ると上端までの高さが LADDER_SPEED (1 m/s) で減り、0 で登り切る (ladderTop)。止まっていれば減らない。登り切ると縁の上に立つ', () => {
-    const p = onLadder(3)
-    expect(p.tick(1).player.above).toBe(3)
+  test('上端までの高さと登る進みは domain に無い。時間だけでは登り切らない。上端に着いたことを与えられると登り切り (ladderTop)、終わると縁の上に立つ', () => {
+    const p = onLadder()
     const climbing = p.change({ gait: 'walk' }).player
-    expect(climbing.tick(1).player.above).toBeCloseTo(2)
-    const top = climbing.tick(3)
-    expect(top.events).toContain('ladderTop')
-    expect(look(top.player)).toMatchObject({ stance: 'ladder', act: 'ladderTop', gait: 'still' })
-    expect(look(top.player.finish())).toMatchObject({ stance: 'stand', act: null })
-    expect(top.player.finish().above).toBeNull()
+    expect(climbing.tick(60).events).not.toContain('ladderTop')
+    expect(climbing.tick(60).player.stance).toBe('ladder')
+    const top = climbing.ladderTop()
+    expect(top.ok && top.event).toBe('ladderTop')
+    expect(look(after(top))).toMatchObject({ stance: 'ladder', act: 'ladderTop', gait: 'still' })
+    expect(look(after(top).finish())).toMatchObject({ stance: 'stand', act: null })
   })
 
+  test('はしごに掴まっていない時に ladderTop は断る (not-on-ladder)。掴む・登り切る最中は busy-ladder', () => {
+    expect(refused(spawn().ladderTop())).toEqual(['not-on-ladder'])
+    const mounting = after(spawn().ladder())
+    expect(refused(mounting.ladderTop())).toEqual(['busy-ladder'])
+    expect(refused(after(onLadder().ladderTop()).ladderTop())).toEqual(['busy-ladder'])
+  })
+
+
   test('はしごにはどれだけ掴まっていても手は離れない (グリップゲージは減らない)', () => {
-    const p = onLadder(3)
+    const p = onLadder()
     expect(p.gripLeft).toBeNull()
     const long = p.tick(60)
     expect(long.notes.map((n) => n.rule)).not.toContain('grip-out')
@@ -636,6 +665,6 @@ describe('はしご (登る。降りるはまだ)', () => {
   })
 
   test('はしごで死ぬと落ちて伏せ', () => {
-    expect(after(onLadder(3).die()).stance).toBe('prone')
+    expect(after(onLadder().die()).stance).toBe('prone')
   })
 })
