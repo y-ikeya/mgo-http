@@ -11,7 +11,7 @@
  * (2027-01-01 本人「落下した結果の反応だけを domain は語る」)。試写には舞台が無いので、画面で選んだ高さを
  * Command で受け取り、落ちた時・上端に着いた時に domain へ事実として与える。ゲームでは sim がこの役を持つ
  */
-import type { Event, Gait, Note, Outcome, Player, RuleId, Stance } from '../domain/player'
+import type { Event, Gait, LadderEnd, Note, Outcome, Player, RuleId, Stance } from '../domain/player'
 import type { Held } from '../domain/weapon'
 
 export interface Control {
@@ -53,8 +53,11 @@ export type Command =
   | { readonly type: 'vault'; readonly up: boolean }
   /** 縁にぶら下がる。below は縁から足の下の床までの高さ (m)。縁という物 (舞台) が決めること (試写では選ぶ)。domain には渡さず、ここで持つ */
   | { readonly type: 'hang'; readonly below: number }
-  /** はしごを (下で) 掴む。above ははしごの上端までの高さ (m)。はしごという物 (舞台) が決めること (試写では選ぶ)。domain には渡さず、ここで持つ */
-  | { readonly type: 'ladder'; readonly above: number }
+  /**
+   * はしごを掴む。above ははしごの上端までの高さ (m)。はしごという物 (舞台) が決めること (試写では選ぶ)。domain には渡さず、ここで持つ。
+   * from はどちらの端に立っているか (舞台の事実)。domain には掴む動作を選ぶために与える。上からなら、登った距離は上端までの高さと同じ (残り 0)
+   */
+  | { readonly type: 'ladder'; readonly above: number; readonly from: LadderEnd }
   | { readonly type: 'climb' }
   | { readonly type: 'drop' }
   /** 吹き飛ばされる (爆風など、外からの出来事)。何をしていても倒れる */
@@ -219,8 +222,9 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       return to(tried(c, o), o.ok ? { below: Math.max(0, cmd.below) } : {})
     }
     case 'ladder': {
-      const o = c.player.ladder()
-      return to(tried(c, o), o.ok ? { above: Math.max(0, cmd.above), climbed: 0 } : {})
+      const o = c.player.ladder(cmd.from)
+      const above = Math.max(0, cmd.above)
+      return to(tried(c, o), o.ok ? { above, climbed: cmd.from === 'top' ? above : 0 } : {})
     }
     case 'climb':
       return to(tried(c, c.player.climb()))

@@ -11,6 +11,9 @@ export type Gait = (typeof GAITS)[number]
 export const STANCES = ['stand', 'crouch', 'prone', 'hang', 'ladder'] as const
 export type Stance = (typeof STANCES)[number]
 
+/** はしごのどちらの端から掴むか。立っている所は舞台の事実なので、外から与えられる (bottom 下で・top 上で) */
+export type LadderEnd = 'bottom' | 'top'
+
 /**
  * 最中の動作。**始まって、終わる** (終わりは Body.finish)。長さはここで決めない —
  * 試写では型の長さ (見た目) で終わりを知らせてもらう。撃つは一瞬なので最中を持たない。
@@ -20,10 +23,10 @@ export type Stance = (typeof STANCES)[number]
  * grab (縁から体を落として) 手を掛ける / climb (ぶら下がりから) 登る / drop (ぶら下がりから) 手を離して落ちる (着地の反応は、落ちた高さを与えられて fell が答える) /
  * dropHard (ぶら下がりから) 手を離して強着地する (下まで高い時。体力が減る) /
  * dropFatal (ぶら下がりから) 手を離して強着地し、死ぬ (体力が 0 になる高さ。着地してから死ぬ) / standUp 起き上がる /
- * proneRise 伏せからしゃがむ / proneDown しゃがみから伏せる / proneStand 伏せから立つ / crouchStand しゃがみから立つ (姿勢の段で伏せ ⇔ しゃがみを変えた時。終わるまで姿勢は前のまま) /
- * ladderMount (下で) はしごを掴む / ladderTop はしごを登り切る (上端に着いた時。終わると縁の上に立つ)
+ * proneRise 伏せからしゃがむ / proneDown しゃがみから伏せる / proneStand 伏せから立つ / crouchStand しゃがみから立つ / standProne 立ちから伏せる (姿勢の段で伏せ ⇔ しゃがみを変えた時。終わるまで姿勢は前のまま) /
+ * ladderMount (下で) はしごを掴む / ladderMountDown (上で) 振り返ってはしごを掴み、降り始める / ladderTop はしごを登り切る (上端に着いた時。終わると縁の上に立つ)
  */
-export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'grab' | 'climb' | 'drop' | 'dropHard' | 'dropFatal' | 'standUp' | 'proneRise' | 'proneDown' | 'proneStand' | 'crouchStand' | 'ladderMount' | 'ladderTop'
+export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'grab' | 'climb' | 'drop' | 'dropHard' | 'dropFatal' | 'standUp' | 'proneRise' | 'proneDown' | 'proneStand' | 'crouchStand' | 'standProne' | 'ladderMount' | 'ladderMountDown' | 'ladderTop'
 
 /**
  * 倒れているか。none 普段 / downed 倒れている (起き上がれる) / asleep 眠っている (スタミナが 0。時間で起きる) / dead 死んでいる

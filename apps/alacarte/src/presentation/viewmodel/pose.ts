@@ -195,13 +195,13 @@ const RELOAD: Record<Exclude<Stance, 'hang' | 'ladder'>, Entry> = { stand: 'relo
  * 伏せから立つは prone_to_stand (Prone2Crouch の 20 コマ目から Crouch2Standing へ重ねて移した alacarte の型)。
  * しゃがみから立つは crouch_to_stand (しゃがんで待つ形から Crouch2Standing へ移した型)
  */
-const PRONE_ACTS: Record<'gun' | 'throwable' | 'none', Record<'proneRise' | 'proneDown' | 'proneStand' | 'crouchStand', string>> = {
-  gun: { proneRise: 'prone_to_crouch', proneDown: 'crouch_to_prone', proneStand: 'prone_to_stand', crouchStand: 'crouch_to_stand' },
-  throwable: { proneRise: 'prone_to_crouch_grenade', proneDown: 'crouch_to_prone_grenade', proneStand: 'prone_to_stand_grenade', crouchStand: 'crouch_to_stand_grenade' },
-  none: { proneRise: 'prone_to_crouch_unarmed', proneDown: 'crouch_to_prone_unarmed', proneStand: 'prone_to_stand_unarmed', crouchStand: 'crouch_to_stand_unarmed' },
+const PRONE_ACTS: Record<'gun' | 'throwable' | 'none', Record<'proneRise' | 'proneDown' | 'proneStand' | 'crouchStand' | 'standProne', string>> = {
+  gun: { proneRise: 'prone_to_crouch', proneDown: 'crouch_to_prone', proneStand: 'prone_to_stand', crouchStand: 'crouch_to_stand', standProne: 'stand_to_prone' },
+  throwable: { proneRise: 'prone_to_crouch_grenade', proneDown: 'crouch_to_prone_grenade', proneStand: 'prone_to_stand_grenade', crouchStand: 'crouch_to_stand_grenade', standProne: 'stand_to_prone_grenade' },
+  none: { proneRise: 'prone_to_crouch_unarmed', proneDown: 'crouch_to_prone_unarmed', proneStand: 'prone_to_stand_unarmed', crouchStand: 'crouch_to_stand_unarmed', standProne: 'stand_to_prone_unarmed' },
 }
 
-const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', dropFatal: 'hang_release_fatal', standUp: 'stand_front', ladderMount: 'ladder_mount', ladderTop: 'ladder_top' } as const
+const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', dropFatal: 'hang_release_fatal', standUp: 'stand_front', ladderMount: 'ladder_mount', ladderMountDown: 'ladder_mount_down', ladderTop: 'ladder_top' } as const
 
 /**
  * 倒れている時。**爆風で倒れる sweep を 1 回流して、最後のコマ (仰向け) で止める** (mgo と同じ)。
@@ -235,7 +235,9 @@ const actEntry = (player: Player): Entry | null => {
   if ((act === 'vault' || act === 'vaultUp') && player.stance === 'crouch' && player.actEnds === 'crouch') return `${MOVE_ACTS[act]}_crouch`
   if (act === 'throw') return { prone: 'prone_throw_release', crouch: 'throw_release_crouch' }[player.stance as string] ?? 'throw_release'
   if (act === 'reload') return player.stance === 'hang' || player.stance === 'ladder' ? null : RELOAD[player.stance]
-  if (act === 'proneRise' || act === 'proneDown' || act === 'proneStand' || act === 'crouchStand') return PRONE_ACTS[player.kind ?? 'none'][act]
+  // 構えたまましゃがみから立つ (domain は crouchStand で構えを解かない) 時は、構えたまま立つ型
+  if (act === 'crouchStand' && player.aiming && player.kind === 'gun') return 'crouch_to_stand_aim'
+  if (act === 'proneRise' || act === 'proneDown' || act === 'proneStand' || act === 'crouchStand' || act === 'standProne') return PRONE_ACTS[player.kind ?? 'none'][act]
   return MOVE_ACTS[act]
 }
 
@@ -276,10 +278,11 @@ export function poseOf(player: Player): Pose {
     once: act !== null || ONCE.has(clip),
     act: player.down === 'dead' ? null : player.act,
     length: player.actLength,
-    // はしごの間 (掴む・登り切るも) は武器を見せない (2026-12-31 本人「m4 などの武器は非表示でいい」)。持ち方が無いとは知らせない
+    // はしごの間 (掴む・登り切るも) は武器を見せない (2026-12-31 本人「m4 などの武器は非表示でいい」)。
+    // 吹き飛ばされて倒れている間も見せない (2027-01-01 本人「吹き飛んでる時は武器は出さなくていい」)。どちらも持ち方が無いとは知らせない
     hold: player.kind === 'gun' && weaponShown ? (HOLDS[holdStance] ?? null) : null,
     grenade: player.kind === 'throwable' && weaponShown && player.act !== 'throw',
-    holdMissing: player.kind !== null && !onLadder && (!plain || holdStance === 'hang'),
+    holdMissing: player.kind !== null && !onLadder && player.down !== 'downed' && (!plain || holdStance === 'hang'),
   }
 }
 

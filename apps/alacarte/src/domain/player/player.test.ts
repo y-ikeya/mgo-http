@@ -22,12 +22,12 @@ describe('Player の状態と持ち物', () => {
     expect(spawn().change({ held: 'grenade' }).player.left).toBe(3)
   })
 
-  test('伏せたまま走れない。走りながら伏せたら這う (伏せの歩き) に落ちる — prone-no-run', () => {
-    expect(spawn().change({ stance: 'prone' }).player.options().gaits).toEqual(['still', 'walk'])
-    const fell = spawn().change({ gait: 'run' }).player.change({ stance: 'prone' })
-    expect(look(fell.player)).toMatchObject({ gait: 'walk', stance: 'prone' })
-    expect(fell.notes).toEqual([{ rule: 'prone-no-run', effect: 'adjusted', key: 'gait' }])
-    expect(spawn().change({ stance: 'prone' }).player.change({ gait: 'run' }).player.gait).toBe('walk')
+  test('伏せたまま走れない — prone-no-run。走りながら伏せると、伏せる動作 (standProne) の間は止まり、伏せて止まる', () => {
+    expect(spawn().change({ stance: 'prone' }).player.finish().options().gaits).toEqual(['still', 'walk'])
+    const fell = spawn().change({ gait: 'run' }).player.change({ stance: 'prone' }).player
+    expect(look(fell)).toMatchObject({ gait: 'still', stance: 'stand', act: 'standProne' })
+    expect(look(fell.finish())).toMatchObject({ gait: 'still', stance: 'prone', act: null })
+    expect(spawn().change({ stance: 'prone' }).player.finish().change({ gait: 'run' }).player.gait).toBe('walk')
   })
 
   test('持ち物を替えても動きと姿勢はそのまま', () => {
@@ -137,9 +137,9 @@ describe('転がる', () => {
   test('立ち・しゃがみから転がれる。伏せたまま (roll-stance)・構えたまま (no-roll-aiming) は転がれない', () => {
     expect(spawn().roll('stand').ok).toBe(true)
     expect(spawn().change({ stance: 'crouch' }).player.roll('crouch').ok).toBe(true)
-    expect(refused(spawn().change({ stance: 'prone' }).player.roll('stand'))).toEqual(['roll-stance'])
+    expect(refused(spawn().change({ stance: 'prone' }).player.finish().roll('stand'))).toEqual(['roll-stance'])
     expect(refused(spawn().change({ aiming: true }).player.roll('stand'))).toEqual(['no-roll-aiming'])
-    expect(spawn().change({ stance: 'prone' }).player.options().roll).toBe(false)
+    expect(spawn().change({ stance: 'prone' }).player.finish().options().roll).toBe(false)
   })
 
   test('頼んだ姿勢で終わる。始めた姿勢のままか、伏せ (しゃがんで転がると、しゃがんで終わる) — roll-end', () => {
@@ -167,7 +167,7 @@ describe('転がる', () => {
   })
 
   test('伏せて構えたまま転がろうとすると、要ることの不足が両方返る — roll-stance / no-roll-aiming', () => {
-    expect(refused(spawn().change({ stance: 'prone', aiming: true }).player.roll('stand'))).toEqual(['roll-stance', 'no-roll-aiming'])
+    expect(refused(spawn().change({ stance: 'prone', aiming: true }).player.finish().roll('stand'))).toEqual(['roll-stance', 'no-roll-aiming'])
   })
 
   test('転がっている間は姿勢・持ち物・構えを変えられない (busy-roll)。動きは変えられる。撃てない', () => {
@@ -250,7 +250,7 @@ describe('リロード', () => {
 describe('跳び越える', () => {
   test('立ち・しゃがみから、構えていない時だけ — vault-stance / no-vault-aiming', () => {
     expect(after(spawn().change({ stance: 'crouch' }).player.vault(false, 'crouch')).act).toBe('vault')
-    expect(refused(spawn().change({ stance: 'prone' }).player.vault(false, 'stand'))).toEqual(['vault-stance'])
+    expect(refused(spawn().change({ stance: 'prone' }).player.finish().vault(false, 'stand'))).toEqual(['vault-stance'])
     expect(refused(aimed().vault(true, 'stand'))).toEqual(['no-vault-aiming'])
   })
 
@@ -280,7 +280,7 @@ describe('ぶら下がる', () => {
 
   test('立ち・しゃがみからぶら下がる。伏せからはできない — hang-stance。構えは解ける', () => {
     expect(look(hanging())).toMatchObject({ stance: 'hang', gait: 'still', act: null })
-    expect(refused(spawn().change({ stance: 'prone' }).player.hang())).toEqual(['hang-stance'])
+    expect(refused(spawn().change({ stance: 'prone' }).player.finish().hang())).toEqual(['hang-stance'])
     const fromAim = aimed().hang()
     expect(fromAim.ok && look(fromAim.player).aiming).toBe(false)
   })
@@ -575,7 +575,7 @@ test('着地の型の間に死ぬと、落ちて伏せ', () => {
 
 describe('伏せ ⇔ しゃがみ (時間がかかる)', () => {
   test('伏せからしゃがむと、まず動作 (proneRise) になり、姿勢は伏せのまま。止まって構えを解く。終わるとしゃがむ', () => {
-    const prone = spawn().change({ stance: 'prone' }).player.change({ aiming: true, gait: 'walk' }).player
+    const prone = spawn().change({ stance: 'prone' }).player.finish().change({ aiming: true, gait: 'walk' }).player
     const rising = prone.change({ stance: 'crouch' }).player
     expect(look(rising)).toMatchObject({ stance: 'prone', act: 'proneRise', gait: 'still', aiming: false })
     expect(look(rising.finish())).toMatchObject({ stance: 'crouch', act: null })
@@ -588,7 +588,7 @@ describe('伏せ ⇔ しゃがみ (時間がかかる)', () => {
   })
 
   test('変えている間は、歩く・構える・撃つ・転がるもできない — busy-stance', () => {
-    const rising = spawn().change({ stance: 'prone' }).player.change({ stance: 'crouch' }).player
+    const rising = spawn().change({ stance: 'prone' }).player.finish().change({ stance: 'crouch' }).player
     const changed = rising.change({ gait: 'walk', aiming: true })
     expect(look(changed.player)).toMatchObject({ gait: 'still', aiming: false, act: 'proneRise' })
     expect(changed.notes.map((n) => n.rule)).toContain('busy-stance')
@@ -597,10 +597,20 @@ describe('伏せ ⇔ しゃがみ (時間がかかる)', () => {
   })
 
   test('伏せから立つのも動作 (proneStand)。姿勢は伏せのまま、終わると立つ', () => {
-    const standing = spawn().change({ stance: 'prone' }).player.change({ stance: 'stand' }).player
+    const standing = spawn().change({ stance: 'prone' }).player.finish().change({ stance: 'stand' }).player
     expect(look(standing)).toMatchObject({ stance: 'prone', act: 'proneStand' })
     expect(refused(standing.roll('stand'))).toContain('busy-stance')
     expect(standing.finish().stance).toBe('stand')
+  })
+
+  test('立ち ⇔ しゃがみは構えたまま。伏せへ行く・伏せから離れる時は構えを解く', () => {
+    const aimedCrouch = spawn().change({ stance: 'crouch', aiming: true }).player
+    expect(look(aimedCrouch)).toMatchObject({ stance: 'crouch', aiming: true, act: null })
+    const rising = aimedCrouch.change({ stance: 'stand' }).player
+    expect(look(rising)).toMatchObject({ act: 'crouchStand', aiming: true })
+    expect(look(rising.finish())).toMatchObject({ stance: 'stand', aiming: true })
+    expect(aimed().change({ stance: 'prone' }).player.aiming).toBe(false)
+    expect(aimedCrouch.change({ stance: 'prone' }).player.aiming).toBe(false)
   })
 
   test('しゃがみから立つのも動作 (crouchStand)。終わると立つ', () => {
@@ -609,8 +619,15 @@ describe('伏せ ⇔ しゃがみ (時間がかかる)', () => {
     expect(standing.finish().stance).toBe('stand')
   })
 
-  test('立ちから伏せるのは今のまま、すぐ変わる', () => {
-    expect(spawn().change({ stance: 'prone' }).player.act).toBeNull()
+  test('立ちから伏せるのも動作 (standProne)。終わるまで姿勢は立ちのまま、その間は何もできない (busy-stance)。終わると伏せる', () => {
+    const lying = spawn().change({ stance: 'prone' }).player
+    expect(look(lying)).toMatchObject({ stance: 'stand', act: 'standProne' })
+    expect(refused(lying.roll('stand'))).toContain('busy-stance')
+    expect(lying.finish().stance).toBe('prone')
+  })
+
+  test('立ちからしゃがむのは今のまま、すぐ変わる', () => {
+    expect(spawn().change({ stance: 'crouch' }).player.act).toBeNull()
   })
 })
 
@@ -625,7 +642,7 @@ describe('はしご (登る。降りるはまだ)', () => {
 
   test('姿勢を変えるだけでは掴まれない。伏せからは掴めない', () => {
     expect(spawn().change({ stance: 'ladder' }).notes.map((n) => n.rule)).toContain('ladder-needs-grab')
-    expect(refused(spawn().change({ stance: 'prone' }).player.ladder())).toEqual(['ladder-stance'])
+    expect(refused(spawn().change({ stance: 'prone' }).player.finish().ladder())).toEqual(['ladder-stance'])
   })
 
   test('はしごの上では登る・止まるだけ。構える・撃つ・持ち替える・転がる・姿勢を変えるはできない (on-ladder)', () => {
@@ -662,6 +679,14 @@ describe('はしご (登る。降りるはまだ)', () => {
     expect(long.notes.map((n) => n.rule)).not.toContain('grip-out')
     expect(long.player.stance).toBe('ladder')
     expect(long.player.gripLeft).toBeNull()
+  })
+
+  test('上から掴むと、振り返って降り始める (ladderMountDown)。構えは解け、止まる。終わるとはしごに掴まって止まる。最中は busy-ladder', () => {
+    const mounting = after(spawn().change({ aiming: true, gait: 'walk' }).player.ladder('top'))
+    expect(look(mounting)).toMatchObject({ stance: 'ladder', act: 'ladderMountDown', aiming: false, gait: 'still' })
+    expect(refused(mounting.ladderTop())).toEqual(['busy-ladder'])
+    expect(look(mounting.finish())).toMatchObject({ stance: 'ladder', act: null })
+    expect(refused(spawn().change({ stance: 'prone' }).player.finish().ladder('top'))).toEqual(['ladder-stance'])
   })
 
   test('はしごで死ぬと落ちて伏せ', () => {

@@ -171,9 +171,11 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   proneDown: { rule: 'busy-stance', blocks: ALL },
   proneStand: { rule: 'busy-stance', blocks: ALL },
   crouchStand: { rule: 'busy-stance', blocks: ALL },
+  standProne: { rule: 'busy-stance', blocks: ALL },
   hanging: { rule: 'hanging', blocks: allBut('gait', 'climb') },
   // はしごを掴む・登り切る間は、動き (スティック) だけ変えられる。はしごの上では登る・止まるだけ (mgo の ladder.ts「登っている間は無防備」)
   ladderMount: { rule: 'busy-ladder', blocks: allBut('gait') },
+  ladderMountDown: { rule: 'busy-ladder', blocks: allBut('gait') },
   ladderTop: { rule: 'busy-ladder', blocks: allBut('gait') },
   onLadder: { rule: 'on-ladder', blocks: allBut('gait', 'ladderTop') },
   downed: { rule: 'downed', blocks: allBut('held', 'aiming', 'use', 'standUp') },
@@ -191,7 +193,7 @@ export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['
  * 動作が終わった後の姿勢 (変わらない動作・終わり方を頼む動作 (ENDS) は書かない)。手を離す・起き上がるは立って終わる。
  * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
  */
-export const AFTER: Partial<Record<Act, Stance>> = { climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone', proneStand: 'stand', crouchStand: 'stand', ladderMount: 'ladder', ladderTop: 'stand' }
+export const AFTER: Partial<Record<Act, Stance>> = { climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone', proneStand: 'stand', crouchStand: 'stand', standProne: 'prone', ladderMount: 'ladder', ladderMountDown: 'ladder', ladderTop: 'stand' }
 
 /**
  * **終わり方を頼む動作の、あり得る終わり方** (始めた姿勢 → 終われる姿勢)。どれで終えるかは、始める時に頼まれる
@@ -213,9 +215,10 @@ export const ENDS: Partial<Record<Act, { readonly rule: BodyRuleId; readonly fro
  * (2026-12-31 本人。型は Prone2Crouch、しゃがみから伏せるは同じ型を逆に流す)。終わると AFTER の姿勢になる。
  * **伏せから立つも時間がかかる** (2026-12-31 本人「prone から stand になる時にモーションが欲しい」。型は Prone2Crouch の後半に
  * Crouch2Standing をつないだ物)。**しゃがみから立つも** (本人「crouch から stand」、Crouch2Standing、0.73 秒)。
- * 立ちから伏せる・しゃがむは今のまま (すぐ変わる)
+ * **立ちから伏せるも** (2027-01-01 本人「stand から prone へのモーションは？」。しゃがみから立つ型を逆に流し、しゃがみから伏せる型へ重ねた物、1.3 秒)。
+ * 立ちからしゃがむは今のまま (すぐ変わる)
  */
-export const STANCE_ACTS: Partial<Record<Stance, Partial<Record<Stance, Act>>>> = { prone: { crouch: 'proneRise', stand: 'proneStand' }, crouch: { prone: 'proneDown', stand: 'crouchStand' } }
+export const STANCE_ACTS: Partial<Record<Stance, Partial<Record<Stance, Act>>>> = { prone: { crouch: 'proneRise', stand: 'proneStand' }, crouch: { prone: 'proneDown', stand: 'crouchStand' }, stand: { prone: 'standProne' } }
 
 /**
  * できない動きになった時に落とす先。走りながら伏せると、這う (伏せの歩き) に落ちる。

@@ -98,7 +98,7 @@ function commandText(entry: Entry): string {
     case 'hang':
       return `${MOVE_LABEL.hang} (下まで ${cmd.below}m)`
     case 'ladder':
-      return `${MOVE_LABEL.ladder} (上まで ${cmd.above}m)`
+      return cmd.from === 'top' ? `${MOVE_LABEL.ladderFromTop} (上まで ${cmd.above}m)` : `${MOVE_LABEL.ladder} (上まで ${cmd.above}m)`
     case 'climb':
     case 'drop':
       return MOVE_LABEL[cmd.type]
@@ -138,9 +138,11 @@ const ACT_TEXT: Record<Act, string> = {
   proneRise: '伏せからしゃがむ',
   proneStand: '伏せから立つ',
   crouchStand: 'しゃがみから立つ',
+  standProne: '立ちから伏せる',
   proneDown: 'しゃがみから伏せる',
   standUp: '起き上がる',
   ladderMount: 'はしごを掴む',
+  ladderMountDown: '上からはしごを掴む',
   ladderTop: 'はしごを登り切る',
 }
 

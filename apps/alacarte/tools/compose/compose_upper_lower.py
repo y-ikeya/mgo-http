@@ -124,16 +124,39 @@ CHAIN = {
 # 28 コマ目) から移していて、頭が 1.0m で 0.4 秒止まった。足の真ん中は前の型にそろえる。
 # しゃがみから立つ (crouchStand、本人「crouch から stand」): 前の型にしゃがんで待つ型を書き、重ね始めるコマを 0 にすると、
 # その形から Crouch2Standing の 5 コマ目へ 6 コマで移す。
-# 腕が 'arms' の物は、元の型の腕 (M4 を持つ) を使わず、前の型の腕から立って待つ形の腕へ移す
+# 腕が 'arms' の物は、元の型の腕を使わず、前の型の腕から立って待つ形の腕へ移す。元の型は途中で M4 を目の高さへ構えるので、
+# M4 の型も 'arms' にする (2027-01-01 本人「crouch から stand の時に m4 を一瞬構えてない？」。手が頭の 10cm 下まで上がっていた)。
+# 腕に型の名前を書いた物は、1 コマ目からその型 (伏せて待つ形) の腕で始め、立って待つ形の腕へ移す。M4 の伏せからしゃがむ型は
+# Mixamo の腕のままで、1 コマ目から銃口を 15〜23° 上へ向け手を頭の近くへ上げている (伏せて待つ形は下へ 7°、本人「prone2stand も見直して」)。
+# 伏せの腕から立ちの腕へ直に移すと途中で両手が 56cm 開いた (銃から左手が離れる) ので、しゃがんで待つ形の腕を、頭がしゃがみの
+# 高さに来るコマ (STAND_UP_CROUCH_AT) に挟む
+STAND_UP_CROUCH_AT = 24
 STAND_UP = {
-    'prone_to_stand': ('prone_to_crouch', 20, 'glb_rifle_relaxed_idle', None),
+    'prone_to_stand': ('prone_to_crouch', 20, 'glb_rifle_relaxed_idle', ('rifle_prone_relaxed', 'rifle_crouch_relaxed')),
     'prone_to_stand_unarmed': ('prone_to_crouch_unarmed', 20, 'idle_unarmed', 'arms'),
     'prone_to_stand_grenade': ('prone_to_crouch_grenade', 20, 'idle_grenade', 'arms'),
-    'crouch_to_stand': ('rifle_crouch_relaxed', 0, 'glb_rifle_relaxed_idle', None),
+    'crouch_to_stand': ('rifle_crouch_relaxed', 0, 'glb_rifle_relaxed_idle', 'arms'),
+    # 構えたまましゃがみから立つ (domain の crouchStand は構えを解かない。2027-01-01 本人「かまえながらの crouch2stand のときに
+    # 逆に m4 を下ろしちゃってる」): しゃがんで構えた形の腕から、立って構えた形の腕へ移す
+    'crouch_to_stand_aim': ('rifle_crouch_aim', 0, 'rifle_aim', 'arms'),
     'crouch_to_stand_unarmed': ('crouch_idle_unarmed', 0, 'idle_unarmed', 'arms'),
     'crouch_to_stand_grenade': ('crouch_idle_grenade', 0, 'idle_grenade', 'arms'),
 }
 STAND_UP_SRC = 'mx_crouch_to_stand'
+# 立ちから伏せる (domain の standProne、2027-01-01 本人「stand から prone へのモーションは？」) → (しゃがみから立つ型, しゃがみから伏せる型, 伏せて待つ型)。
+# しゃがみから立つ型 (上の STAND_UP が作る) を逆に流して腰を落とし、しゃがみ近くまで下がった所 (頭 1.07m) から、しゃがみから伏せる型の
+# 腰を上げた所 (9 コマ目、頭 1.02m) へ 4 コマ、両方を動かしたまま重ねて移す。しゃがみで止めない (伏せる型の始め 4 コマは止まっている)。
+# 頭 1.4m から重ねると、高さの差で頭が 3 コマで 31cm 落ちた。
+# 逆に流した始めは立ったまま動かないので、その分を切り、1 コマ目は立って待つ形にする。最後は伏せて待つ型の 1 コマ目へ移す
+# 腕が 'arms' の物は、しゃがみから伏せる型の腕を使わず、重ね始めの腕から伏せて待つ形の腕へ移す。M4 のしゃがみから伏せる型は
+# Mixamo の腕のままで、始めに M4 を目の高さへ構えている (2027-01-01 本人「stand2prone もなんか m4 かまえてない？」)。
+# 素手・手榴弾のしゃがみから伏せる型は、腕をもう移してあるのでそのまま使う
+STAND_DOWN = {
+    'stand_to_prone': ('crouch_to_stand', 'crouch_to_prone', 'glb_rifle_relaxed_idle', 'rifle_prone_relaxed', 'arms'),
+    'stand_to_prone_unarmed': ('crouch_to_stand_unarmed', 'crouch_to_prone_unarmed', 'idle_unarmed', 'glb_crawl_f', None),
+    'stand_to_prone_grenade': ('crouch_to_stand_grenade', 'crouch_to_prone_grenade', 'idle_grenade', 'crawl_f_grenade', None),
+}
+STAND_DOWN_SKIP, STAND_DOWN_CUT, STAND_DOWN_FROM, STAND_DOWN_OVERLAP, STAND_DOWN_SETTLE = 6, 12, 9, 4, 8
 # はしご (2026-12-31 本人「ladder に登る時と登ってる最中と登り終えた時」。降りるはまだ)。元は共有の glb の climb (登る輪、
 # mgo が腰を止めて体を運ぶ形。Blender の glb_climb) と climb_top (登り切る、glb_climb_top。ClimbingToTop.fbx)。
 # - ladder_climb: 登る輪の腰を LADDER_LIFT 上げて、足を桟に、手を登り切る型の始めの高さにそろえる (そのまま登り切るへつながる)
@@ -708,15 +731,48 @@ for name, (head, at, end_name, arms) in STAND_UP.items():
         arm_bones = [b.name for b in bones if under(b.name, 'mixamorig:LeftShoulder') or under(b.name, 'mixamorig:RightShoulder')]
         smooth = lambda t: t * t * (3 - 2 * t)
         n0 = len(seq) - (8 if at else 0)
+        keys = None
+        if arms != 'arms':
+            first, mid = arms
+            n0, arms_from = 0, read(first, [1])[0]
+            keys = (read(mid, [1])[0], STAND_UP_CROUCH_AT)
         whole = seq + rest
         for f in range(max(0, n0), len(whole)):
-            t = smooth((f - n0) / (len(whole) - 1 - n0))
+            if keys:
+                mid, m = keys
+                a, b, t = (arms_from, mid, smooth(f / m)) if f < m else (mid, end, smooth((f - m) / (len(whole) - 1 - m)))
+            else:
+                a, b, t = arms_from, end, smooth((f - n0) / (len(whole) - 1 - n0))
             for n in arm_bones:
-                whole[f][n] = (whole[f][n][0], slerp_to(arms_from[n][1], end[n][1], t))
+                whole[f][n] = (whole[f][n][0], slerp_to(a[n][1], b[n][1], t))
         seq, rest = whole, []
     seq = seq + rest
     write(name, seq)
     print(f'STAND_UP {name}: {len(seq)} コマ → {export(name, len(seq))}')
+for name, (up_name, down_name, stand_name, prone_name, arms) in STAND_DOWN.items():
+    if ONLY and name not in ONLY:
+        continue
+    rev = read(up_name)[::-1][STAND_DOWN_SKIP:]
+    down = read(down_name)
+    c, j, ov = STAND_DOWN_CUT, STAND_DOWN_FROM - 1, STAND_DOWN_OVERLAP
+    # 伏せる型の足の真ん中を、重ね始めの立つ型の足の真ん中にそろえる
+    d = feet_mid(rev[c]) - feet_mid(down[j])
+    d.z = 0
+    down = [shift_hips(p, d) for p in down]
+    seq = rev[:c] + cross(rev[c:c + ov], down[j:j + ov]) + down[j + ov:]
+    stand = read(stand_name, [1])[0]
+    prone = shift_hips(read(prone_name, [1])[0], feet_mid(seq[-1]) - feet_mid(read(prone_name, [1])[0]))
+    seq = ease_pose(seq, stand, prone, 4, len(seq) - STAND_DOWN_SETTLE)
+    if arms:
+        arm_bones = [b.name for b in bones if under(b.name, 'mixamorig:LeftShoulder') or under(b.name, 'mixamorig:RightShoulder')]
+        smooth = lambda t: t * t * (3 - 2 * t)
+        arms_from = seq[c]
+        for f in range(c, len(seq)):
+            t = smooth((f - c) / (len(seq) - 1 - c))
+            for n in arm_bones:
+                seq[f][n] = (seq[f][n][0], slerp_to(arms_from[n][1], prone[n][1], t))
+    write(name, seq)
+    print(f'STAND_DOWN {name}: {len(seq)} コマ → {export(name, len(seq))}')
 if any(n in LADDER for n in ONLY) or not ONLY:
     climb = [move_hips(p, LADDER_LIFT, False) for p in read('glb_climb')]
     idle = read('glb_rifle_relaxed_idle', [1])[0]

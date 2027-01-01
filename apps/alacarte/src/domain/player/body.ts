@@ -42,7 +42,7 @@ import {
   type ChangeKey,
   type Doing,
 } from './rules'
-import type { Act, Down, Event, Gait, Stance } from './types'
+import type { Act, Down, Event, Gait, LadderEnd, Stance } from './types'
 
 /**
  * 体が自分で変える所 (動き・姿勢・持ち替え・構え)。ぶら下がるへは変えられない (動作でだけ入る、ENTERED_BY_ACT)。
@@ -197,10 +197,11 @@ export class Body {
         for (const rule of rules) notes.push({ rule, effect: 'refused', key })
         continue
       }
-      // 伏せ ⇔ しゃがみは、姿勢をすぐには変えず動作にする (終わった時に AFTER の姿勢になる)。止まって構えを解く
+      // 伏せ ⇔ しゃがみは、姿勢をすぐには変えず動作にする (終わった時に AFTER の姿勢になる)。止まって構えを解く。
+      // しゃがみから立つだけは構えたまま (2027-01-01 本人「かまえながらの crouch2stand のときに逆に m4 を下ろしちゃってる」)
       const act = key === 'stance' ? STANCE_ACTS[s.stance]?.[value as Stance] : undefined
       if (act) {
-        next = { ...next, act, gait: 'still', aiming: false }
+        next = { ...next, act, gait: 'still', aiming: act === 'crouchStand' ? next.aiming : false }
         continue
       }
       next = key === 'held' ? { ...next, holding: value as Kind | null } : { ...next, [key]: value }
@@ -297,11 +298,13 @@ export class Body {
   }
 
   /**
-   * はしごを (下で) 掴む。**立ち・しゃがみから**。構えは解け、動きは止まる (両手は桟に掛かる)。まず掴む動作 (ladderMount) で、
-   * 終わるとはしごに掴まって止まる。上端までの高さと登る速さは持たない — はしごという物 (舞台) が決めることだから。
+   * はしごを掴む。**立ち・しゃがみから**。構えは解け、動きは止まる (両手は桟に掛かる)。まず掴む動作で、
+   * 終わるとはしごに掴まって止まる。from はどちらの端から掴むか — 立っている所は舞台の事実なので、外から与えられる。
+   * 下からなら ladderMount、上からなら振り返って降り始める ladderMountDown (2027-01-01 本人)。
+   * 上端までの高さと登る速さは持たない — はしごという物 (舞台) が決めることだから。
    * 上端に着いたことは外から与えられ、登り切る動作で答える (ladderTop)
    */
-  ladder(): BodyOutcome {
+  ladder(from: LadderEnd = 'bottom'): BodyOutcome {
     const s = this.#s
     const rules = checkRules(s, 'ladder')
     if (rules.length > 0) return refuse(rules)
@@ -309,7 +312,7 @@ export class Body {
       ...(s.aiming ? [{ rule: 'on-ladder', effect: 'adjusted', key: 'aiming' } as const] : []),
       ...(s.gait !== 'still' ? [{ rule: 'on-ladder', effect: 'adjusted', key: 'gait' } as const] : []),
     ]
-    return Body.#done({ ...s, stance: 'ladder', aiming: false, gait: 'still', act: 'ladderMount' }, 'ladder', notes)
+    return Body.#done({ ...s, stance: 'ladder', aiming: false, gait: 'still', act: from === 'top' ? 'ladderMountDown' : 'ladderMount' }, 'ladder', notes)
   }
 
   /** (ぶら下がりから) 登る。終わるとしゃがむ */

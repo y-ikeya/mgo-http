@@ -187,7 +187,7 @@ export default function CharacterPreview() {
         {row('姿勢', () => model().stances, (stance) => send({ type: 'stance', stance }))}
         {row('持ち物', () => model().helds, (held) => send({ type: 'held', held }))}
         {row('物', () => model().moves, (move) =>
-          send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : move === 'hang' ? { type: 'hang', below: below() } : move === 'ladder' ? { type: 'ladder', above: above() } : { type: move }),
+          send(move === 'vaultUp' ? { type: 'vault', up: true } : move === 'vault' ? { type: 'vault', up: false } : move === 'hang' ? { type: 'hang', below: below() } : move === 'ladder' ? { type: 'ladder', above: above(), from: 'bottom' } : move === 'ladderFromTop' ? { type: 'ladder', above: above(), from: 'top' } : { type: move }),
         )}
         {row('下まで', () => belowsOf(below()), setBelow)}
         {row('上まで', () => abovesOf(above()), setAbove)}

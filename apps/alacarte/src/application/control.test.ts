@@ -72,7 +72,7 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
   const why = (c: Control, cmd: Command) => entryOf(c, cmd).reasons.map((r) => `${r.layer}:${r.rule}`)
 
   test('伏せている時のローリングは domain が断る', () => {
-    const prone = run(start(Player.spawn(firstLoadout())), { type: 'stance', stance: 'prone' })
+    const prone = run(start(Player.spawn(firstLoadout())), { type: 'stance', stance: 'prone' }, { type: 'actDone' })
     expect(entryOf(prone, { type: 'roll', down: true }).outcome).toBe('refused')
     expect(why(prone, { type: 'roll', down: true })).toEqual(['domain:roll-stance'])
   })
@@ -86,7 +86,7 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
   })
 
   test('伏せて走るを選ぶと、domain が這う (伏せの歩き) に変える', () => {
-    const prone = run(start(Player.spawn(firstLoadout())), { type: 'stance', stance: 'prone' })
+    const prone = run(start(Player.spawn(firstLoadout())), { type: 'stance', stance: 'prone' }, { type: 'actDone' })
     expect(entryOf(prone, { type: 'motion', motion: 'run' }).outcome).toBe('changed')
     expect(why(prone, { type: 'motion', motion: 'run' })).toEqual(['domain:prone-no-run'])
   })
@@ -138,7 +138,7 @@ describe('リロード', () => {
   })
 
   test('毎コマの小さな tick でもリロードは進んで終わる (伏せて止まっていて、ほかに何も変わらない時も)', () => {
-    let c = run(start(Player.spawn(firstLoadout())), { type: 'stance', stance: 'prone' })
+    let c = run(start(Player.spawn(firstLoadout())), { type: 'stance', stance: 'prone' }, { type: 'actDone' })
     c = run(c, { type: 'aim', held: true }, { type: 'fire' }, { type: 'aim', held: false }, { type: 'reload' })
     const events: string[] = []
     for (let i = 0; i < 160; i++) {
@@ -249,7 +249,7 @@ describe('舞台の事実 (高さは application が持つ)', () => {
   })
 
   test('はしごは登る進みをここで数え、上端に届いたら domain に知らせる。止まっていれば進まない', () => {
-    const on = run(start(Player.spawn(firstLoadout())), { type: 'ladder', above: 3 }, { type: 'actDone' })
+    const on = run(start(Player.spawn(firstLoadout())), { type: 'ladder', above: 3, from: 'bottom' }, { type: 'actDone' })
     expect(handle(on, { type: 'tick', dt: 1 }).entry.aboveAfter).toBe(3)
     const climbing = run(on, { type: 'motion', motion: 'walk' })
     const halfway = handle(climbing, { type: 'tick', dt: 1 })
@@ -260,5 +260,15 @@ describe('舞台の事実 (高さは application が持つ)', () => {
     expect(top.control.player.act).toBe('ladderTop')
     expect(run(top.control, { type: 'actDone' }).player.stance).toBe('stand')
     expect(run(top.control, { type: 'actDone' }).above).toBeNull()
+  })
+
+  test('上からはしごを掴むと、振り返って降り始める (ladderMountDown)。もう上端にいるので残りは 0。登る方へ動かすとすぐ登り切る', () => {
+    const mounting = handle(start(Player.spawn(firstLoadout())), { type: 'ladder', above: 6, from: 'top' })
+    expect(mounting.control.player.act).toBe('ladderMountDown')
+    expect(mounting.entry.aboveAfter).toBe(0)
+    const on = run(mounting.control, { type: 'actDone' })
+    expect(on.player.stance).toBe('ladder')
+    const top = handle(run(on, { type: 'motion', motion: 'walk' }), { type: 'tick', dt: 0.1 })
+    expect(top.control.player.act).toBe('ladderTop')
   })
 })

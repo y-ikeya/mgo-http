@@ -17,7 +17,7 @@ import { WEAPON_IDS, kindOf, type Held, type WeaponId, type Kind } from '../weap
 import { Body, type BodyChange, type BodyOutcome, type Note, type RuleId } from './body'
 import { Weapon, type Weapons } from './weapon'
 import { AIMABLE, ENTERED_BY_ACT, GAITS_BY_STANCE, USE, blockedRules, situationsOf, type Doing } from './rules'
-import { STANCES, type Act, type Down, type Event, type Gait, type Stance } from './types'
+import { STANCES, type Act, type Down, type Event, type Gait, type LadderEnd, type Stance } from './types'
 
 /** 出来事を試した答え。**できたら後の Player、できなければ駄目だった決まり全部** (体側と物側の両方) */
 export type Outcome =
@@ -62,6 +62,8 @@ export interface Options {
   readonly vaultUp: boolean
   readonly hang: boolean
   readonly ladder: boolean
+  /** 上からはしごを掴めるか (決まりは下からと同じ。ボタンと 1 対 1 にするため分ける) */
+  readonly ladderFromTop: boolean
   readonly climb: boolean
   readonly drop: boolean
   readonly standUp: boolean
@@ -212,6 +214,7 @@ export class Player {
       vaultUp: this.vault(true, body.stance).ok,
       hang: this.hang().ok,
       ladder: this.ladder().ok,
+      ladderFromTop: this.ladder('top').ok,
       climb: this.climb().ok,
       drop: this.drop().ok,
       standUp: this.standUp().ok,
@@ -334,9 +337,9 @@ export class Player {
     return this.wrap(this.#body.vault(up, ends))
   }
 
-  /** はしごを (下で) 掴む。上端までの高さは持たない (舞台の事実)。上端に着いたら ladderTop() で知らせる */
-  ladder(): Outcome {
-    return this.wrap(this.#body.ladder())
+  /** はしごを掴む。from はどちらの端から掴むか (舞台の事実。上からなら振り返って降り始める)。上端までの高さは持たない。上端に着いたら ladderTop() で知らせる */
+  ladder(from: LadderEnd = 'bottom'): Outcome {
+    return this.wrap(this.#body.ladder(from))
   }
 
   /** 縁にぶら下がる。床までの高さは持たない (舞台の事実)。落ちた高さは fell(height) で与える */
