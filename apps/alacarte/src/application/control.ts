@@ -177,6 +177,16 @@ function tried(c: Control, o: Outcome): Step {
     : { player: c.player, reasons: o.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const })) }
 }
 
+/**
+ * 手が離れた (自分で・グリップ切れ) 直後に、舞台が知っている高さで落ちたことを domain に与え、
+ * 反応 (強着地・体力・死) を Step に重ねる。出来事は drop 1 つ (fell の drop は同じ出来事の続き)
+ */
+function landed(c: Control, step: Step): Step {
+  const o = step.player.fell(c.below ?? 0)
+  if (!o.ok) return step
+  return { ...step, player: o.player, reasons: [...step.reasons, ...fromDomain(o.notes)] }
+}
+
 function apply(c: Control, cmd: Command): { control: Control; step: Step } {
   const to = (step: Step, patch: Partial<Control> = {}) => {
     const next: Control = { ...c, ...patch, player: step.player }
@@ -215,16 +225,9 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
     case 'climb':
       return to(tried(c, c.player.climb()))
     case 'drop': {
-      // 手を離したら、舞台が知っている高さで落ちたことを domain に与え、反応 (強着地・体力・死) を受け取る
       const o = c.player.drop()
       if (!o.ok) return to(tried(c, o))
-      const landed = o.player.fell(c.below ?? 0)
-      const step: Step = {
-        player: landed.ok ? landed.player : o.player,
-        reasons: [...fromDomain(o.notes), ...(landed.ok ? fromDomain(landed.notes) : [])],
-        events: [o.event],
-      }
-      return to(step)
+      return to(landed(c, { player: o.player, reasons: fromDomain(o.notes), events: [o.event] }))
     }
     // 吹き飛ばされたら、構えのボタンは押し直すまで効かない
     case 'blast':
@@ -242,11 +245,7 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
     case 'tick': {
       const t = c.player.tick(cmd.dt)
       let step: Step = { player: t.player, reasons: fromDomain(t.notes), events: t.events }
-      // グリップが尽きて手が離れたら、舞台が知っている高さで落ちたことを domain に与える
-      if (t.events.includes('drop')) {
-        const landed = step.player.fell(c.below ?? 0)
-        if (landed.ok) step = { ...step, player: landed.player, reasons: [...step.reasons, ...fromDomain(landed.notes)] }
-      }
+      if (t.events.includes('drop')) step = landed(c, step)
       // はしごを登る進みは舞台/sim の仕事。登って上端に届いたら、domain に「上端に着いた」と知らせる
       let climbed = c.climbed
       if (step.player.stance === 'ladder' && step.player.act === null && step.player.gait === 'walk' && c.above !== null) {

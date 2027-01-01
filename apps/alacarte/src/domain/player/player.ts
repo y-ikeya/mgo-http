@@ -356,11 +356,10 @@ export class Player {
 
   /**
    * 落ちた。**height (何m落ちたか) を外から与えられ、反応だけを答える** (2027-01-01 本人):
-   * 強着地か、体力がどうなったか、死ぬか。出来事は起きない (手を離した時に drop が出ている)
+   * 強着地か、体力がどうなったか、死ぬか。返す形はほかの入口と同じ Outcome (出来事は drop の続き)
    */
-  fell(height: number): { readonly ok: true; readonly player: Player; readonly notes: readonly Note[] } | { readonly ok: false; readonly rules: readonly RuleId[] } {
-    const o = this.#body.fell(height)
-    return o.ok ? { ok: true, player: new Player(o.body, this.#weapons, this.#held, this.#reloading), notes: o.notes } : o
+  fell(height: number): Outcome {
+    return this.wrap(this.#body.fell(height))
   }
 
   /** はしごの上端に着いた (舞台が知っている事実)。登り切る動作で答える */

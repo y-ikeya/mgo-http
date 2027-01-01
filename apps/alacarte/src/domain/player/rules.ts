@@ -131,12 +131,12 @@ export const AIMABLE: readonly Kind[] = ['gun', 'throwable']
 export type ChangeKey = 'gait' | 'stance' | 'held' | 'aiming'
 
 /** 体がすること (自分で変える所と、出来事)。表の列 */
-export type Doing = ChangeKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp' | 'ladder'
+export type Doing = ChangeKey | 'use' | 'reload' | 'roll' | 'vault' | 'hang' | 'climb' | 'standUp' | 'ladder' | 'ladderTop'
 
 /** 体の状況。表の行。最中の動作と、ぶら下がり・倒れている・死んでいる */
 export type Situation = Act | 'hanging' | 'onLadder' | 'downed' | 'asleep' | 'dead'
 
-const ALL: readonly Doing[] = ['gait', 'stance', 'held', 'aiming', 'use', 'reload', 'roll', 'vault', 'hang', 'climb', 'standUp', 'ladder']
+const ALL: readonly Doing[] = ['gait', 'stance', 'held', 'aiming', 'use', 'reload', 'roll', 'vault', 'hang', 'climb', 'standUp', 'ladder', 'ladderTop']
 const allBut = (...allowed: Doing[]) => ALL.filter((d) => !allowed.includes(d))
 
 /**
@@ -175,7 +175,7 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   // はしごを掴む・登り切る間は、動き (スティック) だけ変えられる。はしごの上では登る・止まるだけ (mgo の ladder.ts「登っている間は無防備」)
   ladderMount: { rule: 'busy-ladder', blocks: allBut('gait') },
   ladderTop: { rule: 'busy-ladder', blocks: allBut('gait') },
-  onLadder: { rule: 'on-ladder', blocks: allBut('gait') },
+  onLadder: { rule: 'on-ladder', blocks: allBut('gait', 'ladderTop') },
   downed: { rule: 'downed', blocks: allBut('held', 'aiming', 'use', 'standUp') },
   asleep: { rule: 'asleep', blocks: ALL },
   dead: { rule: 'dead', blocks: ALL },
@@ -262,6 +262,8 @@ export const NEEDS: Partial<Record<Doing, readonly Need[]>> = {
   hang: [{ rule: 'hang-stance', stances: ['stand', 'crouch'] }],
   ladder: [{ rule: 'ladder-stance', stances: ['stand', 'crouch'] }],
   climb: [{ rule: 'not-hanging', stances: ['hang'] }],
+  // 上端に着いた事実を受けるのは、はしごに掴まっている時だけ (掴む・登り切る最中は BLOCKED_BY の busy-ladder が断る)
+  ladderTop: [{ rule: 'not-on-ladder', stances: ['ladder'] }],
   standUp: [{ rule: 'not-downed', down: 'downed' }],
 }
 

@@ -544,10 +544,10 @@ describe('落ちる (手を離した時の着地)', () => {
   })
 
   test('落ちていない時に fell は断る。反応は 1 回だけ (not-falling)', () => {
-    expect(spawn().fell(10)).toEqual({ ok: false, rules: ['not-falling'] })
-    expect(hanging().fell(10)).toEqual({ ok: false, rules: ['not-falling'] })
-    expect(fellFrom(5).player.fell(5)).toEqual({ ok: false, rules: ['not-falling'] })
-    expect(fellFrom(1).player.fell(15)).toEqual({ ok: false, rules: ['not-falling'] })
+    expect(refused(spawn().fell(10))).toEqual(['not-falling'])
+    expect(refused(hanging().fell(10))).toEqual(['not-falling'])
+    expect(refused(fellFrom(5).player.fell(5))).toEqual(['not-falling'])
+    expect(refused(fellFrom(1).player.fell(15))).toEqual(['not-falling'])
   })
 
   test('グリップが尽きて手が離れた時も、落ち始めるだけ。反応は高さを与えられてから', () => {
@@ -560,6 +560,12 @@ describe('落ちる (手を離した時の着地)', () => {
     expect(landed.ok && landed.player.act).toBe('dropHard')
     expect(landed.ok && landed.player.life).toBe(25)
     expect(landed.ok && landed.notes.map((n) => n.rule)).toEqual(['fall'])
+  })
+
+test('着地の型の間に死ぬと、落ちて伏せ', () => {
+    const landed = fellFrom(5).player
+    expect(landed.act).toBe('dropHard')
+    expect(after(landed.die()).stance).toBe('prone')
   })
 
   test('登るなら高さは関係ない', () => {
@@ -641,12 +647,13 @@ describe('はしご (登る。降りるはまだ)', () => {
     expect(look(after(top).finish())).toMatchObject({ stance: 'stand', act: null })
   })
 
-  test('はしごに掴まって止まっていない時に ladderTop は断る (not-on-ladder)', () => {
+  test('はしごに掴まっていない時に ladderTop は断る (not-on-ladder)。掴む・登り切る最中は busy-ladder', () => {
     expect(refused(spawn().ladderTop())).toEqual(['not-on-ladder'])
     const mounting = after(spawn().ladder())
-    expect(refused(mounting.ladderTop())).toEqual(['not-on-ladder'])
-    expect(refused(after(onLadder().ladderTop()).ladderTop())).toEqual(['not-on-ladder'])
+    expect(refused(mounting.ladderTop())).toEqual(['busy-ladder'])
+    expect(refused(after(onLadder().ladderTop()).ladderTop())).toEqual(['busy-ladder'])
   })
+
 
   test('はしごにはどれだけ掴まっていても手は離れない (グリップゲージは減らない)', () => {
     const p = onLadder()

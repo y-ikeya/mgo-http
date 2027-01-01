@@ -333,13 +333,14 @@ export class Body {
    * 下まで高ければ強着地して体力が減る (dropHard、rules.ts の FALL)。体力が 0 になる高さなら、
    * まず着地する (dropFatal)。死ぬのはそれが終わった時 (finish)。
    * 手を離した直後 (drop の最中で、まだぶら下がりの姿勢) でなければ断る — 反応は 1 回だけ。
-   * 足が着いたので姿勢は立つ (型はそのまま流れ、終わると AFTER の姿勢)
+   * 足が着いたので姿勢は立つ (型はそのまま流れ、終わると AFTER の姿勢)。
+   * 返す形はほかの入口と同じ Outcome (出来事は drop。手を離した時の drop と同じ出来事の続き)
    */
-  fell(height: number): { readonly ok: true; readonly body: Body; readonly notes: readonly Note[] } | { readonly ok: false; readonly rules: readonly BodyRuleId[] } {
+  fell(height: number): BodyOutcome {
     const s = this.#s
-    if (s.act !== 'drop' || s.stance !== 'hang') return { ok: false, rules: ['not-falling'] }
+    if (s.act !== 'drop' || s.stance !== 'hang') return refuse(['not-falling'])
     const landed = landing(s, height)
-    return { ok: true, body: new Body(landed.state), notes: landed.notes }
+    return Body.#done(landed.state, 'drop', landed.notes)
   }
 
   /**
@@ -348,7 +349,8 @@ export class Body {
    */
   ladderTop(): BodyOutcome {
     const s = this.#s
-    if (s.stance !== 'ladder' || s.act !== null) return refuse(['not-on-ladder'])
+    const rules = checkRules(s, 'ladderTop')
+    if (rules.length > 0) return refuse(rules)
     return Body.#done({ ...s, act: 'ladderTop', gait: 'still' }, 'ladderTop')
   }
 
@@ -377,7 +379,9 @@ export class Body {
   die(): BodyOutcome {
     const s = this.#s
     if (s.down === 'dead') return refuse(['dead'])
-    const stance: Stance = s.stance === 'hang' || s.stance === 'ladder' ? 'prone' : s.stance
+    // ぶら下がり・はしご・着地の型の間は、落ちて伏せ (縁やはしごに掛かったまま、着地の形のまま死んでいることはない)
+    const landingAct = s.act === 'drop' || s.act === 'dropHard' || s.act === 'dropFatal'
+    const stance: Stance = s.stance === 'hang' || s.stance === 'ladder' || landingAct ? 'prone' : s.stance
     return Body.#done({ ...s, stance, down: 'dead', gait: 'still', aiming: false, act: null }, 'died', interrupted(s))
   }
 
