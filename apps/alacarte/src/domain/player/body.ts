@@ -198,13 +198,17 @@ export class Body {
         continue
       }
       // 伏せ ⇔ しゃがみは、姿勢をすぐには変えず動作にする (終わった時に AFTER の姿勢になる)。止まって構えを解く。
-      // しゃがみから立つだけは構えたまま (2027-01-01 本人「かまえながらの crouch2stand のときに逆に m4 を下ろしちゃってる」)
+      // 構えたまましゃがみから立つ時は動作にせず、立ちからしゃがむ時と同じくすぐ立つ (構えたまま。2027-01-02 本人
+      // 「stand2crouch aim の今の動き方は natural だよ。型がないほうがいい crouch2stand aim ももしかしたら同じかも」)
       const act = key === 'stance' ? STANCE_ACTS[s.stance]?.[value as Stance] : undefined
-      if (act) {
-        next = { ...next, act, gait: 'still', aiming: act === 'crouchStand' ? next.aiming : false }
+      if (act && !(act === 'crouchStand' && next.aiming)) {
+        next = { ...next, act, gait: 'still', aiming: false }
         continue
       }
       next = key === 'held' ? { ...next, holding: value as Kind | null } : { ...next, [key]: value }
+      // 投げる物を構えたら振りかぶる (動作)。終わると振りかぶったまま構えている — 姿勢を変えても振りかぶり直さない
+      // (2027-01-02 本人「grenade をかまえながら stand と crouch をいききすると毎回閉まっちゃってる」)
+      if (key === 'aiming' && value === true && next.act === null && next.holding === 'throwable') next = { ...next, act: 'windup' }
       // 持ち替えるとリロードは止まる (弾が移る位置の前なら移らない)
       const cancelled = cancels(next, key)
       if (cancelled) {
@@ -465,7 +469,9 @@ export class Body {
     const stance = s.ends ?? AFTER[s.act] ?? s.stance
     // 起き上がりが終われば倒れていない。落ちて死ぬところが終われば (着地した後で) 死んでいる
     const down: Down = s.act === 'standUp' ? 'none' : s.act === 'dropFatal' ? 'dead' : s.down
-    return new Body({ ...s, stance, down, act: null, gait: s.act === 'dropFatal' ? 'still' : s.gait })
+    // 投げ終わって構えたままなら、次の 1 つを振りかぶる (構え直すかは application が構えで決める。解けば止まる)
+    const act: Act | null = s.act === 'throw' && s.aiming && s.holding === 'throwable' ? 'windup' : null
+    return new Body({ ...s, stance, down, act, gait: s.act === 'dropFatal' ? 'still' : s.gait })
   }
 }
 
@@ -518,7 +524,9 @@ function settleExplained(s: State): { state: State; notes: Note[] } {
   }
   // 地面に足が着いたら (ぶら下がりでなくなったら)、ぶら下がった時間は数え直す
   const grip = s.stance === 'hang' ? s.grip : 0
+  // 構えを解いた・持ち替えたら、振りかぶるのは止まる
+  const act = s.act === 'windup' && !(aiming && s.holding === 'throwable') ? null : s.act
   // 動作が無ければ、終えた後の姿勢も無い
-  const ends = s.act === null ? null : s.ends
-  return { state: { ...s, aiming, gait, grip, ends }, notes }
+  const ends = act === null ? null : s.ends
+  return { state: { ...s, aiming, gait, grip, act, ends }, notes }
 }

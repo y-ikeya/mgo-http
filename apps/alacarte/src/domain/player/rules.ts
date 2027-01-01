@@ -76,6 +76,8 @@ export type BodyRuleId =
   | 'busy-stand-up'
   /** BLOCKED_BY: 伏せ ⇔ しゃがみを変えている間 (何もできない) */
   | 'busy-stance'
+  /** BLOCKED_BY: 振りかぶっている間 (振りかぶり切るまで投げられない) */
+  | 'busy-windup'
   /** BLOCKED_BY: ぶら下がっている間 (横へ動く・登る・手を離すだけ) */
   | 'hanging'
   /** BLOCKED_BY: 倒れている間 (構える・撃つ・持ち替える・起き上がるだけ) */
@@ -172,6 +174,8 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   proneStand: { rule: 'busy-stance', blocks: ALL },
   crouchStand: { rule: 'busy-stance', blocks: ALL },
   standProne: { rule: 'busy-stance', blocks: ALL },
+  // 振りかぶっている間は、動き・姿勢・持ち替え・構えを解くだけ (2027-01-02 本人 OK、構えた時だけ振りかぶる)
+  windup: { rule: 'busy-windup', blocks: allBut('gait', 'stance', 'held', 'aiming') },
   hanging: { rule: 'hanging', blocks: allBut('gait', 'climb') },
   // はしごを掴む・登り切る間は、動き (スティック) だけ変えられる。はしごの上では登る・止まるだけ (mgo の ladder.ts「登っている間は無防備」)
   ladderMount: { rule: 'busy-ladder', blocks: allBut('gait') },

@@ -8,19 +8,20 @@ const grenade = () => run(start(Player.spawn(firstLoadout())), { type: 'held', h
 
 describe('操作の方針', () => {
   test('投げ終わり: 構えを押したままで残りがあれば、また振りかぶる', () => {
-    const c = run(grenade(), { type: 'aim', held: true }, { type: 'fire' }, { type: 'actDone' })
+    const c = run(grenade(), { type: 'aim', held: true }, { type: 'actDone' }, { type: 'fire' }, { type: 'actDone' })
     expect(c.player.aiming).toBe(true)
+    expect(c.player.act).toBe('windup')
     expect(c.player.left).toBe(2)
   })
 
   test('投げ終わり: 途中で構えを離していたら、構えは解ける', () => {
-    const c = run(grenade(), { type: 'aim', held: true }, { type: 'fire' }, { type: 'aim', held: false }, { type: 'actDone' })
+    const c = run(grenade(), { type: 'aim', held: true }, { type: 'actDone' }, { type: 'fire' }, { type: 'aim', held: false }, { type: 'actDone' })
     expect(c.player.aiming).toBe(false)
   })
 
   test('残りが 0 の投げる物は、押したままでも振りかぶらない', () => {
     let c = run(grenade(), { type: 'aim', held: true })
-    for (let i = 0; i < 3; i++) c = run(c, { type: 'fire' }, { type: 'actDone' })
+    for (let i = 0; i < 3; i++) c = run(c, { type: 'actDone' }, { type: 'fire' }, { type: 'actDone' })
     expect(c.player.left).toBe(0)
     expect(c.player.aiming).toBe(false)
     expect(run(c, { type: 'aim', held: true }).player.aiming).toBe(false)
@@ -93,14 +94,14 @@ describe('記録 (どの層の、どの決まりで決まったか)', () => {
 
   test('残り 0 の手榴弾で構えると、application が断る', () => {
     let c = run(grenade(), { type: 'aim', held: true })
-    for (let i = 0; i < 3; i++) c = run(c, { type: 'fire' }, { type: 'actDone' })
+    for (let i = 0; i < 3; i++) c = run(c, { type: 'actDone' }, { type: 'fire' }, { type: 'actDone' })
     c = run(c, { type: 'aim', held: false })
     expect(entryOf(c, { type: 'aim', held: true }).outcome).toBe('refused')
     expect(why(c, { type: 'aim', held: true })).toEqual(['application:empty-no-windup'])
   })
 
   test('投げ終わりの構え直しは application の方針として出る', () => {
-    const c = run(grenade(), { type: 'aim', held: true }, { type: 'fire' })
+    const c = run(grenade(), { type: 'aim', held: true }, { type: 'actDone' }, { type: 'fire' })
     expect(why(c, { type: 'actDone' })).toEqual(['application:reaim-after-throw'])
   })
 

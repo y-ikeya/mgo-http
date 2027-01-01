@@ -26,7 +26,7 @@ function clipsIn(skin: string): Set<string> {
 
 describe('状態 → 流す型', () => {
   test('立って走る M4 は、銃を持った走りを全身に', () => {
-    expect(poseOf(Player.spawn(firstLoadout()).change({ gait: 'run' }).player)).toEqual({ clip: 'relaxed_run', missing: false, paused: null, onLedge: false, once: false, act: null, length: null, hold: 'standHold', grenade: false, holdMissing: false })
+    expect(poseOf(Player.spawn(firstLoadout()).change({ gait: 'run' }).player)).toEqual({ clip: 'relaxed_run', missing: false, paused: null, onLedge: false, once: false, act: null, length: null, hold: 'standHold', grenade: false })
   })
 
   test('素手で伏せて止まると、這う型の 1 コマ目で止める', () => {
@@ -190,9 +190,9 @@ describe('ローリング・手榴弾', () => {
     expect(up('grenade').clip).toBe('crouch_to_stand_grenade')
   })
 
-  test('M4 を構えたまましゃがみから立つ間は crouch_to_stand_aim', () => {
-    const rising = Player.spawn(firstLoadout()).change({ stance: 'crouch', aiming: true }).player.change({ stance: 'stand' }).player
-    expect(poseOf(rising)).toMatchObject({ clip: 'crouch_to_stand_aim', missing: false, act: 'crouchStand' })
+  test('M4 を構えたまましゃがみから立つと、型を流さずすぐ立って構える型 (画面が混ぜて移す)', () => {
+    const risen = Player.spawn(firstLoadout()).change({ stance: 'crouch', aiming: true }).player.change({ stance: 'stand' }).player
+    expect(poseOf(risen)).toMatchObject({ clip: 'rifle_aim', missing: false, act: null })
   })
 
   test('立ちから伏せる間は stand_to_prone (持ち物ごと)', () => {
@@ -205,7 +205,7 @@ describe('ローリング・手榴弾', () => {
   test('はしご: 掴む ladder_mount → 登る ladder_climb (止まると 1 コマ目) → 登り切る ladder_top。間は武器を見せない (持ち方が無いとは言わない)', () => {
     const mounting = Player.spawn(firstLoadout()).ladder()
     if (!mounting.ok) throw new Error('掴めない')
-    expect(poseOf(mounting.player)).toMatchObject({ clip: 'ladder_mount', missing: false, hold: null, holdMissing: false })
+    expect(poseOf(mounting.player)).toMatchObject({ clip: 'ladder_mount', missing: false, hold: null })
     const on = mounting.player.finish()
     expect(poseOf(on)).toMatchObject({ clip: 'ladder_climb', paused: 'start', hold: null })
     const climbing = on.change({ gait: 'walk' }).player
@@ -217,20 +217,20 @@ describe('ローリング・手榴弾', () => {
     expect(poseOf(top.finish()).hold).toBe('standHold')
     const grenade = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player.ladder()
     if (!grenade.ok) throw new Error('掴めない')
-    expect(poseOf(grenade.player)).toMatchObject({ grenade: false, holdMissing: false })
+    expect(poseOf(grenade.player)).toMatchObject({ grenade: false })
   })
 
   test('吹き飛ばされて倒れている間は、M4 も手榴弾も出さない。持ち方が無いとも知らせない', () => {
     for (const held of ['m4', 'grenade'] as const) {
       const downed = done(Player.spawn(firstLoadout()).change({ held }).player.blast())
-      expect(poseOf(downed)).toMatchObject({ hold: null, grenade: false, holdMissing: false })
+      expect(poseOf(downed)).toMatchObject({ hold: null, grenade: false })
     }
   })
 
   test('上から掴む: ladder_mount_down を流す。武器は見せない。ボタンは「上から掴む」が点く', () => {
     const mounting = Player.spawn(firstLoadout()).ladder('top')
     if (!mounting.ok) throw new Error('掴めない')
-    expect(poseOf(mounting.player)).toMatchObject({ clip: 'ladder_mount_down', missing: false, hold: null, holdMissing: false })
+    expect(poseOf(mounting.player)).toMatchObject({ clip: 'ladder_mount_down', missing: false, hold: null })
     const moves = previewOf(mounting.player).moves
     expect(moves.find((m) => m.id === 'ladderFromTop')?.on).toBe(true)
     expect(moves.find((m) => m.id === 'ladder')?.on).toBe(false)
@@ -254,16 +254,33 @@ describe('ローリング・手榴弾', () => {
   test('手榴弾は構える (振りかぶって止まる) → 投擲 (投げる型を 1 回)。伏せは伏せて投げる型', () => {
     const grenade = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player
     expect(previewOf(grenade).fire).toEqual({ label: '投擲', off: true })
-    const windup = grenade.change({ aiming: true }).player
-    expect(poseOf(windup)).toMatchObject({ clip: 'throw_windup', once: true })
+    const winding = grenade.change({ aiming: true }).player
+    expect(poseOf(winding)).toMatchObject({ clip: 'throw_windup', once: true, paused: null })
+    expect(previewOf(winding)).toMatchObject({ fire: { label: '投擲', off: true } })
+    const windup = winding.finish()
+    // 振りかぶり切ったら、同じ型の最後のコマで止める (姿勢を変えて戻っても振りかぶり直さない)
+    expect(poseOf(windup)).toMatchObject({ clip: 'throw_windup', paused: 'end' })
     expect(previewOf(windup)).toMatchObject({ fire: { label: '投擲', off: false }, left: '残り 3' })
     expect(poseOf(done(windup.use()))).toMatchObject({ clip: 'throw_release', once: true })
-    expect(poseOf(done(windup.change({ stance: 'prone' }).player.finish().change({ aiming: true }).player.use())).clip).toBe('prone_throw_release')
+    const proneWound = windup.change({ stance: 'prone' }).player.finish().change({ aiming: true }).player
+    expect(poseOf(proneWound).clip).toBe('prone_throw_windup')
+    expect(poseOf(proneWound.finish())).toMatchObject({ clip: 'prone_throw_windup', paused: 'end' })
+    expect(poseOf(done(proneWound.finish().use())).clip).toBe('prone_throw_release')
+  })
+
+  test('手榴弾を振りかぶったまましゃがみから立つと、すぐ立って振りかぶり切った形。しゃがんで構えると、しゃがんで振りかぶる型', () => {
+    const wound = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player.change({ aiming: true }).player.finish()
+    const crouched = wound.change({ stance: 'crouch' }).player
+    expect(poseOf(crouched).clip).toBe('throw_windup_crouch')
+    expect(poseOf(crouched.change({ stance: 'stand' }).player)).toMatchObject({ clip: 'throw_windup', paused: 'end' })
+    const crouchWinding = crouched.change({ aiming: false }).player.change({ aiming: true }).player
+    expect(poseOf(crouchWinding)).toMatchObject({ clip: 'crouch_throw_windup', missing: false, once: true })
+    expect(poseOf(crouchWinding.finish()).clip).toBe('throw_windup_crouch')
   })
 
   test('手榴弾は右手に出し、右手を握った型を流す (持ち方の知らせは出さない)', () => {
     const player = Player.spawn(firstLoadout()).change({ held: 'grenade' }).player
-    expect(poseOf(player)).toMatchObject({ clip: 'idle_grenade', grenade: true, holdMissing: false })
+    expect(poseOf(player)).toMatchObject({ clip: 'idle_grenade', grenade: true })
     expect(previewOf(player).missing).toBeNull()
   })
 })

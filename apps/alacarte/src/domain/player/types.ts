@@ -24,9 +24,10 @@ export type LadderEnd = 'bottom' | 'top'
  * dropHard (ぶら下がりから) 手を離して強着地する (下まで高い時。体力が減る) /
  * dropFatal (ぶら下がりから) 手を離して強着地し、死ぬ (体力が 0 になる高さ。着地してから死ぬ) / standUp 起き上がる /
  * proneRise 伏せからしゃがむ / proneDown しゃがみから伏せる / proneStand 伏せから立つ / crouchStand しゃがみから立つ / standProne 立ちから伏せる (姿勢の段で伏せ ⇔ しゃがみを変えた時。終わるまで姿勢は前のまま) /
+ * windup 投げる物を振りかぶる (構えた時。終わると振りかぶったまま構えている。構えを解く・持ち替えると止まる) /
  * ladderMount (下で) はしごを掴む / ladderMountDown (上で) 振り返ってはしごを掴み、降り始める / ladderTop はしごを登り切る (上端に着いた時。終わると縁の上に立つ)
  */
-export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'grab' | 'climb' | 'drop' | 'dropHard' | 'dropFatal' | 'standUp' | 'proneRise' | 'proneDown' | 'proneStand' | 'crouchStand' | 'standProne' | 'ladderMount' | 'ladderMountDown' | 'ladderTop'
+export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'grab' | 'climb' | 'drop' | 'dropHard' | 'dropFatal' | 'standUp' | 'proneRise' | 'proneDown' | 'proneStand' | 'crouchStand' | 'standProne' | 'windup' | 'ladderMount' | 'ladderMountDown' | 'ladderTop'
 
 /**
  * 倒れているか。none 普段 / downed 倒れている (起き上がれる) / asleep 眠っている (スタミナが 0。時間で起きる) / dead 死んでいる

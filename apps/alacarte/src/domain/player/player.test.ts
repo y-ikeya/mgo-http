@@ -86,7 +86,7 @@ describe('撃つ', () => {
     const shot = after(aimed().use())
     expect(shot.change({ held: 'grenade' }).player.left).toBe(3)
     expect(shot.change({ held: 'grenade' }).player.change({ held: 'm4' }).player.left).toBe(29)
-    const thrown = after(spawn().change({ held: 'grenade', aiming: true }).player.use())
+    const thrown = after(spawn().change({ held: 'grenade', aiming: true }).player.finish().use())
     expect(thrown.change({ held: 'm4' }).player.change({ held: 'grenade' }).player.left).toBe(2)
   })
 
@@ -107,7 +107,8 @@ describe('撃つ', () => {
 
 describe('投げる', () => {
   const grenade = () => spawn().change({ held: 'grenade' }).player
-  const windup = () => grenade().change({ aiming: true }).player
+  // 構えると振りかぶる (動作)。振りかぶり切ってから投げられる
+  const windup = () => grenade().change({ aiming: true }).player.finish()
 
   test('振りかぶっている時だけ投げられる (構える → 投擲) — needs-aim', () => {
     expect(refused(grenade().use())).toEqual(['needs-aim'])
@@ -127,9 +128,33 @@ describe('投げる', () => {
     expect(throwing.change({ aiming: false }).player.aiming).toBe(false)
   })
 
-  test('投げ終わりは動作が終わるだけ。構えはそのまま (構え直すかは application の方針)', () => {
-    expect(look(after(windup().use()).finish())).toMatchObject({ act: null, aiming: true })
+  test('投げ終わりは構えたまま、次の 1 つを振りかぶる。構えを解いていれば何もしない (構え直すかは application の方針)', () => {
+    expect(look(after(windup().use()).finish())).toMatchObject({ act: 'windup', aiming: true })
     expect(look(after(windup().use()).change({ aiming: false }).player.finish())).toMatchObject({ act: null, aiming: false })
+  })
+})
+
+describe('振りかぶる', () => {
+  const grenade = () => spawn().change({ held: 'grenade' }).player
+  test('投げる物を構えると振りかぶる。振りかぶっている間は投げられない — busy-windup', () => {
+    const winding = grenade().change({ aiming: true }).player
+    expect(look(winding)).toMatchObject({ act: 'windup', aiming: true })
+    expect(refused(winding.use())).toEqual(['busy-windup'])
+    expect(look(winding.finish())).toMatchObject({ act: null, aiming: true })
+  })
+
+  test('振りかぶり切った後は、立ち ⇔ しゃがみを変えても振りかぶり直さない (2027-01-02 本人「毎回閉まっちゃってる」)', () => {
+    const wound = grenade().change({ aiming: true }).player.finish()
+    const crouched = wound.change({ stance: 'crouch' }).player
+    expect(look(crouched)).toMatchObject({ stance: 'crouch', act: null, aiming: true })
+    expect(look(crouched.change({ stance: 'stand' }).player)).toMatchObject({ stance: 'stand', act: null, aiming: true })
+  })
+
+  test('振りかぶっている間に構えを解く・持ち替えると、振りかぶるのは止まる。銃は構えても振りかぶらない', () => {
+    const winding = grenade().change({ aiming: true }).player
+    expect(look(winding.change({ aiming: false }).player)).toMatchObject({ act: null, aiming: false })
+    expect(look(winding.change({ held: 'm4' }).player)).toMatchObject({ act: null, aiming: true })
+    expect(spawn().change({ aiming: true }).player.act).toBeNull()
   })
 })
 
@@ -606,9 +631,8 @@ describe('伏せ ⇔ しゃがみ (時間がかかる)', () => {
   test('立ち ⇔ しゃがみは構えたまま。伏せへ行く・伏せから離れる時は構えを解く', () => {
     const aimedCrouch = spawn().change({ stance: 'crouch', aiming: true }).player
     expect(look(aimedCrouch)).toMatchObject({ stance: 'crouch', aiming: true, act: null })
-    const rising = aimedCrouch.change({ stance: 'stand' }).player
-    expect(look(rising)).toMatchObject({ act: 'crouchStand', aiming: true })
-    expect(look(rising.finish())).toMatchObject({ stance: 'stand', aiming: true })
+    // 構えたままなら動作にせず、すぐ立つ (立ちからしゃがむ時と同じ)
+    expect(look(aimedCrouch.change({ stance: 'stand' }).player)).toMatchObject({ stance: 'stand', act: null, aiming: true })
     expect(aimed().change({ stance: 'prone' }).player.aiming).toBe(false)
     expect(aimedCrouch.change({ stance: 'prone' }).player.aiming).toBe(false)
   })

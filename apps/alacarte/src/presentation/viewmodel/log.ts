@@ -46,6 +46,7 @@ const RULE_TEXT: Record<RuleId, string> = {
   'busy-climb': '登る・手を離す間はできない',
   'busy-stand-up': '起き上がる間はできない (途中で止められない)',
   'busy-stance': '姿勢を変えている間はできない',
+  'busy-windup': '振りかぶっている間はできない',
   hanging: 'ぶら下がっている間はできない',
   downed: '倒れている間はできない',
   asleep: '眠っている間は何もできない',
@@ -63,7 +64,7 @@ const POLICY_TEXT: Record<PolicyId, string> = {
   'aim-repress-after-down': '倒れたら構えのボタンは押し直す',
 }
 
-const OUTCOME_TEXT: Record<Entry['outcome'], string> = { done: 'succ', changed: '変えた', refused: 'fail', same: '変わらない' }
+const OUTCOME_TEXT: Record<Entry['outcome'], string> = { done: 'succ', changed: 'change', refused: 'fail', same: '変わらない' }
 
 export interface LogLine {
   /** 押した操作 */
@@ -139,6 +140,7 @@ const ACT_TEXT: Record<Act, string> = {
   proneStand: '伏せから立つ',
   crouchStand: 'しゃがみから立つ',
   standProne: '立ちから伏せる',
+  windup: '振りかぶる',
   proneDown: 'しゃがみから伏せる',
   standUp: '起き上がる',
   ladderMount: 'はしごを掴む',

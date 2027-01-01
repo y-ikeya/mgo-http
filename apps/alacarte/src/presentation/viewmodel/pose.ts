@@ -45,11 +45,6 @@ export interface Pose {
    */
   readonly grenade: boolean
   /**
-   * **手に持つ物の持ち方が holds に無い** (ぶら下がり・倒れている時)。持ち方は Blender から書き出す (make holds) — コードで位置を
-   * 当てて合わせない。届くまで手には何も出さない
-   */
-  readonly holdMissing: boolean
-  /**
    * **この状態の型が素材に無い。** clip は代わりに流している型。Blender で作ってもらう印
    * (2026-12-28 本人「今ない型は toast で、Blender で作成してください」)
    */
@@ -235,8 +230,8 @@ const actEntry = (player: Player): Entry | null => {
   if ((act === 'vault' || act === 'vaultUp') && player.stance === 'crouch' && player.actEnds === 'crouch') return `${MOVE_ACTS[act]}_crouch`
   if (act === 'throw') return { prone: 'prone_throw_release', crouch: 'throw_release_crouch' }[player.stance as string] ?? 'throw_release'
   if (act === 'reload') return player.stance === 'hang' || player.stance === 'ladder' ? null : RELOAD[player.stance]
-  // 構えたまましゃがみから立つ (domain は crouchStand で構えを解かない) 時は、構えたまま立つ型
-  if (act === 'crouchStand' && player.aiming && player.kind === 'gun') return 'crouch_to_stand_aim'
+  // 振りかぶる。しゃがみは上半身を throw_windup のコマごと、下半身をしゃがんで止めた型 (終わると throw_windup_crouch へ移る)
+  if (act === 'windup') return { prone: 'prone_throw_windup', crouch: 'crouch_throw_windup' }[player.stance as string] ?? 'throw_windup'
   if (act === 'proneRise' || act === 'proneDown' || act === 'proneStand' || act === 'crouchStand' || act === 'standProne') return PRONE_ACTS[player.kind ?? 'none'][act]
   return MOVE_ACTS[act]
 }
@@ -250,7 +245,9 @@ const downEntry = (player: Player): Entry | null => {
 }
 
 /** 止まっている時に止めて流す型と、止める所 */
-const PAUSED_STILL: Record<string, 'start' | 'end'> = { crawl_f: 'start', crawl_f_grenade: 'start', hang_drop: 'end', ladder_climb: 'start' }
+// 振りかぶる型は、振りかぶる動作 (windup) の時だけ流す。構えて止まっている時は振りかぶり切った最後のコマで止める —
+// しゃがみから立つ・歩いて止まる度に振りかぶり直さない (2027-01-02 本人「毎回閉まっちゃってる」)
+const PAUSED_STILL: Record<string, 'start' | 'end'> = { crawl_f: 'start', crawl_f_grenade: 'start', hang_drop: 'end', ladder_climb: 'start', throw_windup: 'end', prone_throw_windup: 'end' }
 /** 1 回流して最後のコマで止める型 (振りかぶり・倒れる・死ぬ) */
 const ONCE = new Set(['throw_windup', 'prone_throw_windup', DOWNED, ASLEEP, 'death', 'crouch_death', 'prone_death'])
 /**
@@ -279,10 +276,9 @@ export function poseOf(player: Player): Pose {
     act: player.down === 'dead' ? null : player.act,
     length: player.actLength,
     // はしごの間 (掴む・登り切るも) は武器を見せない (2026-12-31 本人「m4 などの武器は非表示でいい」)。
-    // 吹き飛ばされて倒れている間も見せない (2027-01-01 本人「吹き飛んでる時は武器は出さなくていい」)。どちらも持ち方が無いとは知らせない
+    // 吹き飛ばされて倒れている間も見せない (2027-01-01 本人「吹き飛んでる時は武器は出さなくていい」)。ぶら下がり・死んでいる・眠っている時も出さない (持ち方が無いとは知らせない。2027-01-02 本人「もう toast いらない」)
     hold: player.kind === 'gun' && weaponShown ? (HOLDS[holdStance] ?? null) : null,
     grenade: player.kind === 'throwable' && weaponShown && player.act !== 'throw',
-    holdMissing: player.kind !== null && !onLadder && player.down !== 'downed' && (!plain || holdStance === 'hang'),
   }
 }
 

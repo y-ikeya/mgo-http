@@ -36,6 +36,9 @@ TABLE = {
     'throw_windup_crouch_walk': ('throw_windup', -1, 'src_crouch_walk_grenade', 0.15, 'throw_windup_crouch'),
     # しゃがんで投げる。今までは立って投げる throw_release を流していて、投げる間だけ立ち上がっていた (本人「crouch しながら granade を throw できてないよ」)
     'throw_release_crouch': ('throw_release', '*', 'crouch_idle_grenade'),
+    # しゃがんで振りかぶる (構えた時の動作 windup)。今まではしゃがむと振りかぶり切った形 (throw_windup_crouch) をすぐ見せていて、
+    # 懐から出す所が無かった (2027-01-02 本人「crouch の時に granade をかまえると懐から出すモーションが省略される」)
+    'crouch_throw_windup': ('throw_windup', '*', 'crouch_idle_grenade'),
     # しゃがんでリロードする。今までは立ちの reload を流していて、リロードの間だけ立ち上がっていた (本人「しゃがんでリロードやって」)
     'reload_crouch': ('glb_reload', '*', 'rifle_crouch_relaxed'),
     # M4 を構えて動く (2026-12-31)。元は共有の glb の型 (import_glb_clips.py で glb_<名前> に写す)。伏せて這うのは腕で這うので混ぜない
@@ -136,9 +139,6 @@ STAND_UP = {
     'prone_to_stand_unarmed': ('prone_to_crouch_unarmed', 20, 'idle_unarmed', 'arms'),
     'prone_to_stand_grenade': ('prone_to_crouch_grenade', 20, 'idle_grenade', 'arms'),
     'crouch_to_stand': ('rifle_crouch_relaxed', 0, 'glb_rifle_relaxed_idle', 'arms'),
-    # 構えたまましゃがみから立つ (domain の crouchStand は構えを解かない。2027-01-01 本人「かまえながらの crouch2stand のときに
-    # 逆に m4 を下ろしちゃってる」): しゃがんで構えた形の腕から、立って構えた形の腕へ移す
-    'crouch_to_stand_aim': ('rifle_crouch_aim', 0, 'rifle_aim', 'arms'),
     'crouch_to_stand_unarmed': ('crouch_idle_unarmed', 0, 'idle_unarmed', 'arms'),
     'crouch_to_stand_grenade': ('crouch_idle_grenade', 0, 'idle_grenade', 'arms'),
 }

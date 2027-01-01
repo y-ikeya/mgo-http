@@ -246,7 +246,6 @@ export function previewOf(player: Player): PreviewModel {
     missing:
       [
         ...(pose.missing ? [`「${condition}」の型が glb にありません。Blender で作ってください (今は ${pose.clip} を代わりに流しています)`] : []),
-        ...(pose.holdMissing ? [`${HELD_LABEL[player.held]}の持ち方が holds にありません。Blender で作ってください (手には出していません)`] : []),
       ].join('\n') || null,
     verdict: `${condition} → ${pose.clip}${pose.missing ? ' (代わり)' : ''}${pose.paused === 'start' ? ' (1 コマ目で止める)' : pose.paused === 'end' ? ' (最後のコマで止める)' : ''}`,
   }
