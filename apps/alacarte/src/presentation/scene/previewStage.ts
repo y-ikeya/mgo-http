@@ -11,42 +11,25 @@ import { Character } from './character'
 import { Ruler } from './ruler'
 import { Bones } from './bones'
 import type { BoneView, Ruler as RulerModel, View } from '../viewmodel/preview'
-import type { Stance } from '../../domain/player'
 import { directionOf, type Lighting } from '../viewmodel/lighting'
 
-/**
- * 透視 (3D) のカメラ。**mgo の試合のカメラと同じ値** (apps/mgo の sim/space/eyepoint.ts・presentation/scene/sense/camera.ts)。
- * 目の高さ (姿勢ごと) から右肩へ shoulder ずらした所を見て、視線の逆へ distance 引く。構えると寄って肩越しになり、画角も狭くなる
- * (2027-01-02 本人「ちゃんと試合の時くらいカメラが寄って欲しい」「かまえてる時はしっかり肩越しになって」)
- */
-const HIP_VIEW = { distance: 3.0, shoulder: 0.4, lift: 0, fov: 60 }
-const AIM_VIEW = { distance: 1.35, shoulder: 0.4, lift: -0.08, fov: 38 }
-/**
- * 伏せて構えた時。**頭のすぐ後ろ・肩の上から。** 伏せた体は頭から足まで 1.4m あり、立ちと同じ 1.35m 引くとカメラが脚の真上に来て、
- * 画面の下が脚とブーツで埋まった (2027-01-02 本人「なおってないって」)。試写で合わせる値
- */
-const PRONE_AIM_VIEW = { distance: 0.75, shoulder: 0.3, lift: 0.22, fov: 38 }
-/** 目の高さ (m、姿勢ごと)。mgo の domain/player/stance.ts の VIEW_HEIGHT (止まっている時の値) */
-const VIEW_HEIGHT: Record<Stance, number> = { stand: 1.52, crouch: 1.04, prone: 0.21, hang: 1.52, ladder: 1.52 }
-/** 頭の前後左右を追う速さ (mgo の POSITION_LAMBDA)。走る時の頭の揺れでカメラが揺れないように均す */
+/** カメラの位置が目標へ追いつく速さ (mgo の POSITION_LAMBDA)。向きは遅らせない */
 const POSITION_LAMBDA = 16
-/** 構えの切り替わりの速さ・姿勢の高さの移る速さ (mgo の AIM_LAMBDA・STANCE_LAMBDA) */
-const AIM_LAMBDA = 11
-const STANCE_LAMBDA = 8
-/** マウス 1px で回す角度 (rad)。構えている間は ×0.65 (mgo の SENSITIVITY・AIM_SENSITIVITY_SCALE) */
-const LOOK_SCALE = 0.0022
-const AIM_LOOK_SCALE = 0.65
-/** 見上げ・見下ろしの限り (rad、mgo の MIN_PITCH・MAX_PITCH) */
-const MIN_PITCH = -1.1
-const MAX_PITCH = 0.81
 /**
  * カメラを自分の体 (腰→胸→頭、腿→膝→足の骨の線) から離す距離 (m)。これより近ければ上へ逃がす。伏せて構えて見下ろすと、カメラが背中の
  * 10cm 上まで来て胴が描かれなかった (2027-01-02 本人「上半身非表示になってね？」「なおってないって」)
  */
 const BODY_CLEARANCE = 0.45
-/** カメラが床へ潜らない下限 (m、mgo の MIN_CAMERA_Y) */
-const MIN_CAMERA_Y = 0.4
 const damp = (from: number, to: number, lambda: number, dt: number) => to + (from - to) * Math.exp(-lambda * dt)
+
+type Vec = { readonly x: number; readonly y: number; readonly z: number }
+/** 透視のカメラをどこに置くか。**決めるのは application の camera.ts** (eyepointOf)。ここは当てるだけ */
+export interface Eyepoint {
+  readonly pivot: Vec
+  readonly eye: Vec
+  readonly direction: Vec
+  readonly fov: number
+}
 
 /** 青空。上は濃い青、地平は薄い青。床より下は地平と同じ色 (床で隠れる) */
 function blueSky(): THREE.Texture {
@@ -126,20 +109,9 @@ export class PreviewStage {
   private view: View = 'perspective'
   /** 体の位置 (床の上)。カメラはこれについて行く */
   private readonly followed = new THREE.Vector3()
-  /** 透視のカメラの向き (rad)。yaw 0 は +z、pitch は上が正。初めは体の後ろから前 (+z) を見る */
-  private yawAngle = 0
-  private pitch = 0
-  private aiming = false
-  private stance: Stance = 'stand'
-  /** 今のカメラの値 (構え・姿勢が変わった時は目標へ均して移る) */
-  private rig = { ...HIP_VIEW, height: VIEW_HEIGHT.stand }
-  /**
-   * カメラが見る点の前後左右。**頭の骨の位置を追う** — 体の原点 (腰) の真上だと、伏せた時に頭より 0.5m 後ろになり、
-   * 引いたカメラが脚の真上に来て上半身が映らなかった (2027-01-02 本人「prone してる時から銃口を地面の方に向けてみて？
-   * なんかキャラの上半身おかしくない？」)。mgo の伏せの目の高さも頭の高さから決めている
-   */
-  private readonly eye = new THREE.Vector3()
-  private eyeReady = false
+  /** 透視のカメラを置く所 (application が毎コマ決める)。まだ無ければ null */
+  private eyepoint: Eyepoint | null = null
+  private eyepointPlaced = false
   private readonly timer = new THREE.Timer()
   private readonly resize: ResizeObserver
   private running = true
@@ -203,7 +175,8 @@ export class PreviewStage {
     this.controls.dispose()
     if (view === 'perspective') {
       this.camera = this.perspective
-      this.perspective.position.set(2.2, 1.6, 4.6).add(this.followed)
+      // 戻った時は均さずに置く (投影の間の位置から飛んでこない)
+      this.eyepointPlaced = false
       this.controls = this.controlsFor(this.perspective, true)
     } else {
       this.camera = this.ortho
@@ -292,48 +265,31 @@ export class PreviewStage {
     }
   }
 
-  /** マウスで回す (捕まえている間)。横は向き、縦は見上げ・見下ろし。透視の時だけ */
-  look(dx: number, dy: number): void {
-    if (this.view !== 'perspective') return
-    const scale = LOOK_SCALE * (this.aiming ? AIM_LOOK_SCALE : 1)
-    this.yawAngle -= dx * scale
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * scale, MIN_PITCH, MAX_PITCH)
+  /** 透視のカメラを置く所を受け取る (毎コマ)。位置は POSITION_LAMBDA で遅れて追い、向きはそのまま当てる */
+  aimCamera(eyepoint: Eyepoint): void {
+    this.eyepoint = eyepoint
   }
 
-  /** 構えているか・姿勢 (カメラの寄り・肩越し・目の高さが変わる) */
-  frame(aiming: boolean, stance: Stance): void {
-    this.aiming = aiming
-    this.stance = stance
-  }
-
-  /** カメラの向き (rad、床の上で見ている向き。0 は +z)。スティックの前はこの向き */
-  get yaw(): number {
-    if (this.view === 'perspective') return this.yawAngle
+  /** 向きを描画の側が決めている時 (正面・横・上などの投影) の、床の上で見ている向き (rad、0 は +z)。透視では null (向きは application が持つ) */
+  get viewYaw(): number | null {
+    if (this.view === 'perspective') return null
     const d = this.controls.target.clone().sub(this.camera.position)
     return Math.atan2(d.x, d.z)
   }
 
-  /** 透視のカメラを置く (毎コマ)。目の高さから右肩へずらした所を見て、視線の逆へ引く */
+  /** 頭の骨の位置 (舞台の上、床は y 0)。application のカメラが見る点の高さに使う */
+  get head(): Vec | null {
+    return this.character.headPosition(new THREE.Vector3())
+  }
+
+  /**
+   * 透視のカメラを置く (毎コマ)。application が決めた位置から、**自分の体の骨に近ければ上へ逃がし**、遅れて追う
+   * (mgo の camera.ts と同じ分け方: 位置は eyepoint.ts、遅れと体・壁をよける処理は描画)
+   */
   private placeRig(dt: number): void {
-    const want = this.aiming ? (this.stance === 'prone' ? PRONE_AIM_VIEW : AIM_VIEW) : HIP_VIEW
-    const r = this.rig
-    r.distance = damp(r.distance, want.distance, AIM_LAMBDA, dt)
-    r.shoulder = damp(r.shoulder, want.shoulder, AIM_LAMBDA, dt)
-    r.lift = damp(r.lift, want.lift, AIM_LAMBDA, dt)
-    r.fov = damp(r.fov, want.fov, AIM_LAMBDA, dt)
-    r.height = damp(r.height, VIEW_HEIGHT[this.stance], STANCE_LAMBDA, dt)
-    const cp = Math.cos(this.pitch)
-    const view = new THREE.Vector3(Math.sin(this.yawAngle) * cp, Math.sin(this.pitch), Math.cos(this.yawAngle) * cp)
-    // 右は視線の右 (床の上で)
-    const right = new THREE.Vector3(-Math.cos(this.yawAngle), 0, Math.sin(this.yawAngle))
-    const head = this.character.headPosition(new THREE.Vector3()) ?? this.followed
-    if (!this.eyeReady) this.eye.set(head.x, 0, head.z)
-    this.eyeReady = this.character.headPosition(new THREE.Vector3()) !== null
-    this.eye.x = damp(this.eye.x, head.x, POSITION_LAMBDA, dt)
-    this.eye.z = damp(this.eye.z, head.z, POSITION_LAMBDA, dt)
-    const pivot = new THREE.Vector3(this.eye.x, this.followed.y + r.height + r.lift, this.eye.z).addScaledVector(right, r.shoulder)
-    const camera = pivot.clone().addScaledVector(view, -r.distance)
-    camera.y = Math.max(camera.y, this.followed.y + MIN_CAMERA_Y)
+    const e = this.eyepoint
+    if (!e) return
+    const camera = new THREE.Vector3(e.eye.x, e.eye.y, e.eye.z)
     // 骨の線の、カメラの真下に一番近い所から測る (関節の点だけだと、すねの途中の真上を見落とした)
     for (const [a, b] of this.character.bodySegments()) {
       const ab = new THREE.Vector2(b.x - a.x, b.z - a.z)
@@ -342,13 +298,16 @@ export class PreviewStage {
       const across = Math.hypot(camera.x - p.x, camera.z - p.z)
       if (across < BODY_CLEARANCE) camera.y = Math.max(camera.y, p.y + Math.sqrt(BODY_CLEARANCE ** 2 - across ** 2))
     }
-    this.perspective.position.copy(camera)
-    this.perspective.lookAt(pivot.clone().add(view))
-    if (Math.abs(this.perspective.fov - r.fov) > 1e-3) {
-      this.perspective.fov = r.fov
+    const position = this.perspective.position
+    if (!this.eyepointPlaced) position.copy(camera)
+    else position.set(damp(position.x, camera.x, POSITION_LAMBDA, dt), damp(position.y, camera.y, POSITION_LAMBDA, dt), damp(position.z, camera.z, POSITION_LAMBDA, dt))
+    this.eyepointPlaced = true
+    this.perspective.lookAt(position.x + e.direction.x, position.y + e.direction.y, position.z + e.direction.z)
+    if (Math.abs(this.perspective.fov - e.fov) > 1e-3) {
+      this.perspective.fov = e.fov
       this.perspective.updateProjectionMatrix()
     }
-    this.controls.target.copy(pivot)
+    this.controls.target.set(e.pivot.x, e.pivot.y, e.pivot.z)
   }
 
   /** マウスを捕まえている間は、ドラッグで回さない (クリックは撃つ・構える) */

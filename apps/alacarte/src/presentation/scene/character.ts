@@ -77,7 +77,12 @@ export class Character {
     // 材質は読み込みの控えと共有しているので写す (体ごとに薄くできるように)
     model.traverse((o) => {
       const mesh = o as THREE.Mesh
-      if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.clone()) : mesh.material.clone()
+      if (!mesh.isMesh) return
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.clone()) : mesh.material.clone()
+      // 画面の外と見なして描かない処理 (視錐台カリング) を切る。判定に使う囲みは立った形のままで、型で動いた後の姿勢は反映されない。
+      // 伏せて下を向くと、胴の部品の囲み (立った時の胸の高さ) が画面から外れて上半身だけ消えた (2027-01-02 本人「prone aim した時に
+      // 上半身が表示されなくなるの治ってねーじゃん」)。mgo の soldier.ts も同じ理由で切っている
+      mesh.frustumCulled = false
     })
     this.object.add(model)
     this.model = model

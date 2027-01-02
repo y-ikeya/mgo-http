@@ -10,6 +10,8 @@ import type { Buttons } from '../../application/input'
 
 const MOUSE_LEFT = 0
 const MOUSE_RIGHT = 2
+/** マウス 1px で回す角度 (rad、mgo の SENSITIVITY)。構えている間に減らすのは application (camera.ts) */
+const LOOK_SCALE = 0.0022
 
 export class KeyMouse {
   private readonly keys = new Set<string>()
@@ -85,9 +87,9 @@ export class KeyMouse {
     }
   }
 
-  /** 前に聞いてから動いたマウスの量 (px)。聞いたら 0 に戻す */
-  takeLook(): { x: number; y: number } {
-    const look = { x: this.lookX, y: this.lookY }
+  /** 前に聞いてから回した量 (rad)。右へ動かすと yaw が減り、下へ動かすと pitch が減る (見下ろす)。聞いたら 0 に戻す */
+  takeLook(): { yaw: number; pitch: number } {
+    const look = { yaw: -this.lookX * LOOK_SCALE, pitch: -this.lookY * LOOK_SCALE }
     this.lookX = 0
     this.lookY = 0
     return look

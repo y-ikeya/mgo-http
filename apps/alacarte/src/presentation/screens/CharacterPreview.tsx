@@ -11,6 +11,7 @@ import { SHOT, poseOf } from '../viewmodel/pose'
 import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type View } from '../viewmodel/preview'
 import { PreviewStage } from '../scene/previewStage'
 import { FIRST_READING, read, type Reading } from '../../application/input'
+import { FIRST_CAMERA, eyepointOf, facing, follow, turn, type Camera } from '../../application/camera'
 import { KeyMouse } from './keyMouse'
 import ViewCube from './ViewCube'
 import LightingPanel from './LightingPanel'
@@ -104,6 +105,8 @@ export default function CharacterPreview() {
    */
   let keyMouse: KeyMouse | null = null
   let reading: Reading = FIRST_READING
+  /** カメラ (application の camera.ts)。毎コマ変わるので信号にはしない (画面の文字は描き直さない) */
+  let camera: Camera = FIRST_CAMERA
   onSettled(() => {
     if (!stage) return
     const s = stage
@@ -112,14 +115,18 @@ export default function CharacterPreview() {
     s.character.onFinished = () => send({ type: 'actDone' })
     s.onFrame = (dt) => {
       s.mouseLook = keys.locked
-      // 構えているか・姿勢でカメラの寄り・肩越し・目の高さが変わる (mgo の試合のカメラ)
-      s.frame(current.player.aiming, current.player.stance)
+      // カメラの向きは application が持つ。正面・横などの投影の間は、描画の側が決めた向き
       const look = keys.takeLook()
-      s.look(look.x, look.y)
+      const fixed = s.viewYaw
+      camera = fixed === null ? turn(camera, look.yaw, look.pitch, current.player.aiming) : facing(camera, fixed)
       const next = read(reading, keys.buttons(), dt, current.player)
       reading = next.reading
       for (const cmd of next.commands) send(cmd)
-      send({ type: 'tick', dt, yaw: s.yaw })
+      send({ type: 'tick', dt, yaw: camera.yaw })
+      // 構えているか・姿勢でカメラの寄り・肩越し・見る点の高さが変わる (mgo の試合のカメラ)
+      camera = follow(camera, current.player, s.head, dt)
+      const place = current.place
+      s.aimCamera(eyepointOf(camera, { x: place.x, y: 0, z: place.z }))
     }
   })
   onCleanup(() => keyMouse?.dispose())

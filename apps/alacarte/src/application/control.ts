@@ -52,8 +52,13 @@ export const WALK_STICK = 0.6
 /** 進む向きへ体を回す速さ (rad/s) */
 export const TURN_SPEED = 12
 
-/** ローリングを長押しとみなす秒数。押したままこれだけ経つと、伏せて終わる (2026-12-31 本人 OK) */
-export const ROLL_HOLD = 0.3
+/**
+ * ローリングを長押しとみなす秒数 (転がり始めてから)。押したままこれだけ経つと、伏せて終わる。
+ * **転がる長さ (domain の ACT_MOTION、1.6 秒) の後半に入るまで押し続けた時だけ** (2027-01-02 本人「roll モーションの後半部分まで roll button を
+ * 長押ししていた時だけ prone で終わるようにして、今結構簡単に prone で終わるようになってる」。前は 0.3 秒)。
+ * 伏せて終わる型は 28 コマ目 (0.93 秒) から分かれる (tools/compose の ROLL_PRONE) ので、それより前に決める
+ */
+export const ROLL_HOLD = 0.8
 
 export type Command =
   | { readonly type: 'aim'; readonly held: boolean }
