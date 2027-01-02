@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { firstLoadout } from './loadout'
 import { Player } from '../domain/player'
-import { MOVE_SPEED, ROLL_HOLD, handle, start, type Command, type Control } from './control'
+import { ROLL_HOLD, handle, start, type Command, type Control } from './control'
 
 const run = (c: Control, ...cmds: Command[]) => cmds.reduce((acc, cmd) => handle(acc, cmd).control, c)
+/** 立って走る速さ (m/s、domain の MOVE_SPEED。mgo と同じ) */
+const RUN_SPEED = 2.74
 const grenade = () => run(start(Player.spawn(firstLoadout())), { type: 'held', held: 'grenade' })
 
 describe('操作の方針', () => {
@@ -285,10 +287,10 @@ describe('動かす (舞台の上の位置)', () => {
 
   test('走ると、カメラの前へ走る速さで進み、進む向きを向く', () => {
     const c = run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'tick', dt: 1, yaw: 0 })
-    expect(c.place.z).toBeCloseTo(MOVE_SPEED.stand!.run!)
+    expect(c.place.z).toBeCloseTo(RUN_SPEED)
     expect(c.place.x).toBeCloseTo(0)
     const right = run(still(), { type: 'move', x: 1, z: 0, walk: false }, { type: 'tick', dt: 1, yaw: 0 })
-    expect(right.place.x).toBeCloseTo(-MOVE_SPEED.stand!.run!)
+    expect(right.place.x).toBeCloseTo(-RUN_SPEED)
     expect(right.place.facing).toBeCloseTo(-Math.PI / 2)
   })
 

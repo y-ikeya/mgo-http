@@ -16,7 +16,7 @@
 import { WEAPON_IDS, kindOf, type Held, type WeaponId, type Kind } from '../weapon'
 import { Body, type BodyChange, type BodyOutcome, type Note, type RuleId } from './body'
 import { Weapon, type Weapons } from './weapon'
-import { ACT_MOTION, AIMABLE, ENTERED_BY_ACT, GAITS_BY_STANCE, USE, blockedRules, situationsOf, type ActMotion, type Doing } from './rules'
+import { AIMABLE, ENTERED_BY_ACT, GAITS_BY_STANCE, USE, blockedRules, situationsOf, type ActMotion, type Doing } from './rules'
 export type { ActMotion }
 import { STANCES, type Act, type Down, type Event, type Gait, type LadderEnd, type Stance } from './types'
 
@@ -185,10 +185,17 @@ export class Player {
   get reserve(): number | null {
     return this.heldWeapon?.reserve ?? null
   }
-  /** 前へ進む動作の長さと距離 (転がる・跳び越える)。体の決まり (rules.ts の ACT_MOTION)。進まない動作は null */
+  /** 前へ進む動作の長さと距離 (転がる・跳び越える)。体の性能 (Body が答える)。進まない動作は null */
   get actMotion(): ActMotion | null {
-    const act = this.#body.act
-    return act === null ? null : (ACT_MOTION[act] ?? null)
+    return this.#body.actMotion
+  }
+  /** 床の上を進む速さ (m/s)。体の性能 (Body が答える)。動作の最中・倒れている間・ぶら下がり・はしごでは 0 */
+  get speed(): number {
+    return this.#body.speed
+  }
+  /** はしごを登る速さ (m/s)。体の性能 (Body が答える)。はしごで登っている時だけ、ほかは 0 */
+  get climbSpeed(): number {
+    return this.#body.climbSpeed
   }
   /**
    * 最中の動作の長さ (秒)。決まりで決まる物だけ — リロードは銃の決まり、前へ進む動作は体の決まり。

@@ -47,28 +47,10 @@ export interface Place {
   readonly facing: number
 }
 
-/**
- * 進む速さ (m/s)。**mgo と同じ値** — 走る 2.74 (soldier.ts の MOVE_SPEED)、歩く 1.3・しゃがみ歩き 0.9
- * (locomotion.ts の WALK_TOP_SPEED・CROUCH_WALK_TOP_SPEED)、しゃがみ走りは ×0.7、伏せは ×0.28 (PRONE_SPEED_SCALE)。
- * 舞台/sim の決まりなので、試写ではここが持つ
- */
-export const MOVE_SPEED: Partial<Record<Stance, Partial<Record<Gait, number>>>> = {
-  stand: { walk: 1.3, run: 2.74 },
-  crouch: { walk: 0.9, run: 2.74 * 0.7 },
-  prone: { walk: 2.74 * 0.28, run: 2.74 * 0.28 },
-}
-/** 構えている間の速さの割合 (mgo の M4 の aimSpeedScale) */
-export const AIM_SPEED_SCALE = 0.55
 /** スティックがこれより浅ければ歩く (mgo の WALK_STICK) */
 export const WALK_STICK = 0.6
 /** 進む向きへ体を回す速さ (rad/s) */
 export const TURN_SPEED = 12
-
-/**
- * はしごを登る速さ (m/s)。**歩くより遅い** — 渡っている間が危ないのがはしごの値打ち。
- * mgo の domain/stage/ladder.ts の LADDER_SPEED と同じ値。舞台/sim の決まりなので、試写ではここが持つ
- */
-export const LADDER_SPEED = 1.0
 
 /** ローリングを長押しとみなす秒数。押したままこれだけ経つと、伏せて終わる (2026-12-31 本人 OK) */
 export const ROLL_HOLD = 0.3
@@ -215,19 +197,19 @@ function gaitOf(stick: Control['stick']): Gait {
 }
 
 /**
- * 時間で進む。**動作の最中・倒れている間・ぶら下がり・はしごでは進まない** (はしごは登った距離で別に数える)。
+ * 時間で進む。速さは domain の体が答える (動作の最中・倒れている間・ぶら下がり・はしごでは 0。はしごは登った距離で別に数える)。
  * 向きは、構えていればカメラの向き、でなければ進む向きへ TURN_SPEED で回す。変わらなければ同じ物を返す
  */
 function advance(place: Place, player: Player, stick: Control['stick'], yaw: number, dt: number): Place {
-  const free = player.act === null && player.down === 'none'
-  const speed = free ? (MOVE_SPEED[player.stance]?.[player.gait] ?? 0) * (player.aiming ? AIM_SPEED_SCALE : 1) : 0
+  // 速さは体の性能 (domain の Body が答える。動作の最中・倒れている間・ぶら下がり・はしごでは 0)
+  const speed = player.speed
   const length = Math.hypot(stick.x, stick.z)
   // スティックの前はカメラの前。右はカメラの右
   const fx = Math.sin(yaw), fz = Math.cos(yaw)
   const dx = length > 0 ? (fx * stick.z - fz * stick.x) / length : 0
   const dz = length > 0 ? (fz * stick.z + fx * stick.x) / length : 0
   const moving = speed > 0 && length > 0
-  const want = player.aiming && free ? yaw : moving ? Math.atan2(dx, dz) : place.facing
+  const want = player.aiming && player.act === null && player.down === 'none' ? yaw : moving ? Math.atan2(dx, dz) : place.facing
   const turn = Math.atan2(Math.sin(want - place.facing), Math.cos(want - place.facing))
   const step = Math.sign(turn) * Math.min(Math.abs(turn), TURN_SPEED * dt)
   if (!moving && step === 0) return place
@@ -366,8 +348,8 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       if (t.events.includes('drop')) step = landed(c, step)
       // はしごを登る進みは舞台/sim の仕事。登って上端に届いたら、domain に「上端に着いた」と知らせる
       let climbed = c.climbed
-      if (step.player.stance === 'ladder' && step.player.act === null && step.player.gait === 'walk' && c.above !== null) {
-        climbed = c.climbed + LADDER_SPEED * cmd.dt
+      if (step.player.climbSpeed > 0 && c.above !== null) {
+        climbed = c.climbed + step.player.climbSpeed * cmd.dt
         if (climbed >= c.above) {
           const top = step.player.ladderTop()
           if (top.ok) step = { player: top.player, reasons: [...step.reasons, ...fromDomain(top.notes)], events: [...(step.events ?? []), top.event] }

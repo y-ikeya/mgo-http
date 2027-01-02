@@ -211,6 +211,23 @@ export const ACT_MOTION: Partial<Record<Act, ActMotion>> = {
 }
 
 /**
+ * **進む速さ** (m/s、姿勢 × 歩き方)。体の性能 — Body が今の状態から答える (Body.speed。ACT_MOTION・HEAD_HEIGHT と同じ)。
+ * 2027-01-02 本人「そういう数値に関しては body class の仕事」。**mgo と同じ値** — 走る 2.74 (soldier.ts の MOVE_SPEED)、
+ * 歩く 1.3・しゃがみ歩き 0.9 (locomotion.ts の WALK_TOP_SPEED・CROUCH_WALK_TOP_SPEED)、しゃがみ走りは ×0.7、伏せは ×0.28 (PRONE_SPEED_SCALE)
+ */
+export const MOVE_SPEED: Partial<Record<Stance, Partial<Record<Gait, number>>>> = {
+  stand: { walk: 1.3, run: 2.74 },
+  crouch: { walk: 0.9, run: 2.74 * 0.7 },
+  prone: { walk: 2.74 * 0.28, run: 2.74 * 0.28 },
+}
+/** 構えている間の速さの割合 (mgo の M4 の aimSpeedScale。mgo は武器ごとに持つが、alacarte の銃は M4 だけ) */
+export const AIM_SPEED_SCALE = 0.55
+/**
+ * はしごを登る速さ (m/s)。**歩くより遅い** — 渡っている間が危ないのがはしごの値打ち。mgo の domain/stage/ladder.ts の LADDER_SPEED と同じ値
+ */
+export const CLIMB_SPEED = 1.0
+
+/**
  * 動作が終わった後の姿勢 (変わらない動作・終わり方を頼む動作 (ENDS) は書かない)。手を離す・起き上がるは立って終わる。
  * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
  */

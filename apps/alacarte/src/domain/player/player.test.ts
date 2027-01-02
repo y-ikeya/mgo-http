@@ -732,3 +732,27 @@ describe('はしご (登る。降りるはまだ)', () => {
     expect(after(onLadder().die()).stance).toBe('prone')
   })
 })
+
+describe('速さ・進む距離 (体の性能。Body が答える)', () => {
+  test('床の上の速さは姿勢 × 歩き方 (mgo と同じ値)。構えると 0.55 倍', () => {
+    expect(spawn().speed).toBe(0)
+    expect(spawn().change({ gait: 'run' }).player.speed).toBeCloseTo(2.74)
+    expect(spawn().change({ gait: 'walk' }).player.speed).toBeCloseTo(1.3)
+    expect(spawn().change({ gait: 'walk', stance: 'crouch' }).player.speed).toBeCloseTo(0.9)
+    expect(spawn().change({ gait: 'walk', aiming: true }).player.speed).toBeCloseTo(1.3 * 0.55)
+  })
+
+  test('動作の最中は速さでは進まない (転がるは決まりの距離で進む: 1.6 秒で 4.5m)', () => {
+    const rolling = after(spawn().change({ gait: 'run' }).player.roll('stand'))
+    expect(rolling.speed).toBe(0)
+    expect(rolling.actMotion).toEqual({ seconds: 1.6, meters: 4.5 })
+    expect(spawn().actMotion).toBeNull()
+  })
+
+  test('はしごを登る速さは 1 m/s (歩くより遅い)。床の上の速さは 0', () => {
+    const climbing = after(spawn().ladder()).finish().change({ gait: 'walk' }).player
+    expect(climbing.climbSpeed).toBe(1)
+    expect(climbing.speed).toBe(0)
+    expect(spawn().change({ gait: 'walk' }).player.climbSpeed).toBe(0)
+  })
+})
