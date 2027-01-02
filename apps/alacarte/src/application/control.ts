@@ -13,6 +13,7 @@
  */
 import type { Event, Gait, LadderEnd, Note, Outcome, Player, RuleId, Stance } from '../domain/player'
 import type { Held } from '../domain/weapon'
+import { ACT_PROFILE } from './actMotion.generated'
 
 export interface Control {
   readonly player: Player
@@ -234,17 +235,27 @@ function advance(place: Place, player: Player, stick: Control['stick'], yaw: num
 }
 
 /**
- * 前へ進む動作の緩急 (進み具合 0〜1 → 距離の割合)。型の腰の進み方から採った形 — 始めと終わりが遅く、中ほどが速い。
- * **何秒で何m かは domain の決まり** (ACT_MOTION)。ここにあるのは形だけ
+ * 前へ進む動作の緩急 (進み具合 0〜1 → 距離の割合 0〜1)。**何秒で何m かは domain の決まり** (ACT_MOTION)。ここにあるのは形だけ。
+ *
+ * 形は**型ごと**に、型に焼かれた腰の進み方から採る (in_place.ts が書き出す actMotion.generated.ts)。1 本の形を使い回すと、
+ * 型の進みと体の位置が最大 50cm ずれて足が滑った (転がり始めに体が先に滑り出す・跳び越えの真ん中で半歩先に出る)。
+ * 見た目の型を選ぶ決まり (viewmodel の pose.ts) と同じく、しゃがんで始めた転がり・しゃがんで終わる跳び越えは _crouch の形。
+ * 伏せて終わる転がりは、分かれる所 (0.93 秒) までは同じ形なので分けない
  */
-const MOTION_PROFILE: readonly (readonly [number, number])[] = [[0, 0], [0.25, 0.42], [0.5, 0.8], [0.75, 0.94], [1, 1]]
-function motionAt(t: number): number {
+function profileOf(player: Player): { readonly times: readonly number[]; readonly share: readonly number[] } | null {
+  const act = player.act
+  if (act === null) return null
+  const crouch = player.stance === 'crouch' && (act === 'roll' || player.actEnds === 'crouch')
+  return ACT_PROFILE[crouch ? `${act}_crouch` : act] ?? ACT_PROFILE[act] ?? null
+}
+function motionAt(profile: { readonly times: readonly number[]; readonly share: readonly number[] } | null, t: number): number {
   const x = Math.min(1, Math.max(0, t))
-  for (let i = 1; i < MOTION_PROFILE.length; i++) {
-    const [x1, y1] = MOTION_PROFILE[i]!
-    if (x <= x1) {
-      const [x0, y0] = MOTION_PROFILE[i - 1]!
-      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0)
+  if (!profile) return x
+  const { times, share } = profile
+  for (let i = 1; i < times.length; i++) {
+    if (x <= times[i]!) {
+      const k = (x - times[i - 1]!) / (times[i]! - times[i - 1]!)
+      return share[i - 1]! + (share[i]! - share[i - 1]!) * k
     }
   }
   return 1
@@ -259,7 +270,8 @@ function carry(c: Control, place: Place, player: Player, dt: number): { place: P
   if (motion === null) return { place, actElapsed: null }
   const before = c.actElapsed ?? 0
   const elapsed = before + dt
-  const forward = motion.meters * (motionAt(elapsed / motion.seconds) - motionAt(before / motion.seconds))
+  const profile = profileOf(player)
+  const forward = motion.meters * (motionAt(profile, elapsed / motion.seconds) - motionAt(profile, before / motion.seconds))
   return {
     place: forward === 0 ? place : { ...place, x: place.x + Math.sin(place.facing) * forward, z: place.z + Math.cos(place.facing) * forward },
     actElapsed: elapsed,

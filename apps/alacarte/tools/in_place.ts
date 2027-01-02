@@ -23,6 +23,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { ACT_MOTION } from '../src/domain/player/rules'
 
 const ROOT = path.join(import.meta.dir, '..', '..', '..')
 const SHARED = path.join(ROOT, 'packages', 'assets', 'models')
@@ -113,10 +114,28 @@ function timesOf(glb: Glb, accessorIndex: number): Float32Array {
 
 /**
  * **焼かれた前への移動を数える型**。何秒で何m 進むかは domain の決まり (rules.ts の ACT_MOTION) で、型では運ばない
- * (2027-01-02 本人「どれだけ進むかは domain に持ちたい」)。ここでは消す前に数えて出すだけ — 型を直して
- * 焼かれた距離が決まりから大きくずれたら、見た目の足が滑るので気づけるように。転がる・跳び越える型
+ * (2027-01-02 本人「どれだけ進むかは domain に持ちたい」)。ここでは消す前に数え、**進み方の形 (緩急) だけ**を書き出す
+ * (application の actMotion.generated.ts)。形を型から採ると、体の位置が型の進みに付いて行き、足が滑らない。
+ * 型ごとに、決まりの距離で運んだ時の型の進みとのずれを出す — 型を直して大きくずれたら気づけるように。転がる・跳び越える型
  */
 const ROOT_MOTION = /^(rifle_roll|roll_grenade|roll_unarmed|vault|vault_up)(_crouch)?(_prone)?$/
+/** 進み方の形をどの型から採るか (application の profileOf が選ぶ名前 → 型)。素手・手榴弾の転がりは体が M4 と同じ roll */
+const PROFILE_FROM: Record<string, string> = {
+  roll: 'rifle_roll',
+  roll_crouch: 'rifle_roll_crouch',
+  vault: 'vault',
+  vault_crouch: 'vault_crouch',
+  vaultUp: 'vault_up',
+  vaultUp_crouch: 'vault_up_crouch',
+}
+/** 型の名前 → 形の名前 (ずれを出す時に、その型を流している間に使われる形) */
+const profileFor = (clip: string): string => {
+  const act = clip.startsWith('vault_up') ? 'vaultUp' : clip.startsWith('vault') ? 'vault' : 'roll'
+  return clip.includes('_crouch') ? `${act}_crouch` : act
+}
+const PROFILE_OUT = path.join(import.meta.dir, '..', 'src', 'application', 'actMotion.generated.ts')
+/** これより足が滑る型は知らせる (m) */
+const SLIDE_WARN = 0.1
 /** 前の向き (腰の平らな成分のどれか・符号)。立って転がる型の、最後のコマの移動の向き */
 const FORWARD_FROM = 'rifle_roll'
 
@@ -175,7 +194,41 @@ for (const skin of SKINS) {
       const forward = times.map((_, i) => Math.round(((values[i * 3 + axis]! - values[axis]!) * sign) / 100 * 1000) / 1000)
       motion[animation.name] = { times, forward }
     }
-    for (const [name, m] of Object.entries(motion)) console.log(`  前への移動 ${name}: ${m.forward[m.forward.length - 1]!.toFixed(2)}m (${m.times[m.times.length - 1]!.toFixed(2)} 秒)`)
+    // 進み方の形: 時間も距離も 0〜1 に割る (1 コマ目の前に 0 秒・0m を足す)
+    const profiles: Record<string, { times: number[]; share: number[] }> = {}
+    for (const [key, clip] of Object.entries(PROFILE_FROM)) {
+      const m = motion[clip]
+      if (!m) throw new Error(`進み方の形を採る型 ${clip} が無い`)
+      const duration = m.times[m.times.length - 1]!
+      const total = m.forward[m.forward.length - 1]!
+      const round = (v: number) => Math.round(v * 1000) / 1000
+      profiles[key] = { times: [0, ...m.times.map((t) => round(t / duration))], share: [0, ...m.forward.map((f) => round(f / total))] }
+    }
+    const shareAt = (p: { times: number[]; share: number[] }, x: number) => {
+      for (let i = 1; i < p.times.length; i++) if (x <= p.times[i]!) return p.share[i - 1]! + ((p.share[i]! - p.share[i - 1]!) * (x - p.times[i - 1]!)) / (p.times[i]! - p.times[i - 1]!)
+      return 1
+    }
+    for (const [name, m] of Object.entries(motion)) {
+      const key = profileFor(name)
+      const rule = ACT_MOTION[key.replace('_crouch', '') as keyof typeof ACT_MOTION]!
+      const duration = m.times[m.times.length - 1]!
+      // 決まりの距離を形の通りに運んだ体と、型に焼かれた進みのずれ (= 足の滑り)
+      let slide = 0
+      m.times.forEach((t, i) => {
+        const gap = rule.meters * shareAt(profiles[key]!, t / duration) - m.forward[i]!
+        if (Math.abs(gap) > Math.abs(slide)) slide = gap
+      })
+      const warn = Math.abs(slide) > SLIDE_WARN ? ' ← 足が滑る' : ''
+      console.log(`  前への移動 ${name}: ${m.forward[m.forward.length - 1]!.toFixed(2)}m (${duration.toFixed(2)} 秒)・決まり ${rule.meters}m で運ぶとずれ最大 ${(slide * 100).toFixed(0)}cm${warn}`)
+    }
+    if (write) {
+      writeFileSync(
+        PROFILE_OUT,
+        `// **書き出した物。手で直さない。** apps/alacarte/tools/in_place.ts が、型に焼かれた腰の進み方から採った形\n` +
+          `/** 前へ進む動作の進み方 (緩急)。times は進み具合 0〜1、share は距離の割合 0〜1。何秒で何m かは domain の ACT_MOTION */\n` +
+          `export const ACT_PROFILE: Record<string, { readonly times: readonly number[]; readonly share: readonly number[] }> = ${JSON.stringify(profiles)}\n`,
+      )
+    }
   }
 
   const seen = new Set<number>()

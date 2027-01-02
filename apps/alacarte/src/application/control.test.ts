@@ -312,6 +312,17 @@ describe('動かす (舞台の上の位置)', () => {
     expect(c.place.z).toBeCloseTo(2.06)
   })
 
+  test('進み方は型の形に付いて行く (足が滑らない): 転がり始めは屈む間ゆっくり、跳び越えは真ん中で半分ほど', () => {
+    const rolled = run(still(), { type: 'roll', down: true }, { type: 'tick', dt: 0.2, yaw: 0 })
+    // 型 (rifle_roll) は 0.2 秒で 0.51m。1 本の形を使い回していた時は 0.95m 進んで、体が先に滑り出した
+    expect(rolled.place.z).toBeGreaterThan(0.4)
+    expect(rolled.place.z).toBeLessThan(0.6)
+    const vaulted = run(still(), { type: 'vault', up: false }, { type: 'tick', dt: 0.56, yaw: 0 })
+    // 型 (vault) は 0.56 秒で 1.08m
+    expect(vaulted.place.z).toBeGreaterThan(0.95)
+    expect(vaulted.place.z).toBeLessThan(1.2)
+  })
+
   test('動作の最中 (転がる) は、速さでは進まない (決まりの距離だけ)', () => {
     const c = run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'roll', down: true }, { type: 'tick', dt: 1.6, yaw: 0 })
     expect(c.place.z).toBeCloseTo(4.5)
