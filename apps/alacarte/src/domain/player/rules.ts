@@ -56,6 +56,7 @@ export type BodyRuleId =
   | 'not-hanging'
   /** fell: 落ちていない (手を離した直後でなければ、落下の反応は無い) */
   | 'not-falling'
+  | 'not-on-ground'
   /** ladderTop: はしごに掴まって止まっている時でなければ、上端に着けない */
   | 'not-on-ladder'
   /** NEEDS: 起き上がるのは倒れている時だけ */
@@ -72,6 +73,7 @@ export type BodyRuleId =
   | 'busy-grab'
   /** BLOCKED_BY: 登っている・手を離している間 */
   | 'busy-climb'
+  | 'busy-fall'
   /** BLOCKED_BY: 起き上がっている間 (途中では止められない) */
   | 'busy-stand-up'
   /** BLOCKED_BY: 伏せ ⇔ しゃがみを変えている間 (何もできない) */
@@ -165,6 +167,11 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
   climb: { rule: 'busy-climb', blocks: allBut('gait') },
   drop: { rule: 'busy-climb', blocks: allBut('gait') },
   dropHard: { rule: 'busy-climb', blocks: allBut('gait') },
+  // 足場が無くなって落ちている間。着地するまで何もできない (動きは空中で流れるだけ)
+  fall: { rule: 'busy-fall', blocks: allBut('gait') },
+  // 落ちて着地した (膝を曲げて受け止める・受け身)。その間は動けない (mgo も止める: LANDING_TIME・hardLandTimer)
+  land: { rule: 'busy-fall', blocks: ALL },
+  landHard: { rule: 'busy-fall', blocks: ALL },
   // 落ちて死ぬところ。もう何もできない (動きも)
   dropFatal: { rule: 'busy-climb', blocks: ALL },
   standUp: { rule: 'busy-stand-up', blocks: allBut('gait') },
@@ -198,6 +205,8 @@ export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['
  * **前へ進む動作の、長さと距離** (秒・m)。体の性能なので domain が持つ (2027-01-02 本人「どれだけ進むかは domain に持ちたい」)。
  * 持っている物・終わり方で変わらない — 型に焼かれた腰の移動で運ぶと、同じ転がりでも
  * しゃがみから 4.51m・伏せて終わると 4.28m と変わっていた。値はその型から採って正本にした。
+ * **転がりは 4.3m** (伏せて終わる型の距離にそろえた。2027-01-02 本人「4.3m に統一」。前は 4.5m で、伏せて終わる時に足が 20cm 滑った)。
+ * 立ち・しゃがみで終わる型は 4.5m 焼かれているので、今はそちらが最大 20cm 滑る — 型を 4.3m に縮めるのは Blender の宿題
  * どの向きへ運ぶか・緩急の曲線は舞台/sim と見た目の話で、ここには無い。型はこの長さに伸び縮みさせる
  */
 export interface ActMotion {
@@ -205,7 +214,7 @@ export interface ActMotion {
   readonly meters: number
 }
 export const ACT_MOTION: Partial<Record<Act, ActMotion>> = {
-  roll: { seconds: 1.6, meters: 4.5 },
+  roll: { seconds: 1.6, meters: 4.3 },
   vault: { seconds: 1.14, meters: 2.06 },
   vaultUp: { seconds: 1.0, meters: 1.13 },
 }
@@ -231,7 +240,7 @@ export const CLIMB_SPEED = 1.0
  * 動作が終わった後の姿勢 (変わらない動作・終わり方を頼む動作 (ENDS) は書かない)。手を離す・起き上がるは立って終わる。
  * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
  */
-export const AFTER: Partial<Record<Act, Stance>> = { climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone', proneStand: 'stand', crouchStand: 'stand', standProne: 'prone', ladderMount: 'ladder', ladderMountDown: 'ladder', ladderTop: 'stand' }
+export const AFTER: Partial<Record<Act, Stance>> = { climb: 'crouch', drop: 'stand', dropHard: 'stand', dropFatal: 'crouch', land: 'stand', landHard: 'stand', standUp: 'stand', proneRise: 'crouch', proneDown: 'prone', proneStand: 'stand', crouchStand: 'stand', standProne: 'prone', ladderMount: 'ladder', ladderMountDown: 'ladder', ladderTop: 'stand' }
 
 /**
  * **終わり方を頼む動作の、あり得る終わり方** (始めた姿勢 → 終われる姿勢)。どれで終えるかは、始める時に頼まれる
@@ -359,7 +368,17 @@ export const LIFE_MAX = 100
  *   「しっかり着地した上で死んで欲しい」)。上限は置かない —
  *   自分で飛び降りたことなので、高い所から落ちて死ぬのは筋が通る (mgo と同じ考え)
  */
-export const FALL = { gravity: 9.8 * 1.8, safeSpeed: 12, damagePerSpeed: 11 } as const
+/** 落ちる時の重力 (m/s²)。mgo と同じ 9.8 × FALL_GRAVITY_SCALE 1.8 */
+export const FALL_GRAVITY = 9.8 * 1.8
+export const FALL = { gravity: FALL_GRAVITY, safeSpeed: 12, damagePerSpeed: 11, landHeight: 1.5, landSeconds: (34 - 12) / 30 / 2 } as const
+/*
+ * 縁から落ちた時 (fall) の着地 (mgo の soldier.ts と同じ):
+ * - landHeight (1.5m) から: 膝を曲げて受け止める (land)。landSeconds (0.37 秒、mgo の LANDING_TIME) は動けない。
+ *   mgo は 1m (LANDING_MIN_SPEED 5.9 m/s) からだが、alacarte は 1.5m から (2027-01-02 本人「1.5m 未満なんもなしにしていいよ」)
+ *   — 段 (0.25m) や跳び越えの高さで膝を曲げると、一段ごとに屈んで見える (mgo 2026-10-21 本人)
+ * - safeSpeed を超えたら: 受け身 (landHard、mgo の hard_land)。体力が減る。0 になるなら dropFatal (着地してから死ぬ)
+ * - それ未満: 何も流さず、その姿勢のまま
+ */
 
 /** その高さ (m) を落ちた時の着地の速さ (m/s) */
 export function fallSpeed(height: number): number {

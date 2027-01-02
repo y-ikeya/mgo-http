@@ -38,12 +38,14 @@ const RULE_TEXT: Record<RuleId, string> = {
   'busy-ladder': 'はしごを掴んでいる・登り切っている間はできない',
   'on-ladder': 'はしごの上では登る・止まるだけ (両手が塞がる)',
   'not-hanging': 'ぶら下がっていない',
-  'not-falling': '落ちていない (落下の反応は手を離した直後だけ)',
+  'not-falling': '落ちていない (落下の反応は手を離した直後・足場が無くなった時だけ)',
+  'not-on-ground': '足が着いていない',
   'not-on-ladder': 'はしごに掴まって止まっていない',
   'not-downed': '倒れていない',
   'busy-vault': '跳び越えている間はできない',
   'busy-grab': '手を掛けている間はできない (体が落ちきるまで)',
   'busy-climb': '登る・手を離す間はできない',
+  'busy-fall': '落ちている間はできない',
   'busy-stand-up': '起き上がる間はできない (途中で止められない)',
   'busy-stance': '姿勢を変えている間はできない',
   'busy-windup': '振りかぶっている間はできない',
@@ -61,6 +63,10 @@ const POLICY_TEXT: Record<PolicyId, string> = {
   'reaim-after-throw': '構えを押したままなので構え直した',
   'aim-after-act': '動作が終わってから構える',
   'roll-hold-prone': 'ローリングを長押ししたので、伏せて終わる',
+  'low-ceiling': '天井が低くて、頭がつかえる',
+  'nothing-to-vault': '前に跳び越える物が無い',
+  'no-ladder': '手の届く所にはしごが無い',
+  'prone-edge': '縁まで這ったので、しゃがみに起き上がる',
   'aim-repress-after-down': '倒れたら構えのボタンは押し直す',
 }
 
@@ -96,8 +102,12 @@ function commandText(entry: Entry): string {
       return HELD_LABEL[cmd.held]
     case 'reload':
       return 'リロード'
+    case 'stage':
+      return `ステージ (固い物 ${cmd.stage.solids.length}・梯子 ${cmd.stage.ladders.length})`
     case 'vault':
-      return MOVE_LABEL[cmd.up ? 'vaultUp' : 'vault']
+      return MOVE_LABEL[cmd.up || entry.after.act === 'vaultUp' ? 'vaultUp' : 'vault']
+    case 'grabLadder':
+      return `${MOVE_LABEL.ladder} (G)`
     case 'hang':
       return `${MOVE_LABEL.hang} (下まで ${cmd.below}m)`
     case 'ladder':
@@ -128,6 +138,9 @@ function commandText(entry: Entry): string {
 }
 
 const ACT_TEXT: Record<Act, string> = {
+  fall: '落ちる',
+  land: '着地',
+  landHard: '受け身 (強着地)',
   roll: '転がる',
   throw: '投げる',
   reload: 'リロード',

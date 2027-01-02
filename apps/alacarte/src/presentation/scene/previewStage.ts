@@ -7,6 +7,7 @@
 import * as THREE from 'three'
 import { WebGPURenderer } from 'three/webgpu'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Character } from './character'
 import { Ruler } from './ruler'
 import { Bones } from './bones'
@@ -80,6 +81,27 @@ const FLOOR_SIZE = 200
 const FINE_GRID_SIZE = 4
 
 export class PreviewStage {
+  /** 当たり判定の体 (application のカプセル)。線だけで描き、体に隠れない */
+  private readonly capsule = new THREE.Mesh(
+    new THREE.CapsuleGeometry(1, 1, 4, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.5, depthTest: false }),
+  )
+  private capsuleSize = ''
+
+  /** 当たり判定のカプセルを描くか・大きさ (半径・足元から頭の上までの高さ)。大きさが変わった時だけ形を作り直す */
+  setCapsule(shown: boolean, radius: number, height: number): void {
+    this.capsule.visible = shown
+    const size = `${radius}:${height}`
+    if (!shown || size === this.capsuleSize) return
+    this.capsuleSize = size
+    const length = Math.max(0, height - radius * 2)
+    this.capsule.geometry.dispose()
+    this.capsule.geometry = new THREE.CapsuleGeometry(radius, length, 4, 12)
+    // 体が半径 2 つ分より低い (伏せ) 時は、上下に潰した形 (application の bottomOf と同じ)
+    if (height < radius * 2) this.capsule.geometry.scale(1, height / (radius * 2), 1)
+    // 形は真ん中が原点なので、底 (丸い所の一番下) が足元に来るよう持ち上げる
+    this.capsule.geometry.translate(0, height / 2, 0)
+  }
   readonly character = new Character()
   private readonly renderer: WebGPURenderer
   private readonly scene = new THREE.Scene()
@@ -146,6 +168,9 @@ export class PreviewStage {
     this.scene.add(this.character.object)
     this.scene.add(this.ruler.object)
     this.scene.add(this.bones.object)
+    this.capsule.visible = false
+    this.capsule.renderOrder = 10
+    this.scene.add(this.capsule)
     this.character.onModel = (model) => {
       this.bones.attach(model)
       const name = new URLSearchParams(location.search).get('pick')
@@ -249,16 +274,37 @@ export class PreviewStage {
     return TARGET.clone().add(this.followed)
   }
 
+  /** ステージの見た目 (読み込む前・無い時は null) */
+  private stageModel: THREE.Object3D | null = null
+
+  /**
+   * ステージの見た目を置く (apps/alacarte/tools/stage/export_stage.py が書き出した glb)。**形は見るだけ** — 歩ける所・当たる所は
+   * application がステージの事実 (json) で決める。書き出しは Blender の +Y (奥) を試写の +z へ向けるので、glb を縦の軸まわりに 180° 回す
+   */
+  async setStage(url: string): Promise<void> {
+    const gltf = await new GLTFLoader().loadAsync(url)
+    if (this.stageModel) this.scene.remove(this.stageModel)
+    const model = gltf.scene
+    model.rotation.y = Math.PI
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (mesh.isMesh) mesh.receiveShadow = true
+    })
+    this.stageModel = model
+    this.scene.add(model)
+  }
+
   /**
    * 体を舞台の上に置く (application の位置と向きの通りに)。**カメラも同じだけ動かして体について行く** —
    * 回した向き・寄った距離はそのまま
    */
-  place(x: number, z: number, facing: number): void {
-    const moved = new THREE.Vector3(x, 0, z).sub(this.followed)
-    this.character.object.position.set(x, 0, z)
+  place(x: number, y: number, z: number, facing: number): void {
+    this.capsule.position.set(x, y, z)
+    const moved = new THREE.Vector3(x, y, z).sub(this.followed)
+    this.character.object.position.set(x, y, z)
     this.character.object.rotation.y = facing
     if (moved.lengthSq() === 0) return
-    this.followed.set(x, 0, z)
+    this.followed.set(x, y, z)
     if (this.view !== 'perspective') {
       this.controls.target.add(moved)
       this.ortho.position.add(moved)

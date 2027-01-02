@@ -5,7 +5,7 @@
  * 作った domain (体の状態の決まり) を目で確かめる画面。何を流すかは viewmodel が答え、ここはそれを並べるだけ
  */
 import { For, createEffect, createSignal, onCleanup, onSettled, untrack } from 'solid-js'
-import { aboveLeft, handle, start as startControl, type Command, type Control } from '../../application/control'
+import { aboveLeft, bodyOf, handle, start as startControl, type Command, type Control } from '../../application/control'
 import { logLineOf, logged, stateLineOf, type LogLine } from '../viewmodel/log'
 import { SHOT, poseOf } from '../viewmodel/pose'
 import { boneLabel, bonesOf, previewOf, rulerOf, rulerShown, startFrom, viewsOf, type View } from '../viewmodel/preview'
@@ -13,6 +13,11 @@ import { PreviewStage } from '../scene/previewStage'
 import { FIRST_READING, read, type Reading } from '../../application/input'
 import { FIRST_CAMERA, eyepointOf, facing, follow, turn, type Camera } from '../../application/camera'
 import { KeyMouse } from './keyMouse'
+import type { Stage } from '../../application/stage'
+
+/** ステージの置き場 (apps/alacarte/public/stages) と、置くステージ */
+const STAGES = `${import.meta.env.BASE_URL}stages/`
+const STAGE = 'practice'
 import ViewCube from './ViewCube'
 import LightingPanel from './LightingPanel'
 import { lightingFrom, lightingQuery, type Lighting } from '../viewmodel/lighting'
@@ -50,11 +55,18 @@ export default function CharacterPreview() {
     stage.onPick = (bone) => setPicked(bone ? boneLabel(bone.name, bone.height) : null)
     stage.setBones(boneView(), bonesOf(boneView()).bodyOpacity)
     void stage.character.setSkin(skin())
+    // 練習ステージ (tools/raw/stage_practice.blend を apps/alacarte/tools/stage/export_stage.py で書き出した物)。
+    // 見た目は scene に置き、固い物の事実 (json) は application に渡す — 歩ける所・当たる所は application が決める
+    void stage.setStage(`${STAGES}${STAGE}.glb`)
+    void fetch(`${STAGES}${STAGE}.json`)
+      .then((r) => r.json())
+      .then((loaded: Stage) => send({ type: 'stage', stage: loaded }))
   })
   onCleanup(() => stage?.dispose())
 
   createEffect(player, (next) => {
-    stage?.character.setPose(poseOf(next))
+    // 跳び越える・乗る型を途中から流す所は application が縁までの距離で決める
+    stage?.character.setPose({ ...poseOf(next), startAt: next.act === 'vault' || next.act === 'vaultUp' ? (current.vault?.start ?? null) : null })
     // 出来事が起きた後なら、1 回流し終えた型を流し直す (同じ型のまま、また転がった時)
     if (replayPending) stage?.character.replay()
     replayPending = false
@@ -71,6 +83,30 @@ export default function CharacterPreview() {
     },
   )
   onCleanup(() => clearTimeout(toastTimer))
+
+  /**
+   * 一時停止。止めた時に、型のどこで止まったかを出す。domain の時間も止まる (onFrame が来ない)。
+   * 気になった所で止めて知らせるのに使う (2027-01-02 本人「君に知らせる時に使うでしょあれ」)。マウスを捕まえている間は P でも止める
+   */
+  const [frozen, setFrozen] = createSignal(false)
+  /** 当たり判定のカプセルを描くか (記録の欄のボタン) */
+  const [capsuleShown, setCapsuleShown] = createSignal(false)
+  createEffect(
+    () => ({ shown: capsuleShown(), body: bodyOf(control()) }),
+    ({ shown, body }) => stage?.setCapsule(shown, body.radius, body.height),
+  )
+  const [progress, setProgress] = createSignal('')
+  createEffect(frozen, (next) => {
+    if (!stage) return
+    stage.character.frozen = next
+    const p = stage.character.progress
+    setProgress(p ? `${p.time.toFixed(2)} / ${p.duration.toFixed(2)} 秒` : '')
+  })
+  const pauseKey = (e: KeyboardEvent) => {
+    if (e.code === 'KeyP' && !(e.target instanceof HTMLInputElement)) setFrozen((f) => !f)
+  }
+  window.addEventListener('keydown', pauseKey)
+  onCleanup(() => window.removeEventListener('keydown', pauseKey))
 
   /**
    * 記録 (console)。押した操作が、どの層の、どの決まりで、した・変えた・断ったか。**ボタンは押せない時も押せる** —
@@ -122,17 +158,19 @@ export default function CharacterPreview() {
       const next = read(reading, keys.buttons(), dt, current.player)
       reading = next.reading
       for (const cmd of next.commands) send(cmd)
-      send({ type: 'tick', dt, yaw: camera.yaw })
+      // 這う時の進み方は型の再生位置で決まる (mgo と同じ)。今流れている型の位置を渡す
+      const progress = s.character.progress
+      send({ type: 'tick', dt, yaw: camera.yaw, phase: progress && progress.duration > 0 ? (progress.time % progress.duration) / progress.duration : undefined })
       // 構えているか・姿勢でカメラの寄り・肩越し・見る点の高さが変わる (mgo の試合のカメラ)
-      camera = follow(camera, current.player, s.head, dt)
       const place = current.place
-      s.aimCamera(eyepointOf(camera, { x: place.x, y: 0, z: place.z }))
+      camera = follow(camera, current.player, s.head, place.y, dt)
+      s.aimCamera(eyepointOf(camera, { x: place.x, y: place.y, z: place.z }))
     }
   })
   onCleanup(() => keyMouse?.dispose())
   createEffect(
     () => control().place,
-    (place) => stage?.place(place.x, place.z, place.facing),
+    (place) => stage?.place(place.x, place.y, place.z, place.facing),
   )
 
   createEffect(view, (next) => {
@@ -163,12 +201,26 @@ export default function CharacterPreview() {
           <div class="cp-title">明かり</div>
           <LightingPanel lighting={lighting()} change={setLighting} />
         </div>
+        <div class="cp-row">
+          <div class="cp-title">再生</div>
+          <div class="cp-choices">
+            <button class={{ 'cp-choice': true, on: frozen() }} onClick={() => setFrozen((f) => !f)}>
+              {frozen() ? '再生' : '一時停止'} (P)
+            </button>
+            {frozen() && <span class="cp-progress">{progress()}</span>}
+          </div>
+        </div>
         <div class="cp-console">
           <div class="cp-console-head">
             <span>記録</span>
-            <button class="cp-console-clear" onClick={() => setLog([])}>
-              消す
-            </button>
+            <span>
+              <button class={{ 'cp-console-clear': true, on: capsuleShown() }} onClick={() => setCapsuleShown((s) => !s)}>
+                カプセル{capsuleShown() ? 'を隠す' : 'を出す'}
+              </button>
+              <button class="cp-console-clear" onClick={() => setLog([])}>
+                消す
+              </button>
+            </span>
           </div>
           <div class="cp-console-lines">
             <For each={log()}>

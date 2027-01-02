@@ -27,7 +27,7 @@ export type LadderEnd = 'bottom' | 'top'
  * windup 投げる物を振りかぶる (構えた時。終わると振りかぶったまま構えている。構えを解く・持ち替えると止まる) /
  * ladderMount (下で) はしごを掴む / ladderMountDown (上で) 振り返ってはしごを掴み、降り始める / ladderTop はしごを登り切る (上端に着いた時。終わると縁の上に立つ)
  */
-export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'grab' | 'climb' | 'drop' | 'dropHard' | 'dropFatal' | 'standUp' | 'proneRise' | 'proneDown' | 'proneStand' | 'crouchStand' | 'standProne' | 'windup' | 'ladderMount' | 'ladderMountDown' | 'ladderTop'
+export type Act = 'roll' | 'throw' | 'reload' | 'vault' | 'vaultUp' | 'grab' | 'climb' | 'drop' | 'dropHard' | 'dropFatal' | 'standUp' | 'proneRise' | 'proneDown' | 'proneStand' | 'crouchStand' | 'standProne' | 'windup' | 'ladderMount' | 'ladderMountDown' | 'ladderTop' | 'fall' | 'land' | 'landHard'
 
 /**
  * 倒れているか。none 普段 / downed 倒れている (起き上がれる) / asleep 眠っている (スタミナが 0。時間で起きる) / dead 死んでいる

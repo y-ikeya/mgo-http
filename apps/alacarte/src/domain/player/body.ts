@@ -46,6 +46,7 @@ import {
   type BodyRuleId,
   type ChangeKey,
   type Doing,
+  FALL,
 } from './rules'
 import type { Act, Down, Event, Gait, LadderEnd, Stance } from './types'
 
@@ -378,9 +379,32 @@ export class Body {
    */
   fell(height: number): BodyOutcome {
     const s = this.#s
+    if (s.act === 'fall') {
+      const landed = walkedOffLanding(s, height)
+      return Body.#done(landed.state, 'drop', landed.notes)
+    }
+    // 転がって縁から出て、着いた。受け身になる高さでなければ転がり続ける (少し離れた所へ転がって飛び乗る。2027-01-02 本人)
+    if (s.act === 'roll') {
+      if (fallDamage(Math.max(0, height)) === 0) return Body.#done(s, 'roll')
+      const landed = walkedOffLanding(s, height)
+      return Body.#done(landed.state, 'drop', [...landed.notes, { rule: 'interrupted', effect: 'adjusted' }])
+    }
     if (s.act !== 'drop' || s.stance !== 'hang') return refuse(['not-falling'])
     const landed = landing(s, height)
     return Body.#done(landed.state, 'drop', landed.notes)
+  }
+
+  /**
+   * 足場が無くなった (歩いて・転がって縁から出た)。**足場が無いことは舞台が知っていて、外から与えられる** —
+   * domain は落ち始めるだけ。何m落ちたかは着いた時に fell が受ける (2027-01-02 本人「台からおちれねーじゃん」)。
+   * 最中の動作 (転がるなど) は途中で終わる。ぶら下がり・はしご・倒れている・もう落ちている時は断る
+   */
+  walkOff(): BodyOutcome {
+    const s = this.#s
+    if (s.down !== 'none') return refuse([s.down])
+    if (s.stance === 'hang' || s.stance === 'ladder') return refuse(['not-on-ground'])
+    if (s.act === 'fall' || s.act === 'drop' || s.act === 'dropHard' || s.act === 'dropFatal') return refuse(['busy-fall'])
+    return Body.#done({ ...s, act: 'fall', ends: null, aiming: false }, 'drop', s.act !== null ? [{ rule: 'interrupted', effect: 'adjusted' }] : [])
   }
 
   /**
@@ -420,7 +444,7 @@ export class Body {
     const s = this.#s
     if (s.down === 'dead') return refuse(['dead'])
     // ぶら下がり・はしご・着地の型の間は、落ちて伏せ (縁やはしごに掛かったまま、着地の形のまま死んでいることはない)
-    const landingAct = s.act === 'drop' || s.act === 'dropHard' || s.act === 'dropFatal'
+    const landingAct = s.act === 'drop' || s.act === 'dropHard' || s.act === 'dropFatal' || s.act === 'fall' || s.act === 'land' || s.act === 'landHard'
     const stance: Stance = s.stance === 'hang' || s.stance === 'ladder' || landingAct ? 'prone' : s.stance
     return Body.#done({ ...s, stance, down: 'dead', gait: 'still', aiming: false, act: null }, 'died', interrupted(s))
   }
@@ -516,6 +540,17 @@ const refuse = (rules: readonly BodyRuleId[]): BodyOutcome => ({ ok: false, rule
 function cancels(s: State, doing: Doing): { state: State; note: Note } | null {
   if (s.act === null || !CANCELLED_BY[s.act]?.includes(doing)) return null
   return { state: { ...s, act: null }, note: { rule: 'reload-cancelled', effect: 'adjusted' } }
+}
+
+/** 縁から落ちた (fall) 時の着地。高さで、何も流さない・膝を曲げる (land)・受け身 (landHard)・着地して死ぬ (dropFatal) が決まる (FALL) */
+function walkedOffLanding(s: State, height: number): { state: State; notes: Note[] } {
+  const damage = fallDamage(Math.max(0, height))
+  if (damage > 0) {
+    const life = Math.max(0, s.life - damage)
+    return { state: { ...s, stance: 'stand', life, act: life > 0 ? 'landHard' : 'dropFatal', gait: 'still' }, notes: [{ rule: 'fall', effect: 'adjusted' }] }
+  }
+  if (height >= FALL.landHeight) return { state: { ...s, stance: 'stand', act: 'land', gait: 'still' }, notes: [] }
+  return { state: { ...s, act: null }, notes: [] }
 }
 
 /**

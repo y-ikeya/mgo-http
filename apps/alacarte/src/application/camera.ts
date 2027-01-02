@@ -91,12 +91,12 @@ export function facing(camera: Camera, yaw: number): Camera {
 }
 
 /**
- * 時間が進んだ (秒)。寄り・肩越し・高さを目標へ均す。head は今の頭の骨の位置 (測れなければ null)。
+ * 時間が進んだ (秒)。寄り・肩越し・高さを目標へ均す。head は今の頭の骨の位置 (測れなければ null)、floor は足元の高さ。
  *
  * **腰だめは mgo の camera.ts と同じ**: 見る点の高さは頭の実測 + 0.1m (VIEW_CLEARANCE)。
  * 構えた時は姿勢ごとの値 (伏せて構えた時に、頭の揺れで照準が上下しないように)
  */
-export function follow(camera: Camera, player: Player, head: Point | null, dt: number): Camera {
+export function follow(camera: Camera, player: Player, head: Point | null, floor: number, dt: number): Camera {
   const want = viewOf(player)
   const first = camera.head === null
   const ease = (from: number, to: number, lambda: number) => (first ? to : damp(from, to, lambda, dt))
@@ -108,7 +108,7 @@ export function follow(camera: Camera, player: Player, head: Point | null, dt: n
   }
   const aimWeight = ease(camera.aimWeight, player.aiming ? 1 : 0, AIM_LAMBDA)
   const still = VIEW_HEIGHT[player.stance]
-  const measured = head ? head.y + VIEW_CLEARANCE : still
+  const measured = head ? head.y - floor + VIEW_CLEARANCE : still
   const height = ease(camera.height, measured + (still - measured) * aimWeight, STANCE_LAMBDA)
   return { ...camera, view, aimWeight, height, head: head ?? camera.head }
 }

@@ -138,8 +138,16 @@ export class Character {
     // 同じ動作の間に型が替わったら、同じ時間から続ける (転がりの途中で伏せて終わるに変わった時)
     if (from && this.action && from !== this.action && pose.act !== null && before?.act === pose.act) this.action.time = from.time
     if (this.action) {
-      // 長さが決まっている動作 (リロード) は、型をその長さに伸び縮みさせる
-      const speed = pose.length ? this.action.getClip().duration / pose.length : 1
+      // 途中から流す型 (縁が近くて乗る型の踏み出しを飛ばす)
+      if (pose.startAt && from !== this.action) this.action.time = pose.startAt * this.action.getClip().duration
+      // 一部だけ流す型 (軽い着地) は、区間の始めから
+      if (pose.segment && from !== this.action) {
+        this.action.time = pose.segment.from
+        this.segmentDone = false
+      }
+      // 長さが決まっている動作 (リロード・着地) は、型 (か区間) をその長さに伸び縮みさせる
+      const span = pose.segment ? pose.segment.to - pose.segment.from : this.action.getClip().duration
+      const speed = pose.length ? span / pose.length : 1
       this.action.timeScale = pose.paused ? 0 : speed
       // 最後のコマで止める (ぶら下がって待つ)。手を掛ける型からそのまま続く時は、もう最後のコマにいる
       if (pose.paused === 'end') this.action.time = this.action.getClip().duration
@@ -197,9 +205,18 @@ export class Character {
     return { time: this.action.time, duration: this.action.getClip().duration }
   }
 
+  /** 区間の終わりを知らせたか (1 回だけ) */
+  private segmentDone = false
+
   update(dt: number): void {
     if (this.frozen) return
     this.mixer?.update(dt)
+    // 一部だけ流す型は、区間の終わりで最中の動作を終える (型の終わりと同じ知らせ)
+    const segment = this.pose?.segment
+    if (segment && this.action && !this.segmentDone && this.action.time >= segment.to) {
+      this.segmentDone = true
+      this.onFinished?.(this.action.getClip().name)
+    }
     this.kickGun(dt)
     if (this.model) {
       const y = this.model.position.y

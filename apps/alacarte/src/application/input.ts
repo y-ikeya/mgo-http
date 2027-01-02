@@ -23,6 +23,8 @@ export interface Buttons {
   readonly fire: boolean
   readonly stance: boolean
   readonly vault: boolean
+  /** はしごを掴む (mgo と同じ G) */
+  readonly grab: boolean
   readonly reload: boolean
   readonly weapon: boolean
   readonly support: boolean
@@ -35,6 +37,7 @@ export const NO_BUTTONS: Buttons = {
   fire: false,
   stance: false,
   vault: false,
+  grab: false,
   reload: false,
   weapon: false,
   support: false,
@@ -81,7 +84,8 @@ export function read(before: Reading, now: Buttons, dt: number, player: Player):
       fireHeld -= spec.fireInterval
     }
   } else if (!now.fire) fireHeld = null
-  if (pressed(b, now, 'vault')) commands.push({ type: 'vault', up: false })
+  if (pressed(b, now, 'vault')) commands.push({ type: 'vault' })
+  if (pressed(b, now, 'grab')) commands.push({ type: 'grabLadder' })
   if (pressed(b, now, 'reload')) commands.push({ type: 'reload' })
   if (pressed(b, now, 'weapon')) commands.push({ type: 'held', held: player.held === 'm4' ? 'none' : 'm4' })
   if (pressed(b, now, 'support')) commands.push({ type: 'held', held: player.held === 'grenade' ? 'm4' : 'grenade' })

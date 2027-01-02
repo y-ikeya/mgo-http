@@ -6,4 +6,6 @@
  */
 export type { Note, RuleId } from './body'
 export { Player, type ActMotion, type Change, type Changed, type Loadout, type Options, type Outcome, type Ticked } from './player'
+/** 落ちる時の重力 (m/s²)。着地の決まり (落ちた高さ → 速さ) と同じ値を、落ちる動き (application) も使う */
+export { FALL_GRAVITY } from './rules'
 export { GAITS, STANCES, type Act, type Down, type Event, type Gait, type LadderEnd, type Stance } from './types'

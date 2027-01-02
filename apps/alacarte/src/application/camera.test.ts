@@ -11,7 +11,7 @@ const proneAimed = () => run(start(Player.spawn(firstLoadout())), { type: 'stanc
 const body = { x: 2, y: 0, z: 5 }
 const head = { x: 2.1, y: 1.5, z: 5.2 }
 /** 十分に時間を進めて、目標に落ち着かせる */
-const settle = (player: Player, h = head) => Array.from({ length: 200 }).reduce<typeof FIRST_CAMERA>((c) => follow(c, player, h, 0.05), follow(FIRST_CAMERA, player, h, 0))
+const settle = (player: Player, h = head) => Array.from({ length: 200 }).reduce<typeof FIRST_CAMERA>((c) => follow(c, player, h, 0, 0.05), follow(FIRST_CAMERA, player, h, 0, 0))
 
 describe('カメラ', () => {
   test('構えと姿勢で寄り・肩越しが決まる (mgo の値)', () => {
@@ -40,7 +40,7 @@ describe('カメラ', () => {
 
   test('腰だめは頭の揺れを追わない (走る型で画面が揺れない)', () => {
     const c = settle(standing())
-    const swayed = follow(c, standing(), { ...head, x: head.x + 0.2 }, 0.05)
+    const swayed = follow(c, standing(), { ...head, x: head.x + 0.2 }, 0, 0.05)
     expect(eyepointOf(swayed, body).eye.x).toBeCloseTo(eyepointOf(c, body).eye.x)
   })
 

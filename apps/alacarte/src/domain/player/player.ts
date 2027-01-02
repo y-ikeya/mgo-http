@@ -16,7 +16,7 @@
 import { WEAPON_IDS, kindOf, type Held, type WeaponId, type Kind } from '../weapon'
 import { Body, type BodyChange, type BodyOutcome, type Note, type RuleId } from './body'
 import { Weapon, type Weapons } from './weapon'
-import { AIMABLE, ENTERED_BY_ACT, GAITS_BY_STANCE, USE, blockedRules, situationsOf, type ActMotion, type Doing } from './rules'
+import { AIMABLE, ENTERED_BY_ACT, GAITS_BY_STANCE, USE, blockedRules, situationsOf, type ActMotion, type Doing, FALL } from './rules'
 export type { ActMotion }
 import { STANCES, type Act, type Down, type Event, type Gait, type LadderEnd, type Stance } from './types'
 
@@ -203,6 +203,7 @@ export class Player {
    */
   get actLength(): number | null {
     if (this.#body.act === 'reload') return this.heldWeapon?.reloadLength ?? null
+    if (this.#body.act === 'land') return FALL.landSeconds
     return this.actMotion?.seconds ?? null
   }
   /** リロードを始めてからの時間 (秒)。リロード中でなければ null */
@@ -380,6 +381,11 @@ export class Player {
    */
   fell(height: number): Outcome {
     return this.wrap(this.#body.fell(height))
+  }
+
+  /** 足場が無くなった (縁から出た)。落ち始めるだけ — 着地の反応は fell(height) */
+  walkOff(): Outcome {
+    return this.wrap(this.#body.walkOff())
   }
 
   /** はしごの上端に着いた (舞台が知っている事実)。登り切る動作で答える */

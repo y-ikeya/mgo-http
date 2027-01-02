@@ -742,10 +742,10 @@ describe('速さ・進む距離 (体の性能。Body が答える)', () => {
     expect(spawn().change({ gait: 'walk', aiming: true }).player.speed).toBeCloseTo(1.3 * 0.55)
   })
 
-  test('動作の最中は速さでは進まない (転がるは決まりの距離で進む: 1.6 秒で 4.5m)', () => {
+  test('動作の最中は速さでは進まない (転がるは決まりの距離で進む: 1.6 秒で 4.3m)', () => {
     const rolling = after(spawn().change({ gait: 'run' }).player.roll('stand'))
     expect(rolling.speed).toBe(0)
-    expect(rolling.actMotion).toEqual({ seconds: 1.6, meters: 4.5 })
+    expect(rolling.actMotion).toEqual({ seconds: 1.6, meters: 4.3 })
     expect(spawn().actMotion).toBeNull()
   })
 

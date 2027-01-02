@@ -37,6 +37,12 @@ export interface Pose {
    * 弾が移る時・終わる時と見た目を揃える。ほかは null (型の長さのまま)
    */
   readonly length: number | null
+  /**
+   * 型のどこからどこまでを流すか (秒)。全部なら null。length があればこの区間をその長さで流し、区間の終わりで最中の動作を終える
+   */
+  readonly segment: { readonly from: number; readonly to: number } | null
+  /** 最中の動作の型を、どこから流し始めるか (型の長さの割合 0〜1)。始めからなら null。縁が近くて乗る型の踏み出しを飛ばす時 (application が決める) */
+  readonly startAt: number | null
   /** 手の M4 の持ち方 (M4 でなければ null)。名前は mgo の holds の持ち方の名前 */
   readonly hold: 'standHold' | 'crouchHold' | 'proneHold' | null
   /**
@@ -196,7 +202,7 @@ const PRONE_ACTS: Record<'gun' | 'throwable' | 'none', Record<'proneRise' | 'pro
   none: { proneRise: 'prone_to_crouch_unarmed', proneDown: 'crouch_to_prone_unarmed', proneStand: 'prone_to_stand_unarmed', crouchStand: 'crouch_to_stand_unarmed', standProne: 'stand_to_prone_unarmed' },
 }
 
-const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', dropFatal: 'hang_release_fatal', standUp: 'stand_front', ladderMount: 'ladder_mount', ladderMountDown: 'ladder_mount_down', ladderTop: 'ladder_top' } as const
+const MOVE_ACTS = { vault: 'vault', vaultUp: 'vault_up', grab: 'hang_drop', climb: 'hang_climb', drop: 'hang_release', dropHard: 'hang_release_hard', dropFatal: 'hang_release_fatal', land: 'landing', landHard: 'hard_land', standUp: 'stand_front', ladderMount: 'ladder_mount', ladderMountDown: 'ladder_mount_down', ladderTop: 'ladder_top' } as const
 
 /**
  * 倒れている時。**爆風で倒れる sweep を 1 回流して、最後のコマ (仰向け) で止める** (mgo と同じ)。
@@ -227,6 +233,8 @@ const actEntry = (player: Player): Entry | null => {
   const act = player.act
   if (act === null) return null
   if (act === 'roll') return ROLL(player)
+  // 落ちている間の型はまだ無い (jump loop は使わない)。その姿勢の型のまま落ちる
+  if (act === 'fall') return null
   if ((act === 'vault' || act === 'vaultUp') && player.stance === 'crouch' && player.actEnds === 'crouch') return `${MOVE_ACTS[act]}_crouch`
   if (act === 'throw') return { prone: 'prone_throw_release', crouch: 'throw_release_crouch' }[player.stance as string] ?? 'throw_release'
   if (act === 'reload') return player.stance === 'hang' || player.stance === 'ladder' ? null : RELOAD[player.stance]
@@ -247,6 +255,12 @@ const downEntry = (player: Player): Entry | null => {
 /** 止まっている時に止めて流す型と、止める所 */
 // 振りかぶる型は、振りかぶる動作 (windup) の時だけ流す。構えて止まっている時は振りかぶり切った最後のコマで止める —
 // しゃがみから立つ・歩いて止まる度に振りかぶり直さない (2027-01-02 本人「毎回閉まっちゃってる」)
+/**
+ * 一部だけ流す型。軽い着地 (landing、30fps) は足が着く 12 コマ目から、立ち姿に戻る 34 コマ目まで
+ * (mgo の animation.ts LANDING_TOUCHDOWN・soldier.ts LANDING_TIME と同じ区間)。前は宙で脚を縮めている
+ */
+const SEGMENTS: Record<string, { from: number; to: number }> = { landing: { from: 11 / 30, to: 34 / 30 } }
+
 const PAUSED_STILL: Record<string, 'start' | 'end'> = { crawl_f: 'start', crawl_f_grenade: 'start', hang_drop: 'end', ladder_climb: 'start', throw_windup: 'end', prone_throw_windup: 'end' }
 /** 1 回流して最後のコマで止める型 (振りかぶり・倒れる・死ぬ) */
 const ONCE = new Set(['throw_windup', 'prone_throw_windup', DOWNED, ASLEEP, 'death', 'crouch_death', 'prone_death'])
@@ -275,6 +289,8 @@ export function poseOf(player: Player): Pose {
     once: act !== null || ONCE.has(clip),
     act: player.down === 'dead' ? null : player.act,
     length: player.actLength,
+    segment: act !== null ? (SEGMENTS[clip] ?? null) : null,
+    startAt: null,
     // はしごの間 (掴む・登り切るも) は武器を見せない (2026-12-31 本人「m4 などの武器は非表示でいい」)。
     // 吹き飛ばされて倒れている間も見せない (2027-01-01 本人「吹き飛んでる時は武器は出さなくていい」)。ぶら下がり・死んでいる・眠っている時も出さない (持ち方が無いとは知らせない。2027-01-02 本人「もう toast いらない」)
     hold: player.kind === 'gun' && weaponShown ? (HOLDS[holdStance] ?? null) : null,

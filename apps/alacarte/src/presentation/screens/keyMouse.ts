@@ -81,6 +81,7 @@ export class KeyMouse {
       fire: this.mouse.has(MOUSE_LEFT),
       stance: this.down('Space'),
       vault: this.down('KeyF'),
+      grab: this.down('KeyG'),
       reload: this.down('KeyR'),
       weapon: this.down('KeyQ'),
       support: this.down('KeyE'),

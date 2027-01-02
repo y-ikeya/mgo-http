@@ -135,6 +135,9 @@
   color: rgba(219, 230, 242, 0.55);
   letter-spacing: 0.16em;
 }
+.cp-console-clear.on {
+  color: rgba(219, 230, 242, 0.95);
+}
 .cp-console-clear {
   border: none;
   background: none;
