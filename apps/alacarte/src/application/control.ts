@@ -13,6 +13,7 @@
  */
 import type { Event, Gait, LadderEnd, Note, Outcome, Player, RuleId, Stance } from '../domain/player'
 import type { Held } from '../domain/weapon'
+import { ACT_PROFILE } from './actMotion.generated'
 
 export interface Control {
   readonly player: Player
@@ -35,6 +36,8 @@ export interface Control {
   readonly stick: { readonly x: number; readonly z: number; readonly walk: boolean }
   /** カメラの向き (rad)。スティックの前はカメラの前。構えている時はこちらを向く */
   readonly yaw: number
+  /** 前へ進む動作 (転がる・跳び越える) を始めてからの秒数。長さと距離は domain の決まり。進んでいなければ null */
+  readonly actElapsed: number | null
 }
 
 /** 舞台の上の位置 (m) と向き (rad、0 は +z、+x へ回ると増える) */
@@ -44,28 +47,10 @@ export interface Place {
   readonly facing: number
 }
 
-/**
- * 進む速さ (m/s)。**mgo と同じ値** — 走る 2.74 (soldier.ts の MOVE_SPEED)、歩く 1.3・しゃがみ歩き 0.9
- * (locomotion.ts の WALK_TOP_SPEED・CROUCH_WALK_TOP_SPEED)、しゃがみ走りは ×0.7、伏せは ×0.28 (PRONE_SPEED_SCALE)。
- * 舞台/sim の決まりなので、試写ではここが持つ
- */
-export const MOVE_SPEED: Partial<Record<Stance, Partial<Record<Gait, number>>>> = {
-  stand: { walk: 1.3, run: 2.74 },
-  crouch: { walk: 0.9, run: 2.74 * 0.7 },
-  prone: { walk: 2.74 * 0.28, run: 2.74 * 0.28 },
-}
-/** 構えている間の速さの割合 (mgo の M4 の aimSpeedScale) */
-export const AIM_SPEED_SCALE = 0.55
 /** スティックがこれより浅ければ歩く (mgo の WALK_STICK) */
 export const WALK_STICK = 0.6
 /** 進む向きへ体を回す速さ (rad/s) */
 export const TURN_SPEED = 12
-
-/**
- * はしごを登る速さ (m/s)。**歩くより遅い** — 渡っている間が危ないのがはしごの値打ち。
- * mgo の domain/stage/ladder.ts の LADDER_SPEED と同じ値。舞台/sim の決まりなので、試写ではここが持つ
- */
-export const LADDER_SPEED = 1.0
 
 /** ローリングを長押しとみなす秒数。押したままこれだけ経つと、伏せて終わる (2026-12-31 本人 OK) */
 export const ROLL_HOLD = 0.3
@@ -102,11 +87,8 @@ export type Command =
    * 進むのは時間 (tick) で
    */
   | { readonly type: 'move'; readonly x: number; readonly z: number; readonly walk: boolean }
-  /**
-   * 時間が進んだ (秒)。リロードは domain が時間で進める。yaw はその時のカメラの向き。
-   * carried はその間に型が前へ進んだ分 (m、転がる・跳び越える型に焼かれた移動)。体の向きへ運ぶ
-   */
-  | { readonly type: 'tick'; readonly dt: number; readonly yaw?: number; readonly carried?: number }
+  /** 時間が進んだ (秒)。リロードは domain が時間で進める。yaw はその時のカメラの向き */
+  | { readonly type: 'tick'; readonly dt: number; readonly yaw?: number }
   /** 最中の動作 (リロード以外) の型が流れ終わった */
   | { readonly type: 'actDone' }
 
@@ -158,7 +140,7 @@ export interface Result {
 export const SEDATE_HIT = 25
 
 export function start(player: Player): Control {
-  return { player, aimHeld: player.aiming, rollHeld: null, below: null, above: null, climbed: 0, place: { x: 0, z: 0, facing: 0 }, stick: { x: 0, z: 0, walk: false }, yaw: 0 }
+  return { player, aimHeld: player.aiming, rollHeld: null, below: null, above: null, climbed: 0, place: { x: 0, z: 0, facing: 0 }, stick: { x: 0, z: 0, walk: false }, yaw: 0, actElapsed: null }
 }
 
 /** はしごの上端までの残り (m)。舞台の事実。掴まっていなければ null */
@@ -199,7 +181,8 @@ export function handle(c: Control, cmd: Command): Result {
     control.climbed === c.climbed &&
     control.place === c.place &&
     control.stick === c.stick &&
-    control.yaw === c.yaw
+    control.yaw === c.yaw &&
+    control.actElapsed === c.actElapsed
   return {
     control: unchanged ? c : control,
     events,
@@ -214,29 +197,67 @@ function gaitOf(stick: Control['stick']): Gait {
 }
 
 /**
- * 時間で進む。**動作の最中・倒れている間・ぶら下がり・はしごでは進まない** (はしごは登った距離で別に数える)。
+ * 時間で進む。速さは domain の体が答える (動作の最中・倒れている間・ぶら下がり・はしごでは 0。はしごは登った距離で別に数える)。
  * 向きは、構えていればカメラの向き、でなければ進む向きへ TURN_SPEED で回す。変わらなければ同じ物を返す
  */
 function advance(place: Place, player: Player, stick: Control['stick'], yaw: number, dt: number): Place {
-  const free = player.act === null && player.down === 'none'
-  const speed = free ? (MOVE_SPEED[player.stance]?.[player.gait] ?? 0) * (player.aiming ? AIM_SPEED_SCALE : 1) : 0
+  // 速さは体の性能 (domain の Body が答える。動作の最中・倒れている間・ぶら下がり・はしごでは 0)
+  const speed = player.speed
   const length = Math.hypot(stick.x, stick.z)
   // スティックの前はカメラの前。右はカメラの右
   const fx = Math.sin(yaw), fz = Math.cos(yaw)
   const dx = length > 0 ? (fx * stick.z - fz * stick.x) / length : 0
   const dz = length > 0 ? (fz * stick.z + fx * stick.x) / length : 0
   const moving = speed > 0 && length > 0
-  const want = player.aiming && free ? yaw : moving ? Math.atan2(dx, dz) : place.facing
+  const want = player.aiming && player.act === null && player.down === 'none' ? yaw : moving ? Math.atan2(dx, dz) : place.facing
   const turn = Math.atan2(Math.sin(want - place.facing), Math.cos(want - place.facing))
   const step = Math.sign(turn) * Math.min(Math.abs(turn), TURN_SPEED * dt)
   if (!moving && step === 0) return place
   return { x: place.x + (moving ? dx * speed * dt : 0), z: place.z + (moving ? dz * speed * dt : 0), facing: place.facing + step }
 }
 
-/** 型が前へ進んだ分だけ、体の向きへ運ぶ (転がる・跳び越える。mgo が型の移動で体を運ぶのと同じ) */
-function carry(place: Place, forward: number): Place {
-  if (forward === 0) return place
-  return { ...place, x: place.x + Math.sin(place.facing) * forward, z: place.z + Math.cos(place.facing) * forward }
+/**
+ * 前へ進む動作の緩急 (進み具合 0〜1 → 距離の割合 0〜1)。**何秒で何m かは domain の決まり** (ACT_MOTION)。ここにあるのは形だけ。
+ *
+ * 形は**型ごと**に、型に焼かれた腰の進み方から採る (in_place.ts が書き出す actMotion.generated.ts)。1 本の形を使い回すと、
+ * 型の進みと体の位置が最大 50cm ずれて足が滑った (転がり始めに体が先に滑り出す・跳び越えの真ん中で半歩先に出る)。
+ * 見た目の型を選ぶ決まり (viewmodel の pose.ts) と同じく、しゃがんで始めた転がり・しゃがんで終わる跳び越えは _crouch の形。
+ * 伏せて終わる転がりは、分かれる所 (0.93 秒) までは同じ形なので分けない
+ */
+function profileOf(player: Player): { readonly times: readonly number[]; readonly share: readonly number[] } | null {
+  const act = player.act
+  if (act === null) return null
+  const crouch = player.stance === 'crouch' && (act === 'roll' || player.actEnds === 'crouch')
+  return ACT_PROFILE[crouch ? `${act}_crouch` : act] ?? ACT_PROFILE[act] ?? null
+}
+function motionAt(profile: { readonly times: readonly number[]; readonly share: readonly number[] } | null, t: number): number {
+  const x = Math.min(1, Math.max(0, t))
+  if (!profile) return x
+  const { times, share } = profile
+  for (let i = 1; i < times.length; i++) {
+    if (x <= times[i]!) {
+      const k = (x - times[i - 1]!) / (times[i]! - times[i - 1]!)
+      return share[i - 1]! + (share[i]! - share[i - 1]!) * k
+    }
+  }
+  return 1
+}
+
+/**
+ * 前へ進む動作 (転がる・跳び越える) の分だけ、体の向きへ運ぶ。
+ * 距離と長さは domain の決まりで、持っている物・終わり方によらない (型に焼かれた移動では運ばない)
+ */
+function carry(c: Control, place: Place, player: Player, dt: number): { place: Place; actElapsed: number | null } {
+  const motion = player.actMotion
+  if (motion === null) return { place, actElapsed: null }
+  const before = c.actElapsed ?? 0
+  const elapsed = before + dt
+  const profile = profileOf(player)
+  const forward = motion.meters * (motionAt(profile, elapsed / motion.seconds) - motionAt(profile, before / motion.seconds))
+  return {
+    place: forward === 0 ? place : { ...place, x: place.x + Math.sin(place.facing) * forward, z: place.z + Math.cos(place.facing) * forward },
+    actElapsed: elapsed,
+  }
 }
 
 /** 倒れた答え。構えのボタンを押していたら、押し直すまで効かないことを記録に出す */
@@ -272,6 +293,7 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       below: step.player.stance === 'hang' ? next.below : null,
       above: step.player.stance === 'ladder' ? next.above : null,
       climbed: step.player.stance === 'ladder' ? next.climbed : 0,
+      actElapsed: step.player.actMotion === null ? null : next.actElapsed,
     }
     return { control, step }
   }
@@ -326,21 +348,22 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       if (t.events.includes('drop')) step = landed(c, step)
       // はしごを登る進みは舞台/sim の仕事。登って上端に届いたら、domain に「上端に着いた」と知らせる
       let climbed = c.climbed
-      if (step.player.stance === 'ladder' && step.player.act === null && step.player.gait === 'walk' && c.above !== null) {
-        climbed = c.climbed + LADDER_SPEED * cmd.dt
+      if (step.player.climbSpeed > 0 && c.above !== null) {
+        climbed = c.climbed + step.player.climbSpeed * cmd.dt
         if (climbed >= c.above) {
           const top = step.player.ladderTop()
           if (top.ok) step = { player: top.player, reasons: [...step.reasons, ...fromDomain(top.notes)], events: [...(step.events ?? []), top.event] }
         }
       }
-      const place = carry(advance(c.place, step.player, c.stick, yaw, cmd.dt), cmd.carried ?? 0)
-      if (c.rollHeld === null) return to(step, { climbed, place, yaw })
+      const carried = carry(c, advance(c.place, step.player, c.stick, yaw, cmd.dt), step.player, cmd.dt)
+      const { place, actElapsed } = carried
+      if (c.rollHeld === null) return to(step, { climbed, place, yaw, actElapsed })
       // 押したまま ROLL_HOLD 秒を越えた時に 1 度だけ、伏せて終わるように頼み直す
       const held = c.rollHeld + cmd.dt
-      if (c.rollHeld >= ROLL_HOLD || held < ROLL_HOLD || step.player.act !== 'roll') return to(step, { rollHeld: held, climbed, place, yaw })
+      if (c.rollHeld >= ROLL_HOLD || held < ROLL_HOLD || step.player.act !== 'roll') return to(step, { rollHeld: held, climbed, place, yaw, actElapsed })
       const prone = step.player.endAs('prone')
-      if (!prone.ok) return to({ ...step, reasons: [...step.reasons, ...prone.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] }, { rollHeld: held, climbed, place, yaw })
-      return to({ ...step, player: prone.player, reasons: [...step.reasons, { layer: 'application', rule: 'roll-hold-prone', effect: 'applied' }] }, { rollHeld: held, climbed, place, yaw })
+      if (!prone.ok) return to({ ...step, reasons: [...step.reasons, ...prone.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] }, { rollHeld: held, climbed, place, yaw, actElapsed })
+      return to({ ...step, player: prone.player, reasons: [...step.reasons, { layer: 'application', rule: 'roll-hold-prone', effect: 'applied' }] }, { rollHeld: held, climbed, place, yaw, actElapsed })
     }
     case 'roll': {
       if (!cmd.down) return to({ player: c.player, reasons: [] }, { rollHeld: null })

@@ -28,6 +28,11 @@ import {
   LIFE_MAX,
   GAITS_BY_STANCE,
   HEAD_HEIGHT,
+  ACT_MOTION,
+  AIM_SPEED_SCALE,
+  CLIMB_SPEED,
+  MOVE_SPEED,
+  type ActMotion,
   NO_RUN,
   STAMINA,
   USE,
@@ -174,6 +179,24 @@ export class Body {
   /** 判定の頭の高さ (m)。姿勢 (と倒れているか) だけで決まり、構えでは変わらない */
   get headHeight(): number {
     return this.#s.down === 'none' ? HEAD_HEIGHT[this.#s.stance] : DOWN_HEAD_HEIGHT
+  }
+  /** 前へ進む動作の長さと距離 (転がる・跳び越える、rules.ts の ACT_MOTION)。持っている物・終わり方で変わらない。進まない動作は null */
+  get actMotion(): ActMotion | null {
+    return this.#s.act === null ? null : (ACT_MOTION[this.#s.act] ?? null)
+  }
+  /**
+   * 床の上を進む速さ (m/s)。姿勢 × 歩き方 (rules.ts の MOVE_SPEED)、構えていれば AIM_SPEED_SCALE 倍。
+   * **動作の最中 (転がるなら ACT_MOTION で進む)・倒れている間・ぶら下がり・はしごでは 0**
+   */
+  get speed(): number {
+    const s = this.#s
+    if (s.act !== null || s.down !== 'none') return 0
+    return (MOVE_SPEED[s.stance]?.[s.gait] ?? 0) * (s.aiming ? AIM_SPEED_SCALE : 1)
+  }
+  /** はしごを登る速さ (m/s、rules.ts の CLIMB_SPEED)。はしごで登っている (歩き) 時だけ。ほかは 0 */
+  get climbSpeed(): number {
+    const s = this.#s
+    return s.stance === 'ladder' && s.act === null && s.down === 'none' && s.gait === 'walk' ? CLIMB_SPEED : 0
   }
 
   // Setters

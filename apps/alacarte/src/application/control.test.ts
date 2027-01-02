@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { firstLoadout } from './loadout'
 import { Player } from '../domain/player'
-import { MOVE_SPEED, ROLL_HOLD, handle, start, type Command, type Control } from './control'
+import { ROLL_HOLD, handle, start, type Command, type Control } from './control'
 
 const run = (c: Control, ...cmds: Command[]) => cmds.reduce((acc, cmd) => handle(acc, cmd).control, c)
+/** 立って走る速さ (m/s、domain の MOVE_SPEED。mgo と同じ) */
+const RUN_SPEED = 2.74
 const grenade = () => run(start(Player.spawn(firstLoadout())), { type: 'held', held: 'grenade' })
 
 describe('操作の方針', () => {
@@ -285,10 +287,10 @@ describe('動かす (舞台の上の位置)', () => {
 
   test('走ると、カメラの前へ走る速さで進み、進む向きを向く', () => {
     const c = run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'tick', dt: 1, yaw: 0 })
-    expect(c.place.z).toBeCloseTo(MOVE_SPEED.stand!.run!)
+    expect(c.place.z).toBeCloseTo(RUN_SPEED)
     expect(c.place.x).toBeCloseTo(0)
     const right = run(still(), { type: 'move', x: 1, z: 0, walk: false }, { type: 'tick', dt: 1, yaw: 0 })
-    expect(right.place.x).toBeCloseTo(-MOVE_SPEED.stand!.run!)
+    expect(right.place.x).toBeCloseTo(-RUN_SPEED)
     expect(right.place.facing).toBeCloseTo(-Math.PI / 2)
   })
 
@@ -299,13 +301,32 @@ describe('動かす (舞台の上の位置)', () => {
     expect(rolled.player).toMatchObject({ act: null, gait: 'run' })
   })
 
-  test('型が前へ進んだ分 (carried) は、体の向きへ運ぶ (転がる・跳び越える)', () => {
-    const c = run(still(), { type: 'roll', down: true }, { type: 'tick', dt: 0.1, yaw: 0, carried: 0.5 })
-    expect(c.place.z).toBeCloseTo(0.5)
+  test('転がりは domain の決まり (1.6 秒で 4.5m) で体の向きへ運ぶ。型では運ばない', () => {
+    const ticks = Array.from({ length: 16 }, () => ({ type: 'tick', dt: 0.1, yaw: 0 }) as const)
+    const c = run(still(), { type: 'roll', down: true }, ...ticks)
+    expect(c.place.z).toBeCloseTo(4.5)
+    expect(c.place.x).toBeCloseTo(0)
   })
 
-  test('動作の最中 (転がる) は、速さでは進まない (型の移動だけ)', () => {
-    const c = run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'roll', down: true }, { type: 'tick', dt: 0.5, yaw: 0 })
-    expect(c.place.z).toBe(0)
+  test('跳び越えは 1.14 秒で 2.06m。終わり方・持っている物で距離は変わらない', () => {
+    const ticks = Array.from({ length: 12 }, () => ({ type: 'tick', dt: 0.1, yaw: 0 }) as const)
+    const c = run(still(), { type: 'vault', up: false }, ...ticks)
+    expect(c.place.z).toBeCloseTo(2.06)
+  })
+
+  test('進み方は型の形に付いて行く (足が滑らない): 転がり始めは屈む間ゆっくり、跳び越えは真ん中で半分ほど', () => {
+    const rolled = run(still(), { type: 'roll', down: true }, { type: 'tick', dt: 0.2, yaw: 0 })
+    // 型 (rifle_roll) は 0.2 秒で 0.51m。1 本の形を使い回していた時は 0.95m 進んで、体が先に滑り出した
+    expect(rolled.place.z).toBeGreaterThan(0.4)
+    expect(rolled.place.z).toBeLessThan(0.6)
+    const vaulted = run(still(), { type: 'vault', up: false }, { type: 'tick', dt: 0.56, yaw: 0 })
+    // 型 (vault) は 0.56 秒で 1.08m
+    expect(vaulted.place.z).toBeGreaterThan(0.95)
+    expect(vaulted.place.z).toBeLessThan(1.2)
+  })
+
+  test('動作の最中 (転がる) は、速さでは進まない (決まりの距離だけ)', () => {
+    const c = run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'roll', down: true }, { type: 'tick', dt: 1.6, yaw: 0 })
+    expect(c.place.z).toBeCloseTo(4.5)
   })
 })

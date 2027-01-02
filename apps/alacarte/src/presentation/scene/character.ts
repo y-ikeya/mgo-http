@@ -12,7 +12,6 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Pose, Shot } from '../viewmodel/pose'
 import { M4_HOLDS } from './holds'
 import { GRENADE_HOLD } from './grenadeHold.generated'
-import { ROOT_MOTION } from './rootMotion.generated'
 
 /** 銃などの共有の素材は根元の /models/... (mgo と同じ道。vite.config.ts) */
 const MODELS = '/models/'
@@ -174,26 +173,6 @@ export class Character {
   /** 一時停止。型も銃の跳ねもその場で止める (試写で途中のコマを見るため) */
   frozen = false
 
-  /** 前への移動を控えた型を流している時の、前のコマまでに知らせた移動 (m) */
-  private carriedFrom: { action: THREE.AnimationAction; forward: number } | null = null
-
-  /**
-   * **このコマで型が前へ進んだ分 (m)。** 転がる・跳び越える型の、消した腰の移動 (rootMotion.generated.ts)。
-   * 体を運ぶのは application — ここは型の事実を知らせるだけ (型の終わりを知らせるのと同じ)。控えの無い型は 0
-   */
-  takeCarried(): number {
-    const action = this.action
-    const motion = action ? ROOT_MOTION[action.getClip().name] : undefined
-    if (!action || !motion) {
-      this.carriedFrom = null
-      return 0
-    }
-    const forward = sample(motion.times, motion.forward, action.time)
-    const before = this.carriedFrom?.action === action ? this.carriedFrom.forward : 0
-    this.carriedFrom = { action, forward }
-    return forward - before
-  }
-
   /** 頭の骨の、舞台の上の位置 (読み込む前は null)。カメラが見る点の前後左右に使う */
   headPosition(into: THREE.Vector3): THREE.Vector3 | null {
     return this.head ? this.head.getWorldPosition(into) : null
@@ -308,14 +287,3 @@ function ledgeDropOf(model: THREE.Object3D, clips: Map<string, THREE.AnimationCl
 }
 
 
-/** 時間の並びの値を、t の所で線で結んで読む */
-function sample(times: readonly number[], values: readonly number[], t: number): number {
-  if (t <= times[0]!) return values[0]!
-  for (let i = 1; i < times.length; i++) {
-    if (t <= times[i]!) {
-      const k = (t - times[i - 1]!) / (times[i]! - times[i - 1]!)
-      return values[i - 1]! + (values[i]! - values[i - 1]!) * k
-    }
-  }
-  return values[values.length - 1]!
-}

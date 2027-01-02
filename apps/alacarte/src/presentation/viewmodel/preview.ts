@@ -125,7 +125,7 @@ export const BELOWS = [1, 5, 10, 15] as const
 export type Below = (typeof BELOWS)[number]
 export const belowsOf = (below: Below): Choice<Below>[] => BELOWS.map((id) => ({ id, label: `${id}m`, on: id === below, off: false }))
 
-/** はしごの上端までの高さ (m)。はしごという物 (舞台) が決めること (試写では選ぶ)。登る速さと進みは application の LADDER_SPEED (1 m/s) */
+/** はしごの上端までの高さ (m)。はしごという物 (舞台) が決めること (試写では選ぶ)。登る速さは domain の体の CLIMB_SPEED (1 m/s)、登った進みは application */
 export const ABOVES = [3, 6, 10] as const
 export type Above = (typeof ABOVES)[number]
 export const abovesOf = (above: Above): Choice<Above>[] => ABOVES.map((id) => ({ id, label: `${id}m`, on: id === above, off: false }))

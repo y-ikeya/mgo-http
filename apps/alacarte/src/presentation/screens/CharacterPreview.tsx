@@ -119,7 +119,7 @@ export default function CharacterPreview() {
       const next = read(reading, keys.buttons(), dt, current.player)
       reading = next.reading
       for (const cmd of next.commands) send(cmd)
-      send({ type: 'tick', dt, yaw: s.yaw, carried: s.character.takeCarried() })
+      send({ type: 'tick', dt, yaw: s.yaw })
     }
   })
   onCleanup(() => keyMouse?.dispose())
