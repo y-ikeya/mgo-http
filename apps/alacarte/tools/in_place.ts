@@ -112,13 +112,13 @@ function timesOf(glb: Glb, accessorIndex: number): Float32Array {
 }
 
 /**
- * **焼かれた前への移動を控える型** (2027-01-02 本人 OK)。mgo の ROOT_MOTION_CLIPS と同じ考え方 — 消す前に、1 コマ目からの前への移動を
- * 時間ごとに控え、試写はそれで体を運ぶ (application の control)。転がる・跳び越える型。縁の型 (hang_*) は舞台が要るので入れない
+ * **焼かれた前への移動を数える型**。何秒で何m 進むかは domain の決まり (rules.ts の ACT_MOTION) で、型では運ばない
+ * (2027-01-02 本人「どれだけ進むかは domain に持ちたい」)。ここでは消す前に数えて出すだけ — 型を直して
+ * 焼かれた距離が決まりから大きくずれたら、見た目の足が滑るので気づけるように。転がる・跳び越える型
  */
 const ROOT_MOTION = /^(rifle_roll|roll_grenade|roll_unarmed|vault|vault_up)(_crouch)?(_prone)?$/
 /** 前の向き (腰の平らな成分のどれか・符号)。立って転がる型の、最後のコマの移動の向き */
 const FORWARD_FROM = 'rifle_roll'
-const ROOT_MOTION_OUT = path.join(import.meta.dir, '..', 'src', 'presentation', 'scene', 'rootMotion.generated.ts')
 
 for (const skin of SKINS) {
   const shared = path.join(SHARED, `${skin}.glb`)
@@ -176,14 +176,6 @@ for (const skin of SKINS) {
       motion[animation.name] = { times, forward }
     }
     for (const [name, m] of Object.entries(motion)) console.log(`  前への移動 ${name}: ${m.forward[m.forward.length - 1]!.toFixed(2)}m (${m.times[m.times.length - 1]!.toFixed(2)} 秒)`)
-    if (write) {
-      writeFileSync(
-        ROOT_MOTION_OUT,
-        `// **書き出した物。手で直さない。** apps/alacarte/tools/in_place.ts が、型の腰の移動を消す前に控えた物\n` +
-          `/** 型ごとの、1 コマ目からの前への移動 (m)。times は秒。転がる・跳び越える型 (in_place.ts の ROOT_MOTION) */\n` +
-          `export const ROOT_MOTION: Record<string, { readonly times: readonly number[]; readonly forward: readonly number[] }> = ${JSON.stringify(motion)}\n`,
-      )
-    }
   }
 
   const seen = new Set<number>()

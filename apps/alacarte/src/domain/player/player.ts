@@ -16,7 +16,8 @@
 import { WEAPON_IDS, kindOf, type Held, type WeaponId, type Kind } from '../weapon'
 import { Body, type BodyChange, type BodyOutcome, type Note, type RuleId } from './body'
 import { Weapon, type Weapons } from './weapon'
-import { AIMABLE, ENTERED_BY_ACT, GAITS_BY_STANCE, USE, blockedRules, situationsOf, type Doing } from './rules'
+import { ACT_MOTION, AIMABLE, ENTERED_BY_ACT, GAITS_BY_STANCE, USE, blockedRules, situationsOf, type ActMotion, type Doing } from './rules'
+export type { ActMotion }
 import { STANCES, type Act, type Down, type Event, type Gait, type LadderEnd, type Stance } from './types'
 
 /** 出来事を試した答え。**できたら後の Player、できなければ駄目だった決まり全部** (体側と物側の両方) */
@@ -184,9 +185,18 @@ export class Player {
   get reserve(): number | null {
     return this.heldWeapon?.reserve ?? null
   }
-  /** 最中の動作の長さ (秒)。銃の決まりで決まるリロードだけ。ほかは見た目の型の長さで決まるので null */
+  /** 前へ進む動作の長さと距離 (転がる・跳び越える)。体の決まり (rules.ts の ACT_MOTION)。進まない動作は null */
+  get actMotion(): ActMotion | null {
+    const act = this.#body.act
+    return act === null ? null : (ACT_MOTION[act] ?? null)
+  }
+  /**
+   * 最中の動作の長さ (秒)。決まりで決まる物だけ — リロードは銃の決まり、前へ進む動作は体の決まり。
+   * ほかは見た目の型の長さで決まるので null。型はこの長さに伸び縮みさせる
+   */
   get actLength(): number | null {
-    return this.#body.act === 'reload' ? (this.heldWeapon?.reloadLength ?? null) : null
+    if (this.#body.act === 'reload') return this.heldWeapon?.reloadLength ?? null
+    return this.actMotion?.seconds ?? null
   }
   /** リロードを始めてからの時間 (秒)。リロード中でなければ null */
   get reloadElapsed(): number | null {

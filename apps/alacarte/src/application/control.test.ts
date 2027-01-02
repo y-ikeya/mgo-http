@@ -299,13 +299,21 @@ describe('動かす (舞台の上の位置)', () => {
     expect(rolled.player).toMatchObject({ act: null, gait: 'run' })
   })
 
-  test('型が前へ進んだ分 (carried) は、体の向きへ運ぶ (転がる・跳び越える)', () => {
-    const c = run(still(), { type: 'roll', down: true }, { type: 'tick', dt: 0.1, yaw: 0, carried: 0.5 })
-    expect(c.place.z).toBeCloseTo(0.5)
+  test('転がりは domain の決まり (1.6 秒で 4.5m) で体の向きへ運ぶ。型では運ばない', () => {
+    const ticks = Array.from({ length: 16 }, () => ({ type: 'tick', dt: 0.1, yaw: 0 }) as const)
+    const c = run(still(), { type: 'roll', down: true }, ...ticks)
+    expect(c.place.z).toBeCloseTo(4.5)
+    expect(c.place.x).toBeCloseTo(0)
   })
 
-  test('動作の最中 (転がる) は、速さでは進まない (型の移動だけ)', () => {
-    const c = run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'roll', down: true }, { type: 'tick', dt: 0.5, yaw: 0 })
-    expect(c.place.z).toBe(0)
+  test('跳び越えは 1.14 秒で 2.06m。終わり方・持っている物で距離は変わらない', () => {
+    const ticks = Array.from({ length: 12 }, () => ({ type: 'tick', dt: 0.1, yaw: 0 }) as const)
+    const c = run(still(), { type: 'vault', up: false }, ...ticks)
+    expect(c.place.z).toBeCloseTo(2.06)
+  })
+
+  test('動作の最中 (転がる) は、速さでは進まない (決まりの距離だけ)', () => {
+    const c = run(still(), { type: 'move', x: 0, z: 1, walk: false }, { type: 'roll', down: true }, { type: 'tick', dt: 1.6, yaw: 0 })
+    expect(c.place.z).toBeCloseTo(4.5)
   })
 })

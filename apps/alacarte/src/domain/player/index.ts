@@ -5,5 +5,5 @@
  * 決まりの表 (rules.ts) も出さない。今できることは Player.options() だけ
  */
 export type { Note, RuleId } from './body'
-export { Player, type Change, type Changed, type Loadout, type Options, type Outcome, type Ticked } from './player'
+export { Player, type ActMotion, type Change, type Changed, type Loadout, type Options, type Outcome, type Ticked } from './player'
 export { GAITS, STANCES, type Act, type Down, type Event, type Gait, type LadderEnd, type Stance } from './types'

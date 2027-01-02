@@ -35,6 +35,8 @@ export interface Control {
   readonly stick: { readonly x: number; readonly z: number; readonly walk: boolean }
   /** カメラの向き (rad)。スティックの前はカメラの前。構えている時はこちらを向く */
   readonly yaw: number
+  /** 前へ進む動作 (転がる・跳び越える) を始めてからの秒数。長さと距離は domain の決まり。進んでいなければ null */
+  readonly actElapsed: number | null
 }
 
 /** 舞台の上の位置 (m) と向き (rad、0 は +z、+x へ回ると増える) */
@@ -102,11 +104,8 @@ export type Command =
    * 進むのは時間 (tick) で
    */
   | { readonly type: 'move'; readonly x: number; readonly z: number; readonly walk: boolean }
-  /**
-   * 時間が進んだ (秒)。リロードは domain が時間で進める。yaw はその時のカメラの向き。
-   * carried はその間に型が前へ進んだ分 (m、転がる・跳び越える型に焼かれた移動)。体の向きへ運ぶ
-   */
-  | { readonly type: 'tick'; readonly dt: number; readonly yaw?: number; readonly carried?: number }
+  /** 時間が進んだ (秒)。リロードは domain が時間で進める。yaw はその時のカメラの向き */
+  | { readonly type: 'tick'; readonly dt: number; readonly yaw?: number }
   /** 最中の動作 (リロード以外) の型が流れ終わった */
   | { readonly type: 'actDone' }
 
@@ -158,7 +157,7 @@ export interface Result {
 export const SEDATE_HIT = 25
 
 export function start(player: Player): Control {
-  return { player, aimHeld: player.aiming, rollHeld: null, below: null, above: null, climbed: 0, place: { x: 0, z: 0, facing: 0 }, stick: { x: 0, z: 0, walk: false }, yaw: 0 }
+  return { player, aimHeld: player.aiming, rollHeld: null, below: null, above: null, climbed: 0, place: { x: 0, z: 0, facing: 0 }, stick: { x: 0, z: 0, walk: false }, yaw: 0, actElapsed: null }
 }
 
 /** はしごの上端までの残り (m)。舞台の事実。掴まっていなければ null */
@@ -199,7 +198,8 @@ export function handle(c: Control, cmd: Command): Result {
     control.climbed === c.climbed &&
     control.place === c.place &&
     control.stick === c.stick &&
-    control.yaw === c.yaw
+    control.yaw === c.yaw &&
+    control.actElapsed === c.actElapsed
   return {
     control: unchanged ? c : control,
     events,
@@ -233,10 +233,37 @@ function advance(place: Place, player: Player, stick: Control['stick'], yaw: num
   return { x: place.x + (moving ? dx * speed * dt : 0), z: place.z + (moving ? dz * speed * dt : 0), facing: place.facing + step }
 }
 
-/** 型が前へ進んだ分だけ、体の向きへ運ぶ (転がる・跳び越える。mgo が型の移動で体を運ぶのと同じ) */
-function carry(place: Place, forward: number): Place {
-  if (forward === 0) return place
-  return { ...place, x: place.x + Math.sin(place.facing) * forward, z: place.z + Math.cos(place.facing) * forward }
+/**
+ * 前へ進む動作の緩急 (進み具合 0〜1 → 距離の割合)。型の腰の進み方から採った形 — 始めと終わりが遅く、中ほどが速い。
+ * **何秒で何m かは domain の決まり** (ACT_MOTION)。ここにあるのは形だけ
+ */
+const MOTION_PROFILE: readonly (readonly [number, number])[] = [[0, 0], [0.25, 0.42], [0.5, 0.8], [0.75, 0.94], [1, 1]]
+function motionAt(t: number): number {
+  const x = Math.min(1, Math.max(0, t))
+  for (let i = 1; i < MOTION_PROFILE.length; i++) {
+    const [x1, y1] = MOTION_PROFILE[i]!
+    if (x <= x1) {
+      const [x0, y0] = MOTION_PROFILE[i - 1]!
+      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0)
+    }
+  }
+  return 1
+}
+
+/**
+ * 前へ進む動作 (転がる・跳び越える) の分だけ、体の向きへ運ぶ。
+ * 距離と長さは domain の決まりで、持っている物・終わり方によらない (型に焼かれた移動では運ばない)
+ */
+function carry(c: Control, place: Place, player: Player, dt: number): { place: Place; actElapsed: number | null } {
+  const motion = player.actMotion
+  if (motion === null) return { place, actElapsed: null }
+  const before = c.actElapsed ?? 0
+  const elapsed = before + dt
+  const forward = motion.meters * (motionAt(elapsed / motion.seconds) - motionAt(before / motion.seconds))
+  return {
+    place: forward === 0 ? place : { ...place, x: place.x + Math.sin(place.facing) * forward, z: place.z + Math.cos(place.facing) * forward },
+    actElapsed: elapsed,
+  }
 }
 
 /** 倒れた答え。構えのボタンを押していたら、押し直すまで効かないことを記録に出す */
@@ -272,6 +299,7 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
       below: step.player.stance === 'hang' ? next.below : null,
       above: step.player.stance === 'ladder' ? next.above : null,
       climbed: step.player.stance === 'ladder' ? next.climbed : 0,
+      actElapsed: step.player.actMotion === null ? null : next.actElapsed,
     }
     return { control, step }
   }
@@ -333,14 +361,15 @@ function apply(c: Control, cmd: Command): { control: Control; step: Step } {
           if (top.ok) step = { player: top.player, reasons: [...step.reasons, ...fromDomain(top.notes)], events: [...(step.events ?? []), top.event] }
         }
       }
-      const place = carry(advance(c.place, step.player, c.stick, yaw, cmd.dt), cmd.carried ?? 0)
-      if (c.rollHeld === null) return to(step, { climbed, place, yaw })
+      const carried = carry(c, advance(c.place, step.player, c.stick, yaw, cmd.dt), step.player, cmd.dt)
+      const { place, actElapsed } = carried
+      if (c.rollHeld === null) return to(step, { climbed, place, yaw, actElapsed })
       // 押したまま ROLL_HOLD 秒を越えた時に 1 度だけ、伏せて終わるように頼み直す
       const held = c.rollHeld + cmd.dt
-      if (c.rollHeld >= ROLL_HOLD || held < ROLL_HOLD || step.player.act !== 'roll') return to(step, { rollHeld: held, climbed, place, yaw })
+      if (c.rollHeld >= ROLL_HOLD || held < ROLL_HOLD || step.player.act !== 'roll') return to(step, { rollHeld: held, climbed, place, yaw, actElapsed })
       const prone = step.player.endAs('prone')
-      if (!prone.ok) return to({ ...step, reasons: [...step.reasons, ...prone.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] }, { rollHeld: held, climbed, place, yaw })
-      return to({ ...step, player: prone.player, reasons: [...step.reasons, { layer: 'application', rule: 'roll-hold-prone', effect: 'applied' }] }, { rollHeld: held, climbed, place, yaw })
+      if (!prone.ok) return to({ ...step, reasons: [...step.reasons, ...prone.rules.map((rule) => ({ layer: 'domain' as const, rule, effect: 'refused' as const }))] }, { rollHeld: held, climbed, place, yaw, actElapsed })
+      return to({ ...step, player: prone.player, reasons: [...step.reasons, { layer: 'application', rule: 'roll-hold-prone', effect: 'applied' }] }, { rollHeld: held, climbed, place, yaw, actElapsed })
     }
     case 'roll': {
       if (!cmd.down) return to({ player: c.player, reasons: [] }, { rollHeld: null })

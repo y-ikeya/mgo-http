@@ -195,6 +195,22 @@ export const BLOCKED_BY: Record<Situation, { readonly rule: BodyRuleId; readonly
 export const CANCELLED_BY: Partial<Record<Act, readonly Doing[]>> = { reload: ['roll', 'held'] }
 
 /**
+ * **前へ進む動作の、長さと距離** (秒・m)。体の性能なので domain が持つ (2027-01-02 本人「どれだけ進むかは domain に持ちたい」)。
+ * 持っている物・終わり方で変わらない — 型に焼かれた腰の移動で運ぶと、同じ転がりでも
+ * しゃがみから 4.51m・伏せて終わると 4.28m と変わっていた。値はその型から採って正本にした。
+ * どの向きへ運ぶか・緩急の曲線は舞台/sim と見た目の話で、ここには無い。型はこの長さに伸び縮みさせる
+ */
+export interface ActMotion {
+  readonly seconds: number
+  readonly meters: number
+}
+export const ACT_MOTION: Partial<Record<Act, ActMotion>> = {
+  roll: { seconds: 1.6, meters: 4.5 },
+  vault: { seconds: 1.14, meters: 2.06 },
+  vaultUp: { seconds: 1.0, meters: 1.13 },
+}
+
+/**
  * 動作が終わった後の姿勢 (変わらない動作・終わり方を頼む動作 (ENDS) は書かない)。手を離す・起き上がるは立って終わる。
  * **登るはしゃがんで終わる** (mgo の hang_climb と同じ、縁の上へ登り切ってしゃがむ)
  */
